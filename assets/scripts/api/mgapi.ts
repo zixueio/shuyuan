@@ -172,6 +172,13 @@ export function audioUrl(au: string): string {
     return BASE_URL + '/atlas/audio/uk/' + au;
 }
 
+/** sight 卡面图匿名直链: /sight/imgfile/<裸词>(MINIPROGRAM-T2)。
+ *  服务器按归一化词形解析 sight_words.img(don't→dont / I→i), 每次都回
+ *  网站当前最新配图——/sight 页换图, 游戏卡面自动跟随免发版(裸词无扩展名)。 */
+export function sightImgUrl(art: string): string {
+    return BASE_URL + '/sight/imgfile/' + art;
+}
+
 /**
  * 远程诊断上报(v27 真机排障): POST /mgapi/mglog 落服务器 mglog.jsonl。
  * 真机黑盒崩溃栈/分包失败原因直接进服务器日志, 不再依赖扫码人读屏转录;

@@ -5,8 +5,9 @@
  * 两张都翻开 = 配对成功 -> 宿主把两卡上锁「留下」(再点只重播发音不翻回),
  * 然后出下一对。单词卡与图片卡靠 kind 区分正反面内容:
  *   word: 大单词 + 中文拼音(汉字上标拼音) + 中文小字 + 「再听」钮(只重播不翻面)
- *   pic : 整卡本地插画(cards 分包 flipart/<art>.jpg, 标准 sprite-frame 导入,
- *         纯白底单主体直观风; 词光旧图已弃用)
+ *   pic : 整卡插画(MINIPROGRAM-T2 远程优先: 网站 /sight/imgfile/<裸词> 最新
+ *         配图随 /sight 页换图自动跟随; 失败回本地 flipart/<art>, 再失败占位圈;
+ *         词光旧图已弃用)
  * 背面统一词灵蛋剪影 + ? + 「点我翻卡」提示。
  * 翻面动画: scaleX 收拢到 0 -> 换面 -> backOut 弹回 1。
  * 音频在构造时预载(构造即拉远端 mp3, 翻面时已就绪秒播)。
@@ -14,12 +15,12 @@
  */
 import {
     Node, UITransform, Graphics, Color, tween, Vec3, AudioClip,
-    Sprite, SpriteFrame,
+    Sprite, SpriteFrame, ImageAsset, Texture2D, assetManager,
 } from 'cc';
 import {
     C, uiNode, label, panel, button, loadAudio, sfx, pulse, getCards,
 } from './Theme';
-import { audioUrl, mgReport } from '../api/mgapi';
+import { audioUrl, sightImgUrl, mgReport } from '../api/mgapi';
 
 const EGG = new Color(250, 234, 200, 255);       // 词灵蛋奶金
 const EGG_SPOT = new Color(238, 212, 164, 255);  // 蛋斑
@@ -33,7 +34,8 @@ export interface FlipWord {
     au: string;   // 音频文件名: atlas 真人 and.mp3 / tts 预生成 tts-and.mp3
     cn: string;   // 中文释义
     py?: string;  // 中文释义拼音(汉字上标注, pypinyin 预生成进词库)
-    art: string;  // 本地插画名 resources/flipart/<art>.png(空串=占位圈)
+    art: string;  // 插画词键(归一形态, 也是远程 /sight/imgfile/<art> 的裸词;
+                  // 本地兜底 resources/flipart/<art>; 空串=占位圈)
 }
 
 export interface FlipOpts {
@@ -230,11 +232,17 @@ export class FlipCard {
             .start();
     }
 
-    /** 本地插画: cards 分包 flipart/<art>/spriteFrame —— 标准 image 导入路线
-     *  (meta type=sprite-frame, subMetas 6c48a texture + f9941 spriteFrame),
-     *  构建器真读图生成 ImageAsset(w/h 非 0)+子资源 json, 直接 load 出
-     *  SpriteFrame 给 Sprite 用; 不再走手写 texture 型 meta+运行时包 SpriteFrame
-     *  (那条路 ImageAsset 全是 w:0 h:0 空壳, 真机必失败=没图根因)。失败走占位圈 */
+    /** 插画(MINIPROGRAM-T2 远程优先): 三级链
+     *  1) 远程网站最新配图 /sight/imgfile/<art>(裸词, 服务器按归一化词形查
+     *     sight_words.img, 用户在 /sight 页换图这里自动跟随免发版; ACAO:* 放
+     *     Creator 预览跨域; loadRemote 对无扩展名 URL 需显式 extname——现行
+     *     220 张全 .png, 其他格式由失败兜底接住);
+     *  2) 本地 cards 分包 flipart/<art>/spriteFrame(标准 image 导入路线:
+     *     meta type=sprite-frame, 构建器真读图生成 ImageAsset; 离线/服务器
+     *     不可达时的兜底);
+     *  3) 占位圈(hash 色 + 中文)。
+     *  artFail 只在远程+本地全败时计 1(真缺图); 远程失败原因先记 lastArtErr
+     *  再让位给本地结果。 */
     private addArt(art: string): void {
         const imgN = uiNode('img');
         imgN.addComponent(UITransform).setContentSize(264, 264);
@@ -243,6 +251,31 @@ export class FlipCard {
         sp.sizeMode = Sprite.SizeMode.CUSTOM;
         this.frontFace.addChild(imgN);
         if (!art) { this.drawImgPlaceholder(); return; }
+        assetManager.loadRemote<ImageAsset>(sightImgUrl(art), { extname: '.png' },
+            (err: Error | null, asset: ImageAsset) => {
+                if (!err && asset && asset.width && asset.height) {
+                    try {
+                        const tex = new Texture2D();
+                        tex.image = asset;
+                        const sf = new SpriteFrame();
+                        sf.texture = tex;
+                        sp.spriteFrame = sf;
+                        // contain-fit: 264x264 框内等比缩放居中
+                        const s = Math.min(264 / asset.width, 264 / asset.height);
+                        imgN.getComponent(UITransform)!.setContentSize(
+                            Math.round(asset.width * s), Math.round(asset.height * s));
+                        return;
+                    } catch (e) { /* 转本地兜底 */ }
+                }
+                FlipCard.lastArtErr = '远:' + String(
+                    err && err.message || err || '空数据').slice(0, 50);
+                mgReport('imgremote', {w: this.word.w, err: FlipCard.lastArtErr});
+                this.loadLocalArt(sp, art);
+            });
+    }
+
+    /** 本地兜底: cards 分包 flipart/<art>/spriteFrame —— 失败走占位圈 */
+    private loadLocalArt(sp: Sprite, art: string): void {
         getCards((bundle: any) => {
             if (!bundle) {
                 FlipCard.lastArtErr = '包:null';
