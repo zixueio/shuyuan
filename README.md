@@ -114,9 +114,10 @@ tools/preview_shot.png 应见完整主界面（AI 庭院背景 + 纸 HUD 铜钱 
    状元小书院 / 小掌柜上学堂 / 书院大掌柜 / 我的状元书院）
 2. 小程序备案: 虚拟支付选「情况二: 当前及未来均不需要开通虚拟支付」+
    与内容一致的三级类目（备案与开发并行, 只卡最后提审发布）
-3. 后台「服务器域名→request 合法域名」加 `https://mweb.cn`,
-   **downloadFile 合法域名也加 `https://mweb.cn`**
-   （题库图片 loadSprite / 发音 loadAudio 走 assetManager.loadRemote 下载）
+3. 后台「服务器域名→request 合法域名」加 `https://yyzb.maiduide.net`,
+   **downloadFile 合法域名也加 `https://yyzb.maiduide.net`**
+   （题库图片 loadSprite / 发音 loadAudio 走 assetManager.loadRemote 下载;
+   2026-12-04 起 mweb.cn 换成已备案的 maiduide.net 子域 yyzb）
 4. 上线后开「流量主」, 创建广告位并把 id 填进 `assets/scripts/game/Ads.ts`
    （`REWARDED_ID` 激励视频 / `BANNER_ID` Banner; 未填时优雅降级:
    x2 双倍按钮隐藏、banner 不建, 不阻塞游戏）

@@ -5,10 +5,11 @@
  * 认证: Bearer token(180 天), 游客一键注册的账号密码只返回一次,
  * 本地双存(token + account), 丢 token 可用账号密码重登。
  *
- * 后端契约详见 docs/api.md; 域名 https://mweb.cn 需在
- * 小游戏后台「开发管理→开发设置→服务器域名→request 合法域名」配置。
+ * 后端契约详见 docs/api.md; 域名 https://yyzb.maiduide.net 需在
+ * 小游戏后台「开发管理→开发设置→服务器域名→request 合法域名」配置
+ * (2026-12-04 换已备案的 maiduide.net 子域, mweb.cn 备案未下)。
  */
-const BASE_URL = 'https://mweb.cn';
+const BASE_URL = 'https://yyzb.maiduide.net';
 const TOK_KEY = 'mg_token';
 const ACC_KEY = 'mg_account';
 

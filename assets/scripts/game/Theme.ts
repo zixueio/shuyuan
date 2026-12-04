@@ -294,7 +294,7 @@ export function drawHouse(g: Graphics, w: number, h: number, color: Color): void
     g.fill();
 }
 
-/** 远程图片 -> Sprite 节点(mweb.cn 静态资源, 需配 downloadFile 合法域名) */
+/** 远程图片 -> Sprite 节点(yyzb.maiduide.net 静态资源, 需配 downloadFile 合法域名) */
 export function loadSprite(url: string, done: (n: Node | null) => void): Node {
     const n = uiNode('img');
     const sp = n.addComponent(Sprite);

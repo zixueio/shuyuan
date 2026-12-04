@@ -171,12 +171,12 @@ def main():
     #      cards=1.9MB 恰等于 mp3+json+wav 之和, 4MB webp 仍被 dev 侧剥掉,
     #      两个都关才是全量放行。
     #      urlCheck 同理必须 false: true=真机预览校验合法域名, 而书院 AppID
-    #      后台从未配置 mweb.cn → 真机所有 wx.request/素材加载被微信运行时
+    #      后台从未配置素材域名 → 真机所有 wx.request/素材加载被微信运行时
     #      直接拦截(没图+children.push 连锁报错+诊断 mgReport 上不去,
     #      mglog.jsonl 永远空)——十几次「修不好」的真凶(2026-11-19 实锤:
     #      nginx access.log 零 mgapi 记录)。false 只放行开发版(预览/真机
     #      调试); 体验版/正式版仍需 AppID 后台配置 request+downloadFile
-    #      合法域名 https://mweb.cn。
+    #      合法域名 https://yyzb.maiduide.net（2026-12-04 自 mweb.cn 换入）。
     pc_path = os.path.join(BUILD, 'project.config.json')
     if os.path.isfile(pc_path):
         pc = json.load(open(pc_path, encoding='utf-8'))
