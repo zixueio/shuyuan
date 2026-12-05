@@ -235,8 +235,13 @@ export class FlipCard {
     /** 插画(MINIPROGRAM-T2 远程优先): 三级链
      *  1) 远程网站最新配图 /sight/imgfile/<art>(裸词, 服务器按归一化词形查
      *     sight_words.img, 用户在 /sight 页换图这里自动跟随免发版; ACAO:* 放
-     *     Creator 预览跨域; loadRemote 对无扩展名 URL 需显式 extname——现行
-     *     220 张全 .png, 其他格式由失败兜底接住);
+     *     Creator 预览跨域):
+     *     - 微信小游戏真机: 弃 assetManager.loadRemote——v26 实证其下载层交给
+     *       factory 的数据在真机产出 width/height 全 0 的 ImageAsset(err=null,
+     *       「远:空数据」根因), 白白兜一轮本地旧图; 改 wx.createImage 原生
+     *       直载 https URL(见 loadArtViaWxImage, 官方文档标准链);
+     *     - Creator 预览(浏览器无 wx): 保留 loadRemote(浏览器 XHR→ArrayBuffer
+     *       →browser 解码, width/height 真值, 一直正常);
      *  2) 本地 cards 分包 flipart/<art>/spriteFrame(标准 image 导入路线:
      *     meta type=sprite-frame, 构建器真读图生成 ImageAsset; 离线/服务器
      *     不可达时的兜底);
@@ -251,6 +256,11 @@ export class FlipCard {
         sp.sizeMode = Sprite.SizeMode.CUSTOM;
         this.frontFace.addChild(imgN);
         if (!art) { this.drawImgPlaceholder(); return; }
+        const wxapi = (globalThis as any).wx;
+        if (wxapi && typeof wxapi.createImage === 'function') {
+            this.loadArtViaWxImage(wxapi, sp, imgN, art);
+            return;
+        }
         assetManager.loadRemote<ImageAsset>(sightImgUrl(art), { extname: '.png' },
             (err: Error | null, asset: ImageAsset) => {
                 if (!err && asset && asset.width && asset.height) {
@@ -267,11 +277,70 @@ export class FlipCard {
                         return;
                     } catch (e) { /* 转本地兜底 */ }
                 }
-                FlipCard.lastArtErr = '远:' + String(
-                    err && err.message || err || '空数据').slice(0, 50);
+                FlipCard.lastArtErr = '远:' + (err ? FlipCard.errStr(err) : '空数据');
                 mgReport('imgremote', {w: this.word.w, err: FlipCard.lastArtErr});
                 this.loadLocalArt(sp, art);
             });
+    }
+
+    /** 微信小游戏远程直载: wx.createImage 拉 https URL——原生 Image 就是引擎
+     *  同款 ImageSource, onload 后 img.width/height 即真值(不经过
+     *  loadRemote 的 downloadFile→tempFilePath→factory 问题链, 那条链在真机
+     *  产出 width/height 全 0 的 ImageAsset, v26「远:空数据」根因);
+     *  new ImageAsset(img)→Texture2D→SpriteFrame 是官方文档「动态创建
+     *  ImageAsset」标准链(引擎源码证实: 构造器收原生 ImageSource, reset 后
+     *  _nativeData 直指 img, width/height getter 直读真值)。
+     *  12s 超时/onerror/尺寸 0/建纹理异常 → 本地 flipart 兜底;
+     *  lastArtErr 记 wx: 前缀原因(errStr 序列化防 [object Object] 黑盒)。 */
+    private loadArtViaWxImage(wxapi: any, sp: Sprite, imgN: Node, art: string): void {
+        const url = sightImgUrl(art);
+        let settled = false;
+        const finishErr = (why: string) => {
+            if (settled) return;
+            settled = true;
+            FlipCard.lastArtErr = 'wx:' + why;
+            mgReport('imgremote', {w: this.word.w, err: FlipCard.lastArtErr});
+            this.loadLocalArt(sp, art);
+        };
+        const timer = setTimeout(() => finishErr('timeout12s'), 12000);
+        const img = wxapi.createImage();
+        img.onload = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            try {
+                if (!img.width || !img.height) { finishErr('wxsize0'); return; }
+                const imageAsset = new ImageAsset(img);
+                const tex = new Texture2D();
+                tex.image = imageAsset;
+                const sf = new SpriteFrame();
+                sf.texture = tex;
+                sp.spriteFrame = sf;
+                // contain-fit: 264x264 框内等比缩放居中
+                const s = Math.min(264 / img.width, 264 / img.height);
+                imgN.getComponent(UITransform)!.setContentSize(
+                    Math.round(img.width * s), Math.round(img.height * s));
+            } catch (e) { finishErr('tex:' + FlipCard.errStr(e)); }
+        };
+        img.onerror = () => {
+            clearTimeout(timer);
+            finishErr('imgonerror');
+        };
+        img.src = url;
+    }
+
+    /** 错误安全序列化: 真机 err 常是 Event 对象, String() 出 [object Object]
+     *  黑盒(v26 err 上报实证)——优先 JSON.stringify 留下可读线索, 失败回退
+     *  message/String。 */
+    static errStr(e: any): string {
+        if (e == null) return 'null';
+        if (typeof e === 'string') return e.slice(0, 60);
+        try {
+            const s = JSON.stringify(e);
+            if (s && s !== '{}') return s.slice(0, 60);
+        } catch (_) { /* fallthrough */ }
+        try { return String(e && (e as any).message || e).slice(0, 60); }
+        catch (_) { return 'unserializable'; }
     }
 
     /** 本地兜底: cards 分包 flipart/<art>/spriteFrame —— 失败走占位圈 */
