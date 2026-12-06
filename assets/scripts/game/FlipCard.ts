@@ -6,21 +6,21 @@
  * 然后出下一对。单词卡与图片卡靠 kind 区分正反面内容:
  *   word: 顶部 96px 单词小图(与 pic 卡同源配图: 远程→本地→占位小圈,
  *         用户要求每张单词卡也带该词小图) + 大单词 + 中文小字
- *         + 「再听」钮(只重播不翻面)。拼音已按用户要求去掉(2026-12-06)
+ *         。拼音与「再听」钮均已按用户要求去掉(2026-12-06)
  *   pic : 整卡插画(MINIPROGRAM-T2 远程优先: 网站 /sight/imgfile/<裸词> 最新
  *         配图随 /sight 页换图自动跟随; 失败回本地 flipart/<art>, 再失败占位圈;
  *         词光旧图已弃用)
  * 背面统一词灵蛋剪影 + ? + 「点我翻卡」提示。
  * 翻面动画: scaleX 收拢到 0 -> 换面 -> backOut 弹回 1。
  * 音频在构造时预载(构造即拉远端 mp3, 翻面时已就绪秒播)。
- * 点击区域: 背面整卡可点; 正面用隐形命中层(与「再听」钮分区, 不共享监听链)。
+ * 点击区域: 背面整卡可点; 正面用隐形命中层(小图+单词+中文区), 不共享监听链。
  */
 import {
     Node, UITransform, Graphics, Color, tween, Vec3, AudioClip,
     Sprite, SpriteFrame, ImageAsset, Texture2D, assetManager,
 } from 'cc';
 import {
-    C, uiNode, label, panel, button, loadAudio, sfx, pulse, getCards,
+    C, uiNode, label, panel, loadAudio, sfx, pulse, getCards,
 } from './Theme';
 import { audioUrl, sightImgUrl, mgReport } from '../api/mgapi';
 
@@ -100,7 +100,7 @@ export class FlipCard {
         this.frontFace.active = false;
         n.addChild(this.frontFace);
         if (this.kind === 'word') {
-            // 隐形命中层: 小图+单词+中文区(y -121..189), 「再听」钮在区外
+            // 隐形命中层: 小图+单词+中文区(y -121..189)
             const hit = uiNode('hit');
             hit.addComponent(UITransform).setContentSize(W, 310);
             hit.setPosition(0, 34, 0);
@@ -124,12 +124,6 @@ export class FlipCard {
             const cn = label(word.cn, 28, C.ink2);
             cn.setPosition(0, -70, 0);
             this.frontFace.addChild(cn);
-            // 「再听」钮(区外, 只重播不翻面)
-            const rebt = button(
-                this.frontFace, 170, 56, '再听', C.btnSoft, C.ink,
-                () => this.play(), 26,
-            );
-            rebt.setPosition(0, -160, 0);
         } else {
             // 图片卡: 整卡命中(翻开/锁卡后点按重播), 插画居中
             this.frontFace.on(Node.EventType.TOUCH_END, () => this.frontTap());

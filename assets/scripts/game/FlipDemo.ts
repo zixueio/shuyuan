@@ -9,10 +9,11 @@
  * 翻开两卡是同一个词 = 配对成功, 上锁「留下」+ 横幅 + 粒子;
  * 不是一对 = 900ms 后两卡自动翻回再试;
  * 本关对数全配齐 = 过关。
- * 布局(720x1280): 标题(560) + 副题(496, 词多时折两行) + 卡区容器
+ * 布局(720x1280): 版本戳(615) + 副题(496, 词多时折两行) + 卡区容器
  * (LAYOUTS[nW].zoom 缩放) + 横幅(-360) + 下一关/再玩一次(-445)
- * + 底部提示(-560)。缩放挂容器而不挂卡片: FlipCard 翻面 tween/pulse
- * 都以卡片 scale 1 为基准, 容器统一缩放互不打架。
+ * (标题与底部玩法提示已按用户要求去掉 2026-12-06)。缩放挂容器而
+ * 不挂卡片: FlipCard 翻面 tween/pulse 都以卡片 scale 1 为基准,
+ * 容器统一缩放互不打架。
  * 每档布局进 LAYOUTS 表(卡位人工审): 1=单行 2 卡(0.85); 2=对角 2x2(0.7);
  * 3=2x3(0.62); 4=2x4(0.48); 5=3 行 4/3/3(0.46); 6=3 行 4/4/4(0.44) ——
  * 每行最多 4 卡最多 3 行(2026-12-06 定版, 原 2x5/2x6/2x7 布局废止删除);
@@ -144,13 +145,10 @@ export class FlipDemo {
             ? Math.floor(saved.level) : 1;
         this.level = lv >= 1 && lv <= MAX_LEVEL ? lv : 1;
 
-        const title = label('英语争霸', 56, C.ink, true);
-        title.setPosition(0, 560, 0);
-        root.addChild(title);
         // 版本戳: 屏顶小字——真机肉眼即验「跑的是哪份构建」。v26·1119 屏显
         // 诊断只到「失败了」; v27·1119 加远程上报(boot/err/包/卡全链信标
         // POST ruci /mgapi/mglog), 扫码后服务器直读真机完整崩溃栈, 不再盲猜
-        const ver = label('v27·1119', 20, C.ink2, true);
+        const ver = label('v28·1206', 20, C.ink2, true);
         ver.setPosition(0, 615, 0);
         root.addChild(ver);
         const sub = label('', 28, C.ink2);
@@ -180,22 +178,6 @@ export class FlipDemo {
         );
         this.again.setPosition(170, -445, 0);
         this.again.active = false;
-
-        const hintBase = '翻开一张单词卡和一张图片卡, 同一个词就配成一对';
-        const hint = label(hintBase, 26, C.ink2);
-        hint.setPosition(0, -560, 0);
-        root.addChild(hint);
-        // 缺图/缺声计数轮询: FlipCard 静态计数 1.5s 刷进提示行(全 0 不加后缀)
-        // ——PC 模拟器读的是本地包, 仍缺图/缺声时数字能区分「包里缺文件」
-        // 与「加载链路失败」, 真机黑盒排障不再盲猜; v26 带出最近失败原因
-        const hintLab = hint.getComponent(Label) as Label;
-        setInterval(() => {
-            const a = FlipCard.artFail, s = FlipCard.auFail;
-            if (a || s) {
-                hintLab.string = hintBase + '  ⚠缺图' + a + ' 缺声' + s
-                    + (FlipCard.lastArtErr ? ' ' + FlipCard.lastArtErr : '');
-            }
-        }, 1500);
 
         // Graphics 渲染探针(round10): 至今真机上被确认可见的只有 Label
         // (标题/说明), 没有任何一处 Graphics 内容(卡面/蛋/占位圈/按钮)
