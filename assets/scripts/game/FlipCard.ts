@@ -5,8 +5,8 @@
  * 两张都翻开 = 配对成功 -> 宿主把两卡上锁「留下」(再点只重播发音不翻回),
  * 然后出下一对。单词卡与图片卡靠 kind 区分正反面内容:
  *   word: 顶部 96px 单词小图(与 pic 卡同源配图: 远程→本地→占位小圈,
- *         用户要求每张单词卡也带该词小图) + 大单词 + 中文拼音(汉字上标拼音)
- *         + 中文小字 + 「再听」钮(只重播不翻面)
+ *         用户要求每张单词卡也带该词小图) + 大单词 + 中文小字
+ *         + 「再听」钮(只重播不翻面)。拼音已按用户要求去掉(2026-12-06)
  *   pic : 整卡插画(MINIPROGRAM-T2 远程优先: 网站 /sight/imgfile/<裸词> 最新
  *         配图随 /sight 页换图自动跟随; 失败回本地 flipart/<art>, 再失败占位圈;
  *         词光旧图已弃用)
@@ -100,7 +100,7 @@ export class FlipCard {
         this.frontFace.active = false;
         n.addChild(this.frontFace);
         if (this.kind === 'word') {
-            // 隐形命中层: 小图+单词+拼音+中文区(y -121..189), 「再听」钮在区外
+            // 隐形命中层: 小图+单词+中文区(y -121..189), 「再听」钮在区外
             const hit = uiNode('hit');
             hit.addComponent(UITransform).setContentSize(W, 310);
             hit.setPosition(0, 34, 0);
@@ -120,15 +120,9 @@ export class FlipCard {
             const wlab = label(word.w, fs, C.en, true);
             wlab.setPosition(0, 24, 0);
             this.frontFace.addChild(wlab);
-            // 中文拼音(汉字上写拼音, 用户要求): 词库 py 字段预生成
-            if (word.py) {
-                const py = label(word.py, 26, C.en, true);
-                py.setPosition(0, -64, 0);
-                this.frontFace.addChild(py);
-            }
-            // 中文小字
+            // 中文小字(拼音已按用户要求去掉 2026-12-06, 中文上移补位)
             const cn = label(word.cn, 28, C.ink2);
-            cn.setPosition(0, -106, 0);
+            cn.setPosition(0, -70, 0);
             this.frontFace.addChild(cn);
             // 「再听」钮(区外, 只重播不翻面)
             const rebt = button(
