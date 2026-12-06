@@ -1,8 +1,8 @@
 /**
- * 英语争霸 — 关卡宿主(滑动窗口制, 用户定版 2026-11-17:
- * 「每个词出现到七关后就不用再出现了, 所以最多 14 张牌」):
- * 每一关新增一个单词, 每个词入关后保留 7 关退出 ——
- * 第 N 关 = 220 词表第 max(1,N-6)..N 个词(共 min(N,7) 词, 最多 14 卡),
+ * 英语争霸 — 关卡宿主(滑动窗口制, 用户定版 2026-11-17;
+ * 2026-12-06 用户定版修订: 每关最多 6 词 12 卡, 卡阵每行最多 4 张最多 3 行):
+ * 每一关新增一个单词, 每个词入关后保留 6 关退出 ——
+ * 第 N 关 = 220 词表第 max(1,N-5)..N 个词(共 min(N,6) 词, 最多 12 卡),
  * 全程 220 关; 进度存档 mgapi.saveLocal('flip_prog_v1'){level}, 启动续玩;
  * 过关后「下一关」+「再玩一次」并排(第 220 关只留「再玩一次」)。
  * 全部盖着, 点哪张翻面都读词(FlipCard playOneShot, 连翻两张都出声);
@@ -14,10 +14,11 @@
  * + 底部提示(-560)。缩放挂容器而不挂卡片: FlipCard 翻面 tween/pulse
  * 都以卡片 scale 1 为基准, 容器统一缩放互不打架。
  * 每档布局进 LAYOUTS 表(卡位人工审): 1=单行 2 卡(0.85); 2=对角 2x2(0.7);
- * 3=2x3(0.62); 4=2x4(0.48); 5=2x5(0.40); 6=2x6(0.35, 世界校验宽
- * (850+150)*0.35=350<360); 7=2x7(0.30, (1020+150)*0.30=351<360);
- * 3~7 每列上下正好一词一图(交错)且上下 idx 不同 -> 同词两卡必不同列
- * (防上下相邻一眼看穿)。
+ * 3=2x3(0.62); 4=2x4(0.48); 5=3 行 4/3/3(0.46); 6=3 行 4/4/4(0.44) ——
+ * 每行最多 4 卡最多 3 行(2026-12-06 定版, 原 2x5/2x6/2x7 布局废止删除);
+ * 5/6 档世界校验: 宽 (547+150)*zoom<360(0.46=321 / 0.44=307),
+ * 高 (460+200)*zoom<360(0.46=304 / 0.44=290, 横幅 -360 之上不压);
+ * 5/6 档逐列人工验: 同词两卡全不同列(防同列一眼看穿)。
  * 数据 = WordData.ts 内联词表(源 resources/data/sight_words.json, 22 级 x
  * 10 词展平 = 220; CLI 构建稳定跳过 resources bundle, 内联随脚本直出);
  * 插画 = cards 分包 flipart/{art}.webp(word_prompts.py 220 条批量生成)。
@@ -31,7 +32,7 @@ import { Toast } from './Toast';
 
 const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 第几关}
 const MAX_LEVEL = 220;             // 220 词全表
-const WINDOW = 7;                  // 每词保留 7 关
+const WINDOW = 6;                  // 每词保留 6 关
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -77,62 +78,45 @@ const LAYOUTS: Record<number, { zoom: number; slots: Slot[] }> = {
             { x: 547, y: -230, kind: 'word', idx: 3 },
         ],
     },
-    5: {   // 2 行 5 列: 每列上下正好一词一图(交错), 同词自然不同列:
-        // 上排 词a 图and 词away 图blue 词big / 下排 图big 词blue 图a 词and 图away
-        zoom: 0.4,
+    5: {   // 3 行 4/3/3(每行 <=4 卡 <=3 行, 2026-12-06 定版):
+        // 上排 词0 图3 词1 图2 / 中排 图1 图0 词3 / 下排 词4 词2 图4
+        // 逐列验: c0:词0/图1/词4 c1:图3/图0/词2 c2:词1/词3/图4 c3:图2
+        // —— 同词两卡全不同列; 宽 (547+150)*0.46=321<360, 高 660*0.46=304<360
+        zoom: 0.46,
         slots: [
-            { x: -728, y: 230, kind: 'word', idx: 0 },
-            { x: -364, y: 230, kind: 'pic', idx: 1 },
-            { x: 0, y: 230, kind: 'word', idx: 2 },
-            { x: 364, y: 230, kind: 'pic', idx: 4 },
-            { x: 728, y: 230, kind: 'word', idx: 3 },
-            { x: -728, y: -230, kind: 'pic', idx: 3 },
-            { x: -364, y: -230, kind: 'word', idx: 4 },
-            { x: 0, y: -230, kind: 'pic', idx: 0 },
-            { x: 364, y: -230, kind: 'word', idx: 1 },
-            { x: 728, y: -230, kind: 'pic', idx: 2 },
+            { x: -547, y: 460, kind: 'word', idx: 0 },
+            { x: -183, y: 460, kind: 'pic', idx: 3 },
+            { x: 183, y: 460, kind: 'word', idx: 1 },
+            { x: 547, y: 460, kind: 'pic', idx: 2 },
+            { x: -547, y: 0, kind: 'pic', idx: 1 },
+            { x: 0, y: 0, kind: 'pic', idx: 0 },
+            { x: 547, y: 0, kind: 'word', idx: 3 },
+            { x: -547, y: -460, kind: 'word', idx: 4 },
+            { x: 0, y: -460, kind: 'word', idx: 2 },
+            { x: 547, y: -460, kind: 'pic', idx: 4 },
         ],
     },
-    6: {   // 2 行 6 列(宽 (850+150)*0.35=350<360):
-        // 上排 词0 图4 词1 图5 词2 图3 / 下排 图1 词3 图2 词4 图0 词5
-        // 逐列验: 0:0/1 1:4/3 2:1/2 3:5/4 4:2/0 5:3/5; 配对列全不同
-        zoom: 0.35,
+    6: {   // 3 行 4 列 = 12 卡(每行 4 卡每行 3 行, 2026-12-06 定版):
+        // 上排 词0 图3 词2 图1 / 中排 图2 词1 图0 词3 / 下排 图5 词4 词5 图4
+        // 逐列验: c0:词0/图2/图5 c1:图3/词1/词4 c2:词2/图0/词5 c3:图1/词3/图4
+        // —— 同词两卡全不同列; 宽 (547+150)*0.44=307<360, 高 660*0.44=290<360
+        zoom: 0.44,
         slots: [
-            { x: -850, y: 230, kind: 'word', idx: 0 },
-            { x: -510, y: 230, kind: 'pic', idx: 4 },
-            { x: -170, y: 230, kind: 'word', idx: 1 },
-            { x: 170, y: 230, kind: 'pic', idx: 5 },
-            { x: 510, y: 230, kind: 'word', idx: 2 },
-            { x: 850, y: 230, kind: 'pic', idx: 3 },
-            { x: -850, y: -230, kind: 'pic', idx: 1 },
-            { x: -510, y: -230, kind: 'word', idx: 3 },
-            { x: -170, y: -230, kind: 'pic', idx: 2 },
-            { x: 170, y: -230, kind: 'word', idx: 4 },
-            { x: 510, y: -230, kind: 'pic', idx: 0 },
-            { x: 850, y: -230, kind: 'word', idx: 5 },
+            { x: -547, y: 460, kind: 'word', idx: 0 },
+            { x: -183, y: 460, kind: 'pic', idx: 3 },
+            { x: 183, y: 460, kind: 'word', idx: 2 },
+            { x: 547, y: 460, kind: 'pic', idx: 1 },
+            { x: -547, y: 0, kind: 'pic', idx: 2 },
+            { x: -183, y: 0, kind: 'word', idx: 1 },
+            { x: 183, y: 0, kind: 'pic', idx: 0 },
+            { x: 547, y: 0, kind: 'word', idx: 3 },
+            { x: -547, y: -460, kind: 'pic', idx: 5 },
+            { x: -183, y: -460, kind: 'word', idx: 4 },
+            { x: 183, y: -460, kind: 'word', idx: 5 },
+            { x: 547, y: -460, kind: 'pic', idx: 4 },
         ],
     },
-    7: {   // 2 行 7 列(宽 (1020+150)*0.30=351<360):
-        // 上排 词0 图4 词1 图5 词2 图6 词3 / 下排 图1 词5 图2 词6 图3 词4 图0
-        // 逐列验: 0:0/1 1:4/5 2:1/2 3:5/6 4:2/3 5:6/4 6:3/0; 配对列全不同
-        zoom: 0.3,
-        slots: [
-            { x: -1020, y: 230, kind: 'word', idx: 0 },
-            { x: -680, y: 230, kind: 'pic', idx: 4 },
-            { x: -340, y: 230, kind: 'word', idx: 1 },
-            { x: 0, y: 230, kind: 'pic', idx: 5 },
-            { x: 340, y: 230, kind: 'word', idx: 2 },
-            { x: 680, y: 230, kind: 'pic', idx: 6 },
-            { x: 1020, y: 230, kind: 'word', idx: 3 },
-            { x: -1020, y: -230, kind: 'pic', idx: 1 },
-            { x: -680, y: -230, kind: 'word', idx: 5 },
-            { x: -340, y: -230, kind: 'pic', idx: 2 },
-            { x: 0, y: -230, kind: 'word', idx: 6 },
-            { x: 340, y: -230, kind: 'pic', idx: 3 },
-            { x: 680, y: -230, kind: 'word', idx: 4 },
-            { x: 1020, y: -230, kind: 'pic', idx: 0 },
-        ],
-    },
+    // 7 档已删(2026-12-06): 滑窗最多 6 词, LAYOUTS[7] 永不可达
 };
 
 export class FlipDemo {
@@ -258,7 +242,7 @@ export class FlipDemo {
         });
     }
 
-    /** 进关发卡: 第 N 关词窗 = slice(max(0,N-7), N), 布局按窗口词数选档;
+    /** 进关发卡: 第 N 关词窗 = slice(max(0,N-6), N), 布局按窗口词数选档;
      *  换关先清上一关的卡, 容器换缩放, 副题/按钮/横幅全部复位。 */
     private startLevel(): void {
         const n = this.level;
@@ -345,9 +329,8 @@ export class FlipDemo {
             const my = (a.node.position.y + b.node.position.y) / 2 * this.zoom;
             burst(this.root, new Vec3(mx, my, 0), [C.gold, C.green, C.en], 14);
             if (this.done.size >= this.total) {
-                // 词多横幅全列会溢出 720, 按窗口词数降字号
-                this.bannerLab.fontSize = this.total >= 7 ? 28
-                    : (this.total >= 5 ? 32 : 40);
+                // 词多横幅全列会溢出 720, 按窗口词数降字号(窗口最多 6 词)
+                this.bannerLab.fontSize = this.total >= 5 ? 32 : 40;
                 this.bannerLab.string =
                     '第 ' + this.level + ' 关完成！ '
                     + Array.from(this.done).join(' · ') + ' 全配齐';
