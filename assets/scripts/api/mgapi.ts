@@ -154,6 +154,11 @@ export function sign(): Promise<any> {
     return authReq('POST', '/mgapi/sign', {});
 }
 
+/** 游戏全局配置(匿名下发): {word_count 每关词数, order 卡片顺序(default|shuffle)} */
+export function gameCfg(): Promise<any> {
+    return req('GET', '/mgapi/gamecfg', undefined);
+}
+
 // ---- 本地存档(JSON 序列化)与静态音频地址 ----
 
 /** 存本地 JSON 存档(跨平台走 wx storage / localStorage) */

@@ -192,6 +192,28 @@ def main():
         else:
             print('POST_BUILD: ignoreUpload/DevUnusedFiles already false')
 
+    # 3.6) appid 校正：裸 --build 不带 build_wechat_config.json 时编辑器用内置旧设置
+    #      生成过期 appid（2026-12-06 实证 preview 报「不存在此 AppID code 10」——
+    #      产物 project.config.json 是 wx6ac3f5090a6b99c5，正源 tools/build_wechat_config.json
+    #      是 wx5e63ae78e9cefa2b）。devtool 只在 preview/upload 校验 appid，产物本体不受
+    #      影响，构建后按正源回填即可；无论哪种构建形态都自动归一。
+    # 注意 dirname 要取两层：BUILD=<proj>/build/wechatgame, 一层 dirname 是 build/,
+    # 正源 tools/ 在项目根 <proj>/ 下
+    cfg_path = os.path.join(os.path.dirname(os.path.dirname(BUILD)),
+                            'tools', 'build_wechat_config.json')
+    if os.path.isfile(pc_path) and os.path.isfile(cfg_path):
+        want_appid = (json.load(open(cfg_path, encoding='utf-8'))
+                      .get('packages', {}).get('wechatgame', {}).get('appid'))
+        if want_appid:
+            pc = json.load(open(pc_path, encoding='utf-8'))
+            if pc.get('appid') != want_appid:
+                pc['appid'] = want_appid
+                json.dump(pc, open(pc_path, 'w', encoding='utf-8'),
+                          ensure_ascii=False, indent=2)
+                print('POST_BUILD: project.config.json appid -> %s' % want_appid)
+            else:
+                print('POST_BUILD: appid already %s' % want_appid)
+
     # 4) 校验
     main_k = du(BUILD) - du(os.path.join(BUILD, 'subpackages'))
     total_k = du(BUILD)

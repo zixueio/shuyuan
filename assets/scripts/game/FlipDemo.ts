@@ -25,15 +25,16 @@
  * 插画 = cards 分包 flipart/{art}.webp(word_prompts.py 220 条批量生成)。
  */
 import { Node, Vec3, Label, UITransform, Graphics } from 'cc';
-import { C, uiNode, label, burst, button, getCards } from './Theme';
+import { C, uiNode, label, burst, button, getCards, sfx } from './Theme';
 import { FlipCard, FlipWord } from './FlipCard';
 import { SIGHT_WORDS } from './WordData';
-import { saveLocal, loadLocal, mgReport } from '../api/mgapi';
+import { saveLocal, loadLocal, mgReport, gameCfg } from '../api/mgapi';
 import { Toast } from './Toast';
 
 const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 第几关}
 const MAX_LEVEL = 220;             // 220 词全表
-const WINDOW = 6;                  // 每词保留 6 关
+const WINDOW = 6;                  // 每词保留 6 关(服务器未配置时的默认每关词数)
+const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关词数, order 卡片顺序}
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -137,6 +138,8 @@ export class FlipDemo {
     private busy = false;                   // 配错回翻等待期, 拦新判对
     private readonly done = new Set<string>();  // 本关已配对词
     private total = 1;                      // 本关对数(=窗口词数)
+    private cfgWin = WINDOW;                // 每关词数(服务器配置, 默认 WINDOW)
+    private cfgOrder = 'default';           // 卡片顺序: default 布局原序 / shuffle 洗牌
 
     constructor(root: Node) {
         this.root = root;
@@ -144,11 +147,18 @@ export class FlipDemo {
         const lv = saved && typeof saved.level === 'number'
             ? Math.floor(saved.level) : 1;
         this.level = lv >= 1 && lv <= MAX_LEVEL ? lv : 1;
+        const cfgSaved = loadLocal(CFG_KEY) as { wc?: number; order?: string } | null;
+        if (cfgSaved && typeof cfgSaved.wc === 'number') {
+            this.cfgWin = Math.min(6, Math.max(1, Math.floor(cfgSaved.wc)));
+        }
+        if (cfgSaved && (cfgSaved.order === 'default' || cfgSaved.order === 'shuffle')) {
+            this.cfgOrder = cfgSaved.order;
+        }
 
         // 版本戳: 屏顶小字——真机肉眼即验「跑的是哪份构建」。v26·1119 屏显
         // 诊断只到「失败了」; v27·1119 加远程上报(boot/err/包/卡全链信标
         // POST ruci /mgapi/mglog), 扫码后服务器直读真机完整崩溃栈, 不再盲猜
-        const ver = label('v28·1206', 20, C.ink2, true);
+        const ver = label('v31·1206', 20, C.ink2, true);
         ver.setPosition(0, 615, 0);
         root.addChild(ver);
         const sub = label('', 28, C.ink2);
@@ -207,8 +217,28 @@ export class FlipDemo {
             return;
         }
         for (const lv of lvls) this.allWords.push(...lv.words);
-        mgReport('start', {words: this.allWords.length, level: this.level});
-        this.startLevel();
+        mgReport('start', {words: this.allWords.length, level: this.level,
+                           wc: this.cfgWin, order: this.cfgOrder});
+        // v30: 配置竞速开屏——本地缓存的配置先行 startLevel(零等待), 服务器
+        // /mgapi/gamecfg 1.5s 内回来则用最新值再开(先到先开不重入); 晚到只
+        // 更新字段下一关生效。离线/慢网都不卡启动
+        let started = false;
+        const go = () => {
+            if (started) return;
+            started = true;
+            this.startLevel();
+        };
+        gameCfg().then((c: any) => {
+            if (c && typeof c.word_count === 'number') {
+                this.cfgWin = Math.min(6, Math.max(1, Math.floor(c.word_count)));
+                if (c.order === 'default' || c.order === 'shuffle') {
+                    this.cfgOrder = c.order;
+                }
+                saveLocal(CFG_KEY, {wc: this.cfgWin, order: this.cfgOrder});
+            }
+            go();
+        }).catch(() => go());
+        setTimeout(go, 1500);
         // v29: 探针改走 getCards 单例(与 addArt/loadClip/sfx 同一条加载链,
         // 只发一次 loadBundle, 成功缓存); 直接 assetManager.loadBundle 会与
         // 并发 addArt 各开一趟, 空桩 game.js 时代挂 17s 的失败态被 SystemJS
@@ -224,11 +254,12 @@ export class FlipDemo {
         });
     }
 
-    /** 进关发卡: 第 N 关词窗 = slice(max(0,N-6), N), 布局按窗口词数选档;
+    /** 进关发卡: 第 N 关词窗 = slice(max(0,N-cfgWin), N), 布局按窗口词数选档,
+     *  order=shuffle 时槽位词序洗牌(词↔图配对关系不变);
      *  换关先清上一关的卡, 容器换缩放, 副题/按钮/横幅全部复位。 */
     private startLevel(): void {
         const n = this.level;
-        const win = this.allWords.slice(Math.max(0, n - WINDOW), n);
+        const win = this.allWords.slice(Math.max(0, n - this.cfgWin), n);
         this.total = win.length;
         const lay = LAYOUTS[win.length];
         if (!lay) {
@@ -239,7 +270,19 @@ export class FlipDemo {
             return;
         }
         this.zoom = lay.zoom;
-        this.slots = lay.slots;
+        if (this.cfgOrder === 'shuffle') {
+            // v30 洗牌: perm 双射置换槽位 idx——同词的 word/pic 两卡拿到同一个
+            // 新词序号, 配对关系不破坏; map 生成新数组, 绝不 mutate LAYOUTS 常量
+            const perm: number[] = [];
+            for (let i = 0; i < win.length; i++) perm.push(i);
+            for (let i = perm.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                const t = perm[i]; perm[i] = perm[j]; perm[j] = t;
+            }
+            this.slots = lay.slots.map((s: Slot) => ({ ...s, idx: perm[s.idx] }));
+        } else {
+            this.slots = lay.slots;
+        }
         this.zone.setScale(this.zoom, this.zoom, 1);
         this.subLab.string = this.subtitle(win);
         this.first = null;
@@ -311,6 +354,7 @@ export class FlipDemo {
             const my = (a.node.position.y + b.node.position.y) / 2 * this.zoom;
             burst(this.root, new Vec3(mx, my, 0), [C.gold, C.green, C.en], 14);
             if (this.done.size >= this.total) {
+                sfx('clear');   // 过关号角(上行琶音): 最后一对配成时替代 right, 不叠双音
                 // 词多横幅全列会溢出 720, 按窗口词数降字号(窗口最多 6 词)
                 this.bannerLab.fontSize = this.total >= 5 ? 32 : 40;
                 this.bannerLab.string =
@@ -321,11 +365,13 @@ export class FlipDemo {
                 this.again.active = true;
                 this.banner.active = true;
             } else {
+                sfx('right');   // 配对成功音
                 this.bannerLab.fontSize = 40;
                 this.bannerLab.string = '配对成功！ ' + a.word.w + ' · ' + a.word.cn;
                 this.banner.active = true;
             }
         } else {
+            sfx('wrong');   // 配对失败音
             this.busy = true;
             setTimeout(() => {
                 a.resetBack();
