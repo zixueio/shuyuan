@@ -159,6 +159,16 @@ export function gameCfg(): Promise<any> {
     return req('GET', '/mgapi/gamecfg', undefined);
 }
 
+/** 读关卡进度: {max_cleared 已通关最大关号(0=未通关)}, 续玩起始=max_cleared+1 */
+export function getProgress(): Promise<any> {
+    return authReq('GET', '/mgapi/progress', undefined);
+}
+
+/** 上报通关进度(level=已通关关号): 服务端 GREATEST 单调只进不退 */
+export function saveProgress(level: number): Promise<any> {
+    return authReq('POST', '/mgapi/progress', {level: level});
+}
+
 // ---- 本地存档(JSON 序列化)与静态音频地址 ----
 
 /** 存本地 JSON 存档(跨平台走 wx storage / localStorage) */

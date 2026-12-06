@@ -28,7 +28,7 @@ import { Node, Vec3, Label, UITransform, Graphics } from 'cc';
 import { C, uiNode, label, burst, button, getCards, sfx } from './Theme';
 import { FlipCard, FlipWord } from './FlipCard';
 import { SIGHT_WORDS } from './WordData';
-import { saveLocal, loadLocal, mgReport, gameCfg } from '../api/mgapi';
+import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress } from '../api/mgapi';
 import { Toast } from './Toast';
 
 const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 第几关}
@@ -158,7 +158,7 @@ export class FlipDemo {
         // 版本戳: 屏顶小字——真机肉眼即验「跑的是哪份构建」。v26·1119 屏显
         // 诊断只到「失败了」; v27·1119 加远程上报(boot/err/包/卡全链信标
         // POST ruci /mgapi/mglog), 扫码后服务器直读真机完整崩溃栈, 不再盲猜
-        const ver = label('v31·1206', 20, C.ink2, true);
+        const ver = label('v32·1206', 20, C.ink2, true);
         ver.setPosition(0, 615, 0);
         root.addChild(ver);
         const sub = label('', 28, C.ink2);
@@ -239,6 +239,21 @@ export class FlipDemo {
             go();
         }).catch(() => go());
         setTimeout(go, 1500);
+        // v32: 服务器进度续关——本地先行零等待(构造函数已读 PROG_KEY),
+        // /mgapi/progress 晚到时只在服务器严格领先(已通关+1 > 本地当前关)
+        // 才跳关重开(换设备/重装续玩); 相等或落后不动(不回退本地进行中的关),
+        // 拉取失败静默走本地。authReq 内置 401 重登兜底, 登录竞速已覆盖
+        getProgress().then((p: any) => {
+            const mc = p && typeof p.max_cleared === 'number'
+                ? Math.floor(p.max_cleared) : 0;
+            const want = mc + 1;
+            if (want > this.level && want <= MAX_LEVEL) {
+                this.level = want;
+                saveLocal(PROG_KEY, { level: this.level });
+                if (started) this.startLevel();   // 已开屏: 立即换到服务器进度关
+                else go();                        // 未开屏: 正常开屏(以新关)
+            }
+        }).catch(() => { /* 离线/未登录: 走本地进度 */ });
         // v29: 探针改走 getCards 单例(与 addArt/loadClip/sfx 同一条加载链,
         // 只发一次 loadBundle, 成功缓存); 直接 assetManager.loadBundle 会与
         // 并发 addArt 各开一趟, 空桩 game.js 时代挂 17s 的失败态被 SystemJS
@@ -355,6 +370,9 @@ export class FlipDemo {
             burst(this.root, new Vec3(mx, my, 0), [C.gold, C.green, C.en], 14);
             if (this.done.size >= this.total) {
                 sfx('clear');   // 过关号角(上行琶音): 最后一对配成时替代 right, 不叠双音
+                // v32 通关上报: level=已通关关号, fire-and-forget,
+                // 服务端 GREATEST 单调只进不退, 离线静默
+                saveProgress(this.level).catch(() => { /* 离线静默 */ });
                 // 词多横幅全列会溢出 720, 按窗口词数降字号(窗口最多 6 词)
                 this.bannerLab.fontSize = this.total >= 5 ? 32 : 40;
                 this.bannerLab.string =
