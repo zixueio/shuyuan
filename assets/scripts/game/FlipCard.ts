@@ -4,7 +4,9 @@
  * 玩法(用户定版): 一词配一图两张卡, 都盖着; 点任意一张翻到正面都读词,
  * 两张都翻开 = 配对成功 -> 宿主把两卡上锁「留下」(再点只重播发音不翻回),
  * 然后出下一对。单词卡与图片卡靠 kind 区分正反面内容:
- *   word: 大单词 + 中文拼音(汉字上标拼音) + 中文小字 + 「再听」钮(只重播不翻面)
+ *   word: 顶部 96px 单词小图(与 pic 卡同源配图: 远程→本地→占位小圈,
+ *         用户要求每张单词卡也带该词小图) + 大单词 + 中文拼音(汉字上标拼音)
+ *         + 中文小字 + 「再听」钮(只重播不翻面)
  *   pic : 整卡插画(MINIPROGRAM-T2 远程优先: 网站 /sight/imgfile/<裸词> 最新
  *         配图随 /sight 页换图自动跟随; 失败回本地 flipart/<art>, 再失败占位圈;
  *         词光旧图已弃用)
@@ -98,33 +100,42 @@ export class FlipCard {
         this.frontFace.active = false;
         n.addChild(this.frontFace);
         if (this.kind === 'word') {
-            // 隐形命中层: 单词+拼音+中文区(y -120..160), 「再听」钮在区外
+            // 隐形命中层: 小图+单词+拼音+中文区(y -121..189), 「再听」钮在区外
             const hit = uiNode('hit');
-            hit.addComponent(UITransform).setContentSize(W, 280);
-            hit.setPosition(0, 20, 0);
+            hit.addComponent(UITransform).setContentSize(W, 310);
+            hit.setPosition(0, 34, 0);
             this.frontFace.addChild(hit);
             hit.on(Node.EventType.TOUCH_END, () => this.frontTap());
+            // 单词小图(用户要求): 96px 顶部, 与 pic 卡同源配图同一三级链;
+            // quiet=失败只画占位小圈不计数不上报(大图才是缺图主诊断, 防噪音翻倍)
+            const mini = uiNode('img');
+            mini.addComponent(UITransform).setContentSize(96, 96);
+            mini.setPosition(0, 140, 0);
+            const miniSp = mini.addComponent(Sprite);
+            miniSp.sizeMode = Sprite.SizeMode.CUSTOM;
+            this.frontFace.addChild(mini);
+            this.addArtInto(miniSp, mini, word.art, 96, 140, true);
             // 大单词: 长词自动降字号
             const fs = word.w.length >= 5 ? 76 : 120;
             const wlab = label(word.w, fs, C.en, true);
-            wlab.setPosition(0, 84, 0);
+            wlab.setPosition(0, 24, 0);
             this.frontFace.addChild(wlab);
             // 中文拼音(汉字上写拼音, 用户要求): 词库 py 字段预生成
             if (word.py) {
                 const py = label(word.py, 26, C.en, true);
-                py.setPosition(0, -36, 0);
+                py.setPosition(0, -64, 0);
                 this.frontFace.addChild(py);
             }
             // 中文小字
             const cn = label(word.cn, 28, C.ink2);
-            cn.setPosition(0, -80, 0);
+            cn.setPosition(0, -106, 0);
             this.frontFace.addChild(cn);
             // 「再听」钮(区外, 只重播不翻面)
             const rebt = button(
                 this.frontFace, 170, 56, '再听', C.btnSoft, C.ink,
                 () => this.play(), 26,
             );
-            rebt.setPosition(0, -150, 0);
+            rebt.setPosition(0, -160, 0);
         } else {
             // 图片卡: 整卡命中(翻开/锁卡后点按重播), 插画居中
             this.frontFace.on(Node.EventType.TOUCH_END, () => this.frontTap());
@@ -255,10 +266,18 @@ export class FlipCard {
         const sp = imgN.addComponent(Sprite);
         sp.sizeMode = Sprite.SizeMode.CUSTOM;
         this.frontFace.addChild(imgN);
-        if (!art) { this.drawImgPlaceholder(); return; }
+        this.addArtInto(sp, imgN, art, 264, 25, false);
+    }
+
+    /** 装载插画进指定 Sprite(图片卡大图与单词卡小图共用): box=contain-fit
+     *  框边长, yPos=节点纵坐标, quiet=true 小图模式(失败不计数不上报,
+     *  占位小圈照画——大图才是缺图主诊断, 防每词翻倍噪音)。 */
+    private addArtInto(sp: Sprite, imgN: Node, art: string,
+                       box: number, yPos: number, quiet: boolean): void {
+        if (!art) { this.drawImgPlaceholder(box, yPos, quiet); return; }
         const wxapi = (globalThis as any).wx;
         if (wxapi && typeof wxapi.createImage === 'function') {
-            this.loadArtViaWxImage(wxapi, sp, imgN, art);
+            this.loadArtViaWxImage(wxapi, sp, imgN, art, box, yPos, quiet);
             return;
         }
         assetManager.loadRemote<ImageAsset>(sightImgUrl(art), { extname: '.png' },
@@ -270,16 +289,18 @@ export class FlipCard {
                         const sf = new SpriteFrame();
                         sf.texture = tex;
                         sp.spriteFrame = sf;
-                        // contain-fit: 264x264 框内等比缩放居中
-                        const s = Math.min(264 / asset.width, 264 / asset.height);
+                        // contain-fit: box 框内等比缩放居中
+                        const s = Math.min(box / asset.width, box / asset.height);
                         imgN.getComponent(UITransform)!.setContentSize(
                             Math.round(asset.width * s), Math.round(asset.height * s));
                         return;
                     } catch (e) { /* 转本地兜底 */ }
                 }
                 FlipCard.lastArtErr = '远:' + (err ? FlipCard.errStr(err) : '空数据');
-                mgReport('imgremote', {w: this.word.w, err: FlipCard.lastArtErr});
-                this.loadLocalArt(sp, art);
+                if (!quiet) {
+                    mgReport('imgremote', {w: this.word.w, err: FlipCard.lastArtErr});
+                }
+                this.loadLocalArt(sp, art, box, yPos, quiet);
             });
     }
 
@@ -292,15 +313,18 @@ export class FlipCard {
      *  _nativeData 直指 img, width/height getter 直读真值)。
      *  12s 超时/onerror/尺寸 0/建纹理异常 → 本地 flipart 兜底;
      *  lastArtErr 记 wx: 前缀原因(errStr 序列化防 [object Object] 黑盒)。 */
-    private loadArtViaWxImage(wxapi: any, sp: Sprite, imgN: Node, art: string): void {
+    private loadArtViaWxImage(wxapi: any, sp: Sprite, imgN: Node, art: string,
+                              box: number, yPos: number, quiet: boolean): void {
         const url = sightImgUrl(art);
         let settled = false;
         const finishErr = (why: string) => {
             if (settled) return;
             settled = true;
             FlipCard.lastArtErr = 'wx:' + why;
-            mgReport('imgremote', {w: this.word.w, err: FlipCard.lastArtErr});
-            this.loadLocalArt(sp, art);
+            if (!quiet) {
+                mgReport('imgremote', {w: this.word.w, err: FlipCard.lastArtErr});
+            }
+            this.loadLocalArt(sp, art, box, yPos, quiet);
         };
         const timer = setTimeout(() => finishErr('timeout12s'), 12000);
         const img = wxapi.createImage();
@@ -316,8 +340,8 @@ export class FlipCard {
                 const sf = new SpriteFrame();
                 sf.texture = tex;
                 sp.spriteFrame = sf;
-                // contain-fit: 264x264 框内等比缩放居中
-                const s = Math.min(264 / img.width, 264 / img.height);
+                // contain-fit: box 框内等比缩放居中
+                const s = Math.min(box / img.width, box / img.height);
                 imgN.getComponent(UITransform)!.setContentSize(
                     Math.round(img.width * s), Math.round(img.height * s));
             } catch (e) { finishErr('tex:' + FlipCard.errStr(e)); }
@@ -344,19 +368,20 @@ export class FlipCard {
     }
 
     /** 本地兜底: cards 分包 flipart/<art>/spriteFrame —— 失败走占位圈 */
-    private loadLocalArt(sp: Sprite, art: string): void {
+    private loadLocalArt(sp: Sprite, art: string,
+                         box: number, yPos: number, quiet: boolean): void {
         getCards((bundle: any) => {
             if (!bundle) {
                 FlipCard.lastArtErr = '包:null';
-                mgReport('artpkg', {w: this.word.w, err: FlipCard.lastArtErr});
-                this.drawImgPlaceholder(); return;
+                if (!quiet) mgReport('artpkg', {w: this.word.w, err: FlipCard.lastArtErr});
+                this.drawImgPlaceholder(box, yPos, quiet); return;
             }
             bundle.load('flipart/' + art + '/spriteFrame', SpriteFrame,
                 (err: Error | null, sf: any) => {
                     if (err || !sf) {
                         FlipCard.lastArtErr = '载:' + String(err && err.message || err).slice(0, 50);
-                        mgReport('artload', {w: this.word.w, err: FlipCard.lastArtErr});
-                        this.drawImgPlaceholder(); return;
+                        if (!quiet) mgReport('artload', {w: this.word.w, err: FlipCard.lastArtErr});
+                        this.drawImgPlaceholder(box, yPos, quiet); return;
                     }
                     sp.spriteFrame = sf as SpriteFrame;
                 });
@@ -384,23 +409,24 @@ export class FlipCard {
     /** 无插画占位(round9 升级): 按词哈希取色圆 + 中文释义 ——
      *  真机预览 devtool 会剥 cards 分包内容(5MB->361B), 插画必失败;
      *  同一个词的两张卡哈希同色, 配对仍可玩(看色+看中文都能认对)。 */
-    private drawImgPlaceholder(): void {
-        FlipCard.artFail += 1;
+    private drawImgPlaceholder(box: number, yPos: number, quiet: boolean): void {
+        if (!quiet) FlipCard.artFail += 1;
+        const k = box / 264;
         const ph = uiNode('imgph');
-        ph.addComponent(UITransform).setContentSize(264, 264);
+        ph.addComponent(UITransform).setContentSize(box, box);
         const g = ph.addComponent(Graphics);
         const pal = [C.en, C.green, C.math, C.gold, C.red, C.ink];
         const col = pal[this.hashWord(this.word.w) % pal.length];
         g.fillColor = EGG;
-        g.circle(0, 0, 104);
+        g.circle(0, 0, Math.round(104 * k));
         g.fill();
         g.fillColor = col;
-        g.circle(0, 0, 84);
+        g.circle(0, 0, Math.round(84 * k));
         g.fill();
-        ph.setPosition(0, 25, 0);
+        ph.setPosition(0, yPos, 0);
         this.frontFace.addChild(ph);
-        const cn = label(this.word.cn, 34, C.card, true);
-        cn.setPosition(0, 25, 0);
+        const cn = label(this.word.cn, box >= 200 ? 34 : 20, C.card, true);
+        cn.setPosition(0, yPos, 0);
         this.frontFace.addChild(cn);
     }
 
