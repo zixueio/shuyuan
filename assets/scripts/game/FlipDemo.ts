@@ -23,12 +23,17 @@
  * 数据 = WordData.ts 内联词表(源 resources/data/sight_words.json, 22 级 x
  * 10 词展平 = 220; CLI 构建稳定跳过 resources bundle, 内联随脚本直出);
  * 插画 = cards 分包 flipart/{art}.webp(word_prompts.py 220 条批量生成)。
+ * v33(2026-12-07): 每关发卡后先弹「本关新词」卡——插画+拼写+中文含义,
+ * 自动连播 英音→中文朗读, 点「开始本关」才进关(避免小朋友不认识字)。
  */
-import { Node, Vec3, Label, UITransform, Graphics } from 'cc';
-import { C, uiNode, label, burst, button, getCards, sfx } from './Theme';
+import { Node, Vec3, Label, UITransform, Graphics, Sprite, SpriteFrame,
+         Texture2D, ImageAsset, assetManager, AudioClip } from 'cc';
+import { C, uiNode, label, burst, button, getCards, sfx,
+         panel, fillRect, loadAudio } from './Theme';
 import { FlipCard, FlipWord } from './FlipCard';
 import { SIGHT_WORDS } from './WordData';
-import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress } from '../api/mgapi';
+import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
+         audioUrl, audioUrlZh, sightImgUrl } from '../api/mgapi';
 import { Toast } from './Toast';
 
 const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 第几关}
@@ -140,6 +145,8 @@ export class FlipDemo {
     private total = 1;                      // 本关对数(=窗口词数)
     private cfgWin = WINDOW;                // 每关词数(服务器配置, 默认 WINDOW)
     private cfgOrder = 'default';           // 卡片顺序: default 布局原序 / shuffle 洗牌
+    private overlay: Node | null = null;    // v33 关前新词卡覆盖层(非 null=展示中)
+    private nwSeq = 0;                      // 新词卡播放代际: 关卡切换++, 未决回调作废
 
     constructor(root: Node) {
         this.root = root;
@@ -158,7 +165,7 @@ export class FlipDemo {
         // 版本戳: 屏顶小字——真机肉眼即验「跑的是哪份构建」。v26·1119 屏显
         // 诊断只到「失败了」; v27·1119 加远程上报(boot/err/包/卡全链信标
         // POST ruci /mgapi/mglog), 扫码后服务器直读真机完整崩溃栈, 不再盲猜
-        const ver = label('v32·1206', 20, C.ink2, true);
+        const ver = label('v33·1207', 20, C.ink2, true);
         ver.setPosition(0, 615, 0);
         root.addChild(ver);
         const sub = label('', 28, C.ink2);
@@ -340,6 +347,8 @@ export class FlipDemo {
             cards: this.cards.length, bad: bad,
             artFail: FlipCard.artFail, auFail: FlipCard.auFail,
             artErr: FlipCard.lastArtErr});
+        // v33 关前新词卡: 本关新词(窗口末位)先看读音+含义, 点「开始本关」进关
+        this.showNewWordCard(win[win.length - 1]);
     }
 
     /** 副题: 词多(>=5)折两行防溢出 —— 行1 关卡信息, 行2 复习+新词 */
@@ -416,5 +425,170 @@ export class FlipDemo {
         this.again.active = false;
         this.next.active = false;
         for (const k of this.cards) k.resetBack();
+    }
+
+    // ---- v33 关前新词卡(2026-12-07 用户要求): 每关发卡后先全屏覆盖展示
+    //  本关新词(插画+拼写+中文含义), 自动连播 英音→中文朗读, 点「开始本关」
+    //  才放行——避免小朋友不认识字不知道词义。iOS 开机首关无手势自动播可能
+    //  被系统静默丢弃, 「🔊 再听一遍」按钮手势内重播兜底; advance 进来的关
+    //  有点击手势必有声。中文朗读走服务器 edge-tts 预生成 cn-<art>.mp3
+    //  (mgapi.audioUrlZh, 与 uk 真人发音同一条 atlas 白名单链), 失败静默——
+    //  卡面中文大字始终可见, 不卡流程。
+
+    /** 拆覆盖层: 代际 +1 让未决的读音回统统作废, 节点整个销毁 */
+    private hideNewWordCard(): void {
+        this.nwSeq += 1;
+        if (this.overlay) { this.overlay.destroy(); this.overlay = null; }
+    }
+
+    /** 连播 英音(分包本地优先→远端兜底)→1.2s 后中文含义; nwSeq 代际守卫
+     *  防关卡连切/重入时旧 setTimeout 把上一关的读音串进新卡。 */
+    private playNwAudio(w: FlipWord): void {
+        const seq = this.nwSeq;
+        const shoot = (c: AudioClip | null) => {
+            if (!c) return;
+            try { c.playOneShot(1); } catch (e) {
+                try { c.play(); } catch (e2) { /* 忽略 */ }
+            }
+        };
+        const remote = (cb: (c: AudioClip | null) => void) =>
+            loadAudio(audioUrl(w.au), (rc) => cb(rc));
+        const local = (cb: (c: AudioClip | null) => void) => {
+            getCards((bundle: any) => {
+                if (bundle) {
+                    bundle.load('wordaudio/' + w.au.replace(/\.mp3$/i, ''),
+                        AudioClip, (err: Error | null, clip: any) => {
+                            if (!err && clip) { cb(clip as AudioClip); return; }
+                            remote(cb);
+                        });
+                    return;
+                }
+                remote(cb);
+            });
+        };
+        local((c) => {
+            if (seq !== this.nwSeq || !this.overlay) return;
+            shoot(c);
+            // 中文含义中文朗读: 失败(null)静默, 卡面中文大字始终可见
+            setTimeout(() => {
+                if (seq !== this.nwSeq || !this.overlay) return;
+                loadAudio(audioUrlZh(w.art), (zc) => { if (seq === this.nwSeq) shoot(zc); });
+            }, 1200);
+        });
+    }
+
+    /** 全屏覆盖层: 遮罩吞触摸 + 560x800 白卡(标题/插画/单词/中文/双按钮) */
+    private showNewWordCard(w: FlipWord): void {
+        this.hideNewWordCard();
+        const ov = uiNode('nwcard');
+        ov.addComponent(UITransform).setContentSize(720, 1280);
+        const mask = fillRect(720, 1280, C.mask);
+        // 空监听让 hit test 命中最顶层遮罩, 下层卡区收不到任何触摸
+        mask.on(Node.EventType.TOUCH_END, () => { /* 拦截 */ });
+        ov.addChild(mask);
+        const card = panel(560, 800, C.card, 28);
+        ov.addChild(card);
+        const t = label('本关新词', 42, C.green, true);
+        t.setPosition(0, 350, 0);
+        card.addChild(t);
+        // 插画: 容器 300x300(y=150), 占位圆先画, imgN 挂 Sprite 异步换图
+        const artN = uiNode('nwart');
+        artN.addComponent(UITransform).setContentSize(300, 300);
+        artN.setPosition(0, 150, 0);
+        card.addChild(artN);
+        const phN = uiNode('nwph');
+        phN.addComponent(UITransform).setContentSize(300, 300);
+        artN.addChild(phN);
+        const phg = phN.addComponent(Graphics);
+        phg.fillColor = C.gold;
+        phg.circle(0, 0, 120);
+        phg.fill();
+        const imgN = uiNode('nwimg');
+        imgN.addComponent(UITransform).setContentSize(300, 300);
+        artN.addChild(imgN);
+        const sp = imgN.addComponent(Sprite);
+        this.loadNwArt(phN, imgN, sp, w.art);
+        const fs = w.w.length >= 6 ? 72 : 96;      // 长词缩号防溢出 560 宽
+        const wl = label(w.w, fs, C.en, true);
+        wl.setPosition(0, -60, 0);
+        card.addChild(wl);
+        const cfs = w.cn.length > 10 ? 36 : 44;    // 长释义缩号
+        const cl = label(w.cn, cfs, C.ink, true);
+        cl.setPosition(0, -170, 0);
+        card.addChild(cl);
+        const re = button(card, 250, 76, '🔊 再听一遍', C.btnSoft, C.ink,
+            () => this.playNwAudio(w), 30);
+        re.setPosition(-135, -310, 0);
+        const go = button(card, 250, 76, '开始本关 ▶', C.green, C.card,
+            () => this.hideNewWordCard(), 30);
+        go.setPosition(135, -310, 0);
+        this.overlay = ov;
+        this.root.addChild(ov);
+        this.playNwAudio(w);
+    }
+
+    /** 新词卡插画(仿 FlipCard 实证三级链): 微信 wx.createImage 原生直载
+     *  sight 直链(12s 超时)→cards 分包 flipart→留占位圆。成功 contain-fit
+     *  进 300 框并拆占位; 浏览器预览走 assetManager.loadRemote。 */
+    private loadNwArt(phN: Node, imgN: Node, sp: Sprite, art: string): void {
+        const BOX = 300;
+        const ok = (iw: number, ih: number, sf: SpriteFrame) => {
+            if (!imgN.isValid || !this.overlay) return;   // 关已切走: 别碰已毁节点
+            phN.destroy();
+            sp.spriteFrame = sf;
+            const s = Math.min(BOX / iw, BOX / ih);
+            imgN.getComponent(UITransform)!.setContentSize(
+                Math.round(iw * s), Math.round(ih * s));
+        };
+        const fromBundle = () => {
+            getCards((bundle: any) => {
+                if (!bundle) return;   // 全败: 占位圆兜底
+                bundle.load('flipart/' + art + '/spriteFrame', SpriteFrame,
+                    (err: Error | null, sf: any) => {
+                        if (!err && sf) ok(sf.width || BOX, sf.height || BOX,
+                                           sf as SpriteFrame);
+                    });
+            });
+        };
+        const wxapi: any = typeof wx !== 'undefined' ? wx : null;
+        if (wxapi && wxapi.createImage) {
+            let settled = false;
+            const toBundle = () => { if (!settled) { settled = true; fromBundle(); } };
+            const timer = setTimeout(toBundle, 12000);
+            const img = wxapi.createImage();
+            img.onload = () => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                try {
+                    if (!img.width || !img.height) { fromBundle(); return; }
+                    const ia = new ImageAsset(img);
+                    const tex = new Texture2D();
+                    tex.image = ia;
+                    const sf = new SpriteFrame();
+                    sf.texture = tex;
+                    ok(img.width, img.height, sf);
+                } catch (e) { fromBundle(); }
+            };
+            img.onerror = () => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                fromBundle();
+            };
+            img.src = sightImgUrl(art);
+            return;
+        }
+        assetManager.loadRemote<ImageAsset>(sightImgUrl(art), { extname: '.png' },
+            (err: Error | null, ia: ImageAsset | null) => {
+                if (err || !ia) { fromBundle(); return; }
+                try {
+                    const tex = new Texture2D();
+                    tex.image = ia;
+                    const sf = new SpriteFrame();
+                    sf.texture = tex;
+                    ok(ia.width, ia.height, sf);
+                } catch (e) { fromBundle(); }
+            });
     }
 }

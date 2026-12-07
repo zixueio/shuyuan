@@ -195,6 +195,13 @@ export function sightImgUrl(art: string): string {
     return BASE_URL + '/sight/imgfile/' + art;
 }
 
+/** 中文含义朗读直链: /atlas/audio/zh/cn-<art>.mp3(v33 关前新词卡, 服务器
+ *  edge-tts 预生成, 与 uk 真人发音同一条 atlas 白名单链)。art 与词库一致
+ *  但服务端文件名强制小写(_ATLAS_NAME_RE 只收 [a-z0-9-]), I→cn-i.mp3。 */
+export function audioUrlZh(art: string): string {
+    return BASE_URL + '/atlas/audio/zh/cn-' + art.toLowerCase() + '.mp3';
+}
+
 /**
  * 远程诊断上报(v27 真机排障): POST /mgapi/mglog 落服务器 mglog.jsonl。
  * 真机黑盒崩溃栈/分包失败原因直接进服务器日志, 不再依赖扫码人读屏转录;
