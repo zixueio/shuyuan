@@ -25,6 +25,10 @@
  * 插画 = cards 分包 flipart/{art}.webp(word_prompts.py 220 条批量生成)。
  * v33(2026-12-07): 每关发卡后先弹「本关新词」卡——插画+拼写+中文含义,
  * 自动连播 英音→中文朗读, 点「开始本关」才进关(避免小朋友不认识字)。
+ * v34(2026-12-07): 回玩已过关卡——右下角常驻「选关回玩」打开选关层,
+ * 分页 chips 列出全部已过关卡点选直进; level(屏上关)与 prog(真实进度)
+ * 分离, 回玩不回退存档: PROG_KEY 存档/通关上报/续关跳转全部只走 prog,
+ * 回玩中选关层附「去第 N 关」一键回真实进度关。
  */
 import { Node, Vec3, Label, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip } from 'cc';
@@ -36,7 +40,7 @@ import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
          audioUrl, audioUrlZh, sightImgUrl } from '../api/mgapi';
 import { Toast } from './Toast';
 
-const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 第几关}
+const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 真实进度关(v34 起与屏上关分离)}
 const MAX_LEVEL = 220;             // 220 词全表
 const WINDOW = 6;                  // 每词保留 6 关(服务器未配置时的默认每关词数)
 const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关词数, order 卡片顺序}
@@ -134,8 +138,10 @@ export class FlipDemo {
     private readonly bannerLab: Label;
     private readonly again: Node;
     private readonly next: Node;
+    private readonly pickBtn: Node;         // v34 右下角「选关回玩」常驻按钮
     private allWords: FlipWord[] = [];      // 220 词全表(22 级展平)
-    private level = 1;                      // 当前第几关(1 起, 存档续玩)
+    private level = 1;                      // 屏上第几关(1 起; v34 回玩时可与真实进度不同)
+    private prog = 1;                       // 真实进度关(下一关该玩的关号): 存档/上报/续关全走它
     private zoom = 1;
     private slots: Slot[] = [];
     private cards: FlipCard[] = [];
@@ -147,6 +153,8 @@ export class FlipDemo {
     private cfgOrder = 'default';           // 卡片顺序: default 布局原序 / shuffle 洗牌
     private overlay: Node | null = null;    // v33 关前新词卡覆盖层(非 null=展示中)
     private nwSeq = 0;                      // 新词卡播放代际: 关卡切换++, 未决回调作废
+    private picker: Node | null = null;     // v34 选关回玩覆盖层(非 null=展示中)
+    private pickerPage = 1;                 // 选关层当前页(1 起, 翻页重画保持)
 
     constructor(root: Node) {
         this.root = root;
@@ -154,6 +162,7 @@ export class FlipDemo {
         const lv = saved && typeof saved.level === 'number'
             ? Math.floor(saved.level) : 1;
         this.level = lv >= 1 && lv <= MAX_LEVEL ? lv : 1;
+        this.prog = this.level;             // v34: 真实进度起点=存档值(后续只被通关/getProgress 抬升)
         const cfgSaved = loadLocal(CFG_KEY) as { wc?: number; order?: string } | null;
         if (cfgSaved && typeof cfgSaved.wc === 'number') {
             this.cfgWin = Math.min(6, Math.max(1, Math.floor(cfgSaved.wc)));
@@ -165,7 +174,7 @@ export class FlipDemo {
         // 版本戳: 屏顶小字——真机肉眼即验「跑的是哪份构建」。v26·1119 屏显
         // 诊断只到「失败了」; v27·1119 加远程上报(boot/err/包/卡全链信标
         // POST ruci /mgapi/mglog), 扫码后服务器直读真机完整崩溃栈, 不再盲猜
-        const ver = label('v33·1207', 20, C.ink2, true);
+        const ver = label('v34·1207', 20, C.ink2, true);
         ver.setPosition(0, 615, 0);
         root.addChild(ver);
         const sub = label('', 28, C.ink2);
@@ -195,6 +204,15 @@ export class FlipDemo {
         );
         this.again.setPosition(170, -445, 0);
         this.again.active = false;
+
+        // v34 选关回玩入口: 右下角常驻(与左下 Graphics 探针对称), 已过关
+        // (prog>=2)才显示——第 1 关没有可回玩的关卡
+        this.pickBtn = button(
+            root, 190, 64, '选关回玩', C.btnSoft, C.ink,
+            () => this.showLevelPicker(), 26,
+        );
+        this.pickBtn.setPosition(240, -600, 0);
+        this.pickBtn.active = this.prog >= 2;
 
         // Graphics 渲染探针(round10): 至今真机上被确认可见的只有 Label
         // (标题/说明), 没有任何一处 Graphics 内容(卡面/蛋/占位圈/按钮)
@@ -247,18 +265,24 @@ export class FlipDemo {
         }).catch(() => go());
         setTimeout(go, 1500);
         // v32: 服务器进度续关——本地先行零等待(构造函数已读 PROG_KEY),
-        // /mgapi/progress 晚到时只在服务器严格领先(已通关+1 > 本地当前关)
-        // 才跳关重开(换设备/重装续玩); 相等或落后不动(不回退本地进行中的关),
-        // 拉取失败静默走本地。authReq 内置 401 重登兜底, 登录竞速已覆盖
+        // /mgapi/progress 晚到时只在服务器严格领先(已通关+1 > 本地进度关)
+        // 才抬进度换关(换设备/重装续玩); 相等或落后不动(不回退本地进行中的
+        // 关), 拉取失败静默走本地。authReq 内置 401 重登兜底, 登录竞速已覆盖。
+        // v34: 只抬 prog; 屏上正停在真实进度关才跳屏, 回玩旧关时不拽走玩家
         getProgress().then((p: any) => {
             const mc = p && typeof p.max_cleared === 'number'
                 ? Math.floor(p.max_cleared) : 0;
             const want = mc + 1;
-            if (want > this.level && want <= MAX_LEVEL) {
-                this.level = want;
-                saveLocal(PROG_KEY, { level: this.level });
-                if (started) this.startLevel();   // 已开屏: 立即换到服务器进度关
-                else go();                        // 未开屏: 正常开屏(以新关)
+            if (want > this.prog && want <= MAX_LEVEL) {
+                const onProg = this.level === this.prog;
+                this.prog = want;
+                saveLocal(PROG_KEY, { level: this.prog });
+                this.pickBtn.active = true;
+                if (onProg) {
+                    this.level = want;
+                    if (started) this.startLevel();   // 已开屏: 立即换到服务器进度关
+                    else go();                        // 未开屏: 正常开屏(以新关)
+                }
             }
         }).catch(() => { /* 离线/未登录: 走本地进度 */ });
         // v29: 探针改走 getCards 单例(与 addArt/loadClip/sfx 同一条加载链,
@@ -280,6 +304,7 @@ export class FlipDemo {
      *  order=shuffle 时槽位词序洗牌(词↔图配对关系不变);
      *  换关先清上一关的卡, 容器换缩放, 副题/按钮/横幅全部复位。 */
     private startLevel(): void {
+        this.hidePicker();                  // v34: 换关先拆选关层(直进关卡也走这)
         const n = this.level;
         const win = this.allWords.slice(Math.max(0, n - this.cfgWin), n);
         this.total = win.length;
@@ -343,10 +368,11 @@ export class FlipDemo {
         }
         // v27 每关收尾上报: 卡建了几个/缺图缺声计数/最近失败原因——扫码后
         // 服务器一眼看出卡区是真没建出来还是建了渲染丢
-        mgReport('level', {level: this.level, total: this.total,
+        mgReport('level', {level: this.level, prog: this.prog, total: this.total,
             cards: this.cards.length, bad: bad,
             artFail: FlipCard.artFail, auFail: FlipCard.auFail,
             artErr: FlipCard.lastArtErr});
+        this.pickBtn.active = this.prog >= 2;   // v34: prog 抬升后按钮立即可用
         // v33 关前新词卡: 本关新词(窗口末位)先看读音+含义, 点「开始本关」进关
         this.showNewWordCard(win[win.length - 1]);
     }
@@ -380,8 +406,9 @@ export class FlipDemo {
             if (this.done.size >= this.total) {
                 sfx('clear');   // 过关号角(上行琶音): 最后一对配成时替代 right, 不叠双音
                 // v32 通关上报: level=已通关关号, fire-and-forget,
-                // 服务端 GREATEST 单调只进不退, 离线静默
-                saveProgress(this.level).catch(() => { /* 离线静默 */ });
+                // 服务端 GREATEST 单调只进不退, 离线静默。
+                // v34: 报 prog 而非屏上关——回玩旧关不再回退服务器进度
+                saveProgress(this.prog).catch(() => { /* 离线静默 */ });
                 // 词多横幅全列会溢出 720, 按窗口词数降字号(窗口最多 6 词)
                 this.bannerLab.fontSize = this.total >= 5 ? 32 : 40;
                 this.bannerLab.string =
@@ -401,6 +428,9 @@ export class FlipDemo {
             sfx('wrong');   // 配对失败音
             this.busy = true;
             setTimeout(() => {
+                // v34: 等待期可经选关层换关销毁卡片——节点已毁直接免回翻
+                // (busy 已被 startLevel 复位, 提前 return 不会卡死判对)
+                if (!a.node.isValid || !b.node.isValid) return;
                 a.resetBack();
                 b.resetBack();
                 this.busy = false;
@@ -408,11 +438,14 @@ export class FlipDemo {
         }
     }
 
-    /** 下一关: 关号 +1 存档重开(第 220 关按钮不出现, 双保险拦) */
+    /** 下一关: 关号 +1 存档重开(第 220 关按钮不出现, 双保险拦)。
+     *  v34: 只在越过真实进度时抬 prog——正常推进(level==prog)顺带进新关;
+     *  回玩旧关按「下一关」继续往回玩路上走, prog 不动(回玩不偷跑进度)。 */
     private advance(): void {
         if (this.level >= MAX_LEVEL) return;
         this.level += 1;
-        saveLocal(PROG_KEY, { level: this.level });
+        if (this.level > this.prog) this.prog = this.level;
+        saveLocal(PROG_KEY, { level: this.prog });
         this.startLevel();
     }
 
@@ -425,6 +458,99 @@ export class FlipDemo {
         this.again.active = false;
         this.next.active = false;
         for (const k of this.cards) k.resetBack();
+    }
+
+    // ---- v34 选关回玩(2026-12-07 飞书表格任务): 右下角「选关回玩」打开
+    //  分页关卡层, 点已过关卡直进重玩——回玩不写存档/不上报进度(level 与
+    //  prog 分离), 回玩中服务器进度晚到也只抬 prog 不拽屏。防护: 选关层
+    //  换关会销毁卡片, 900ms 回翻 setTimeout 已补 isValid 守卫(见 onFront)。
+
+    /** 拆选关层(幂等): 节点整个销毁, 配对态由 startLevel 统一复位 */
+    private hidePicker(): void {
+        if (this.picker) { this.picker.destroy(); this.picker = null; }
+    }
+
+    /** 直进第 lv 关: 同关=原地重开(reset), 异关=换屏发卡(不动存档/不上报) */
+    private playLevel(lv: number): void {
+        this.hidePicker();
+        if (lv === this.level) { this.reset(); return; }
+        this.level = lv;
+        this.startLevel();
+    }
+
+    /** 分页选关层: 7 列 x 5 行=35 chips/页, 列出 1..prog-1 全部已过关卡;
+     *  屏上关金色高亮, ‹ › 翻页(整层重画, 状态都在字段里幂等), 底行
+     *  ✕ 关闭 + 回玩中(level<prog)附「去第 N 关」一键回真实进度关。
+     *  遮罩吞触摸, 防误触底下卡区。 */
+    private showLevelPicker(): void {
+        const PER = 35;                      // 每页关数(7 列 x 5 行)
+        const maxLv = Math.min(MAX_LEVEL, this.prog - 1);
+        if (maxLv < 1) return;               // 无已过关卡(双保险, 按钮 active 已拦)
+        const pages = Math.ceil(maxLv / PER);
+        const reopen = !!this.picker;        // 翻页重画(保留页码) vs 首次打开(定位)
+        this.hidePicker();
+        if (!reopen) {
+            this.pickerPage = Math.min(pages,
+                Math.max(1, Math.floor((this.level - 1) / PER) + 1));
+        } else {
+            this.pickerPage = Math.min(pages, Math.max(1, this.pickerPage));
+        }
+        const ov = uiNode('picker');
+        ov.addComponent(UITransform).setContentSize(720, 1280);
+        const mask = fillRect(720, 1280, C.mask);
+        // 空监听让 hit test 命中最顶层遮罩, 下层卡区收不到任何触摸
+        mask.on(Node.EventType.TOUCH_END, () => { /* 拦截 */ });
+        ov.addChild(mask);
+        const card = panel(640, 760, C.card, 28);
+        ov.addChild(card);
+        const t = label('回玩已过关卡', 40, C.green, true);
+        t.setPosition(0, 320, 0);
+        card.addChild(t);
+        // 当前页 chips: k=0..34 -> 关号 lv=(pickerPage-1)*PER + k + 1
+        const base = (this.pickerPage - 1) * PER;
+        for (let k = 0; k < PER; k++) {
+            const lv = base + k + 1;
+            if (lv > maxLv) break;
+            const chip = button(card, 70, 70, String(lv),
+                lv === this.level ? C.gold : C.btnSoft, C.ink,
+                () => this.playLevel(lv), 28);
+            chip.setPosition(-234 + (k % 7) * 78, 210 - Math.floor(k / 7) * 80, 0);
+        }
+        if (pages > 1) {
+            const prev = button(card, 150, 60, '‹ 上一页', C.btnSoft, C.ink, () => {
+                this.pickerPage = this.pickerPage > 1 ? this.pickerPage - 1 : pages;
+                this.showLevelPicker();
+            }, 26);
+            prev.setPosition(-220, -210, 0);
+            const pg = label('第 ' + this.pickerPage + '/' + pages + ' 页', 26, C.ink2);
+            pg.setPosition(0, -210, 0);
+            card.addChild(pg);
+            const nx = button(card, 150, 60, '下一页 ›', C.btnSoft, C.ink, () => {
+                this.pickerPage = this.pickerPage < pages ? this.pickerPage + 1 : 1;
+                this.showLevelPicker();
+            }, 26);
+            nx.setPosition(220, -210, 0);
+        } else {
+            const only = label('共 ' + maxLv + ' 关已过关', 26, C.ink2);
+            only.setPosition(0, -210, 0);
+            card.addChild(only);
+        }
+        // 底行: ✕ 关闭; 回玩中(level<prog)附「去第 N 关」一键回真实进度
+        if (this.level < this.prog) {
+            const close = button(card, 220, 64, '✕ 关闭', C.btnSoft, C.ink,
+                () => this.hidePicker(), 28);
+            close.setPosition(-140, -300, 0);
+            const gt = button(card, 220, 64,
+                '去第 ' + this.prog + ' 关', C.green, C.card,
+                () => this.playLevel(this.prog), 28);
+            gt.setPosition(140, -300, 0);
+        } else {
+            const close = button(card, 280, 64, '✕ 关闭', C.btnSoft, C.ink,
+                () => this.hidePicker(), 28);
+            close.setPosition(0, -300, 0);
+        }
+        this.picker = ov;
+        this.root.addChild(ov);
     }
 
     // ---- v33 关前新词卡(2026-12-07 用户要求): 每关发卡后先全屏覆盖展示
