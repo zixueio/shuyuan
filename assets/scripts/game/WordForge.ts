@@ -2,7 +2,7 @@
  * 英语争霸 — 拼词馆(2048 式词根拼词)
  *
  * 玩法: 大字中文释义 + 槽位行 + 词块(前缀青/词根金/后缀绿, 干扰块同款同色
- * 不泄底), 按构词顺序点词块逐格拼上; 全拼对 = 答对一道英语题, 走
+ * 不泄底, 每轮最多 3 块=正确拆解全保留+干扰块补足), 按构词顺序点词块逐格拼上; 全拼对 = 答对一道英语题, 走
  * /mgapi/answer kind=en(与书斋同酬 3 x 等级, 共用每日 200 题上限), 零后端改动。
  * 词库 assets/resources/data/forge_words.json(65 词起步, 扩词只加 JSON 不改代码);
  * 提示行常显构词口诀(h 字段)边拼边学; 干扰块点错抖动; 「换一个」随时跳过。
@@ -189,8 +189,9 @@ export class WordForge {
         this.body.addChild(hint);
         floatUp(hint, 0.2, 16);
 
-        // 词块 = 正确拆解 + 干扰块, 打乱铺位(3 列)
-        const parts: Part[] = shuffled(cur.p.concat(cur.x));
+        // 词块 = 正确拆解全保留 + 干扰块补足, 每轮最多 3 块(儿童简化), 打乱铺位(3 列一行)
+        const extra = cur.x.slice(0, Math.max(0, 3 - cur.p.length));
+        const parts: Part[] = shuffled(cur.p.concat(extra));
         parts.forEach((p, i) => {
             const col = i % 3;
             const row = Math.floor(i / 3);
