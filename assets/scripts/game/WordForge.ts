@@ -55,11 +55,12 @@ export class WordForge {
     private used: Node[] = [];
     private wordLab: Label | null = null;
 
-    constructor(store: Store, host: Node) {
+    constructor(store: Store, host: Node, lv?: number) {
         this.store = store;
         this.host = host;
         const s = store.state;
-        this.lv = s ? s.english_lv : 1; // 与书斋共用英语等级计酬
+        // 缺省与书斋共用英语等级计酬; 选关重玩传显式 lv
+        this.lv = (lv && lv >= 1) ? lv : (s ? s.english_lv : 1);
         this.build();
         this.loadBank();
     }

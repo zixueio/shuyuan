@@ -29,13 +29,13 @@ export class QuizPanel {
     private capped = false;
     private audioClip: any = null;
 
-    constructor(store: Store, host: Node, kind: string) {
+    constructor(store: Store, host: Node, kind: string, lv?: number) {
         this.store = store;
         this.host = host;
         this.kind = kind;
-        // 建筑当前等级从 state 取(服务端题目响应不带 lv, answer 提交按等级计酬)
+        // 缺省按建筑当前等级出题; 选关重玩传显式 lv(服务端按 lv 计酬, 不校验等级)
         const s = store.state;
-        this.lv = s ? (kind === 'math' ? s.math_lv : s.english_lv) : 1;
+        this.lv = (lv && lv >= 1) ? lv : (s ? (kind === 'math' ? s.math_lv : s.english_lv) : 1);
         this.build();
         this.next();
     }
@@ -88,7 +88,7 @@ export class QuizPanel {
         this.clearBody();
         const loading = label('出题中...', 30, C.ink2, false);
         this.body.addChild(loading);
-        const p = this.kind === 'math' ? this.store.doMathQ() : this.store.doEnQ();
+        const p = this.kind === 'math' ? this.store.doMathQ(this.lv) : this.store.doEnQ(this.lv);
         p.then((q: any) => {
             if (this.closing) return;
             this.lv = q.lv || this.lv;

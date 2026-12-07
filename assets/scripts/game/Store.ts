@@ -63,14 +63,16 @@ export class Store {
         });
     }
 
-    /** 算学馆出一题(按当前建筑等级) */
-    doMathQ(): Promise<any> {
-        return mathQ(this.state ? this.state.math_lv : 1);
+    /** 算学馆出一题(缺省按当前建筑等级; 选关重玩传显式 lv, 服务端不校验等级) */
+    doMathQ(lv?: number): Promise<any> {
+        const s = this.state;
+        return mathQ(lv && lv >= 1 ? lv : (s ? s.math_lv : 1));
     }
 
-    /** 书斋出一题(按当前建筑等级) */
-    doEnQ(): Promise<any> {
-        return enQ(this.state ? this.state.english_lv : 1);
+    /** 书斋出一题(缺省按当前建筑等级; 选关重玩传显式 lv) */
+    doEnQ(lv?: number): Promise<any> {
+        const s = this.state;
+        return enQ(lv && lv >= 1 ? lv : (s ? s.english_lv : 1));
     }
 
     /** 提交答题结果: 服务端按 kind/lv 计酬, 返回 {coins_added, capped, coins, knowledge} */

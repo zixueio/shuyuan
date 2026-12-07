@@ -6,7 +6,7 @@
  *   -> 算学馆卡 / 书斋卡(答题+升级) -> 底部提示(预留 banner 安全区)
  * 所有数字随 Store 状态刷新; 弹层(答题面板等)挂 overlays 容器。
  */
-import { Node, Color, Graphics, UITransform, Label, UIOpacity, view } from 'cc';
+import { Node, Color, Graphics, UITransform, Label, UIOpacity, view, BlockInputEvents } from 'cc';
 import { C, uiNode, label, panel, button, fillRect, drawHouse, skinSprite, skin, sfx, popIn, floatUp, breathing, rollNum } from './Theme';
 import { Store, MgState } from './Store';
 import { QuizPanel } from './QuizPanel';
@@ -179,13 +179,74 @@ export class Home {
         de.setPosition(90, 34, 0);
         card.addChild(de);
 
-        // 按钮行: 伪 3D 厚度胶囊(程序绘制, AI 图不再盖 UI 组件)
-        const play = button(card, 250, 88, playText, color, new Color(255, 255, 255, 255), onPlay, 30);
-        play.setPosition(-100, -66, 0);
+        // 按钮行: 开始 + 选关 + 升级 三钮(选关弹层列出已解锁关卡重玩)
+        const play = button(card, 200, 88, playText, color, new Color(255, 255, 255, 255), onPlay, 28);
+        play.setPosition(-170, -66, 0);
+        const pick = button(card, 115, 88, '选关', C.btnSoft, C.ink, () => this.openLevelPick(key, name, color), 26);
+        pick.setPosition(0, -66, 0);
 
-        const up = this.upBtns[key] = button(card, 230, 88, '升级', C.btnSoft, C.ink, () => this.onUpgrade(key), 28);
-        up.setPosition(175, -66, 0);
+        const up = this.upBtns[key] = button(card, 185, 88, '升级', C.btnSoft, C.ink, () => this.onUpgrade(key), 26);
+        up.setPosition(162, -66, 0);
         this.upLabs[key] = up.children[0] ? up.children[0].getComponent(Label) : null;
+    }
+
+    /** 选关弹层: 列出已解锁关卡(Lv.1~当前等级), 点选重玩; 服务端按所选 lv 出题计酬 */
+    private openLevelPick(key: string, name: string, color: Color): void {
+        const s = this.store.state;
+        if (!s) { Toast.show('还在连接书院...', C.red); return; }
+        const cur = key === 'math' ? s.math_lv : s.english_lv; // forge 与书斋同级
+        const per = key === 'math' ? 2 : 3; // 每级酬劳系数(与服务端 answer 一致)
+
+        const root = uiNode('lvpick');
+        const ut = root.addComponent(UITransform);
+        ut.setContentSize(1400, 2400); // 覆盖一切屏比
+        const g = root.addComponent(Graphics);
+        g.fillColor = C.mask;
+        g.rect(-700, -1200, 1400, 2400);
+        g.fill();
+        root.addComponent(BlockInputEvents);
+
+        const card = panel(560, 680, C.card, 24);
+        card.setPosition(0, 0, 0);
+        skin(card, 'panel_quiz', undefined, 60);
+        root.addChild(card);
+        popIn(card, 0, 0.25);
+
+        const title = label('选择关卡 · ' + name, 36, color, true);
+        title.setPosition(0, 270, 0);
+        card.addChild(title);
+        const sub = label('已解锁 Lv.1~' + cur + ', 关卡越高酬劳越多', 22, C.ink2, false);
+        sub.setPosition(0, 222, 0);
+        card.addChild(sub);
+
+        const close = label('✕', 36, C.ink2, false);
+        close.setPosition(240, 270, 0);
+        const closeHit = panel(80, 80, new Color(0, 0, 0, 0), 40);
+        closeHit.setPosition(240, 270, 0);
+        closeHit.on(Node.EventType.TOUCH_END, () => root.destroy());
+        card.addChild(closeHit);
+        card.addChild(close); // 文字浮在点击区上层
+
+        // 关卡行: Lv.1~当前等级(当前等级行建筑色高亮), 点选直接开局
+        for (let lv = 1; lv <= cur; lv++) {
+            const isCur = lv === cur;
+            const row = button(card, 460, 84,
+                'Lv.' + lv + ' · 答对 +' + (per * lv) + ' 铜钱',
+                isCur ? color : C.btnSoft, isCur ? new Color(255, 255, 255, 255) : C.ink,
+                () => {
+                    root.destroy();
+                    if (key === 'forge') new WordForge(this.store, this.overlays, lv);
+                    else new QuizPanel(this.store, this.overlays, key, lv);
+                }, 26);
+            row.setPosition(0, 152 - (lv - 1) * 100, 0);
+            floatUp(row, 0.05 + lv * 0.04);
+        }
+
+        const foot = label('重玩已过关卡巩固练习, 也能赚铜钱', 20, C.ink2, false);
+        foot.setPosition(0, Math.max(152 - cur * 100 - 16, -312), 0);
+        card.addChild(foot);
+
+        this.overlays.addChild(root);
     }
 
     /** 初始化占位卡: 连接中 / 失败可点重试 */
