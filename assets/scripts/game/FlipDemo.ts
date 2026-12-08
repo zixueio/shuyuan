@@ -29,6 +29,10 @@
  * 分页 chips 列出全部已过关卡点选直进; level(屏上关)与 prog(真实进度)
  * 分离, 回玩不回退存档: PROG_KEY 存档/通关上报/续关跳转全部只走 prog,
  * 回玩中选关层附「去第 N 关」一键回真实进度关。
+ * v38(2026-12-08): 单词积分+词卡收集——每个词配对成功一次 +1 分(新关
+ * 回玩都计, 上限 100, 存档 SCORE_KEY 'flip_score_v1'), 满分=收集到该词
+ * 的单词卡(Toast 报喜), 左下角「词卡收集」打开收集册分页展示; 选关层
+ * 每个关卡 chip 底部按词窗平均分画金色填充, 表现刷词进度(满=全亮)。
  */
 import { Node, Vec3, Label, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip } from 'cc';
@@ -44,6 +48,9 @@ const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 真实进度关(v
 const MAX_LEVEL = 220;             // 220 词全表
 const WINDOW = 3;                  // 每词保留 3 关(服务器未配置时的默认每关词数)
 const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关词数, order 卡片顺序}
+
+const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
+const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -156,6 +163,11 @@ export class FlipDemo {
     private picker: Node | null = null;     // v34 选关回玩覆盖层(非 null=展示中)
     private pickerPage = 1;                 // 选关层当前页(1 起, 翻页重画保持)
 
+    private coll: Node | null = null;       // v38 词卡收集册覆盖层(非 null=展示中)
+    private collPage = 1;                   // 收集册当前页(1 起, 翻页重画保持)
+    private collBtn: Node | null = null;    // v38 左下角「词卡收集」入口
+    private scores: { [w: string]: number } = {}; // v38 词积分表
+
     constructor(root: Node) {
         this.root = root;
         const saved = loadLocal(PROG_KEY) as { level?: number } | null;
@@ -169,6 +181,17 @@ export class FlipDemo {
         }
         if (cfgSaved && (cfgSaved.order === 'default' || cfgSaved.order === 'shuffle')) {
             this.cfgOrder = cfgSaved.order;
+        }
+
+        // v38 载入词积分表(只认 1..CAP 的整数, 脏值丢弃)
+        const sc = loadLocal(SCORE_KEY) as Record<string, unknown> | null;
+        if (sc) {
+            for (const k of Object.keys(sc)) {
+                const v = sc[k];
+                if (typeof v === 'number' && v >= 1) {
+                    this.scores[k] = Math.min(SCORE_CAP, Math.floor(v));
+                }
+            }
         }
 
         const sub = label('', 28, C.ink2);
@@ -208,6 +231,13 @@ export class FlipDemo {
         this.pickBtn.setPosition(240, -600, 0);
         this.pickBtn.active = this.prog >= 2;
 
+        // v38 词卡收集入口: 左下角常驻, 文案带已收张数(词表就绪后刷新)
+        this.collBtn = button(
+            this.root, 190, 64, this.collLabel(), C.btnSoft, C.ink,
+            () => this.showCollection(), 26,
+        );
+        this.collBtn.setPosition(-240, -600, 0);
+
     }
 
     /** Boot 调: 词表已内联(WordData.ts), 22 级展平进池, 进当前关发卡。
@@ -224,6 +254,8 @@ export class FlipDemo {
             return;
         }
         for (const lv of lvls) this.allWords.push(...lv.words);
+
+        this.refreshCollBtn(); // v38 词表就绪后刷新收集按钮张数
         mgReport('start', {words: this.allWords.length, level: this.level,
                            wc: this.cfgWin, order: this.cfgOrder});
         // v30: 配置竞速开屏——本地缓存的配置先行 startLevel(零等待), 服务器
@@ -381,6 +413,11 @@ export class FlipDemo {
             a.setLocked(true);
             b.setLocked(true);
             this.done.add(a.word.w);
+
+            // v38 每词配对成功一次 +1 分(新关回玩都计), 恰满 100 报喜收卡
+            if (this.addScore(a.word.w)) {
+                Toast.show('集齐 100 分, 收下单词卡「' + a.word.w + '」!', C.goldDark);
+            }
             // 庆祝粒子落在两卡中点(局部坐标乘 zoom 还原到世界)
             const mx = (a.node.position.x + b.node.position.x) / 2 * this.zoom;
             const my = (a.node.position.y + b.node.position.y) / 2 * this.zoom;
@@ -497,6 +534,20 @@ export class FlipDemo {
                 lv === this.level ? C.gold : C.btnSoft, C.ink,
                 () => this.playLevel(lv), 28);
             chip.setPosition(-234 + (k % 7) * 78, 210 - Math.floor(k / 7) * 80, 0);
+
+            // v38 刷词进度填充: chip 底层金色块, 高度=该关词窗平均分(0..1)
+            const pct = this.levelPct(lv);
+            if (pct > 0) {
+                const fn = uiNode('fill');
+                fn.addComponent(UITransform).setContentSize(70, 70);
+                const fg = fn.addComponent(Graphics);
+                fg.fillColor = C.gold;
+                const h = Math.max(4, 62 * pct);
+                fg.roundRect(-31, -31, 62, h, Math.min(6, h / 2));
+                fg.fill();
+                chip.addChild(fn);
+                fn.setSiblingIndex(0); // 垫层: 渲染序=按钮底->金色填充->关号文字
+            }
         }
         if (pages > 1) {
             const prev = button(card, 150, 60, '‹ 上一页', C.btnSoft, C.ink, () => {
@@ -533,6 +584,146 @@ export class FlipDemo {
         }
         this.picker = ov;
         this.root.addChild(ov);
+    }
+
+    // ---- v38 单词积分与词卡收集(2026-12-08 用户要求): 每词配对成功一次
+    //  +1 分(新关回玩都计, 上限 100 存本地 SCORE_KEY), 满 100 = 收集到该
+    //  词的单词卡(Toast 报喜); 左下角「词卡收集」打开分页收集册; 选关层
+    //  chip 底部按词窗平均分画金色填充表现刷词进度。数据全在本地存档,
+    //  服务端零改动。
+
+    /** 加一分: 已满上限静默忽略; 返回「恰满上限」(true=刚收下新卡) */
+    private addScore(w: string): boolean {
+        const before = this.scores[w] || 0;
+        if (before >= SCORE_CAP) return false;
+        const now = Math.min(SCORE_CAP, before + 1);
+        this.scores[w] = now;
+        saveLocal(SCORE_KEY, this.scores);
+        if (now >= SCORE_CAP) {
+            this.refreshCollBtn();
+            return true;
+        }
+        return false;
+    }
+
+    /** 已收集词表(积分满 100 的词, 按词表顺序稳定展示) */
+    private collected(): FlipWord[] {
+        return this.allWords.filter(w => (this.scores[w.w] || 0) >= SCORE_CAP);
+    }
+
+    /** 关卡词窗平均分(0..1): 第 lv 关词 = 词表 slice(max(0, lv-win), lv) */
+    private levelPct(lv: number): number {
+        const n0 = Math.max(0, lv - this.cfgWin);
+        const n = lv - n0;
+        if (n <= 0) return 0;
+        let sum = 0;
+        for (let i = n0; i < lv; i++) {
+            const w = this.allWords[i];
+            if (w) sum += Math.min(SCORE_CAP, this.scores[w.w] || 0);
+        }
+        return Math.min(1, Math.max(0, sum / (n * SCORE_CAP)));
+    }
+
+    /** 收集按钮文案: 词卡收集 N(词表未就绪时 N=0) */
+    private collLabel(): string {
+        return '词卡收集 ' + this.collected().length;
+    }
+
+    /** 刷新收集按钮张数(按钮存在且活着才动) */
+    private refreshCollBtn(): void {
+        if (this.collBtn && this.collBtn.isValid && this.collBtn.children[0]) {
+            const l = this.collBtn.children[0].getComponent(Label);
+            if (l) l.string = this.collLabel();
+        }
+    }
+
+    /** 拆收集册(幂等) */
+    private hideCollection(): void {
+        if (this.coll) { this.coll.destroy(); this.coll = null; }
+    }
+
+    /** 词卡收集册: 4 列 x 3 行=12 张/页, mini 卡(词+中文+⭐100), ‹ › 翻页
+     *  (整层重画幂等), 遮罩吞触摸, 底行 ✕ 关闭; 空态提示怎么收集。 */
+    private showCollection(): void {
+        const PER = 12;
+        const got = this.collected();
+        const pages = Math.max(1, Math.ceil(got.length / PER));
+        const reopen = !!this.coll;
+        this.hideCollection();
+        this.collPage = Math.min(pages, Math.max(1, reopen ? this.collPage : 1));
+        const ov = uiNode('coll');
+        ov.addComponent(UITransform).setContentSize(720, 1280);
+        const mask = fillRect(720, 1280, C.mask);
+        mask.on(Node.EventType.TOUCH_END, () => { /* 拦截 */ });
+        ov.addChild(mask);
+        const card = panel(640, 860, C.card, 28);
+        ov.addChild(card);
+        const t = label('我的单词卡 · ' + got.length + ' 张', 40, C.green, true);
+        t.setPosition(0, 380, 0);
+        card.addChild(t);
+        if (!got.length) {
+            const tip = label('配对成功一次 +1 分, 集满 100 分收一张词卡', 26, C.ink2);
+            tip.setPosition(0, 120, 0);
+            card.addChild(tip);
+            const tip2 = label('去关卡里刷词吧!', 26, C.ink2);
+            tip2.setPosition(0, 70, 0);
+            card.addChild(tip2);
+        } else {
+            const start = (this.collPage - 1) * PER;
+            for (let k = 0; k < PER && start + k < got.length; k++) {
+                const col = k % 4;
+                const row = Math.floor(k / 4);
+                const mc = this.makeMiniCard(got[start + k], start + k);
+                mc.setPosition(-228 + col * 152, 240 - row * 180, 0);
+                card.addChild(mc);
+            }
+            if (pages > 1) {
+                const prev = button(card, 150, 60, '‹ 上一页', C.btnSoft, C.ink, () => {
+                    this.collPage = this.collPage > 1 ? this.collPage - 1 : pages;
+                    this.showCollection();
+                }, 26);
+                prev.setPosition(-220, -280, 0);
+                const pg = label('第 ' + this.collPage + '/' + pages + ' 页', 26, C.ink2);
+                pg.setPosition(0, -280, 0);
+                card.addChild(pg);
+                const nx = button(card, 150, 60, '下一页 ›', C.btnSoft, C.ink, () => {
+                    this.collPage = this.collPage < pages ? this.collPage + 1 : 1;
+                    this.showCollection();
+                }, 26);
+                nx.setPosition(220, -280, 0);
+            }
+        }
+        const close = button(card, 280, 64, '✕ 关闭', C.btnSoft, C.ink,
+            () => this.hideCollection(), 28);
+        close.setPosition(0, -360, 0);
+        this.coll = ov;
+        this.root.addChild(ov);
+    }
+
+    /** 一张 mini 词卡: 四色轮换描边 + 词大字 + 中文 + ⭐100 收集章 */
+    private makeMiniCard(w: FlipWord, idx: number): Node {
+        const colors = [C.math, C.en, C.gold, C.green];
+        const bg = colors[Math.abs(idx) % 4];
+        const n = uiNode('mini');
+        n.addComponent(UITransform).setContentSize(136, 150);
+        const g = n.addComponent(Graphics);
+        g.fillColor = C.card;
+        g.roundRect(-68, -75, 136, 150, 14);
+        g.fill();
+        g.strokeColor = bg;
+        g.lineWidth = 4;
+        g.roundRect(-68, -75, 136, 150, 14);
+        g.stroke();
+        const wd = label(w.w, 26, C.ink, true);
+        wd.setPosition(0, 34, 0);
+        n.addChild(wd);
+        const cn = label(w.cn, 20, C.ink2);
+        cn.setPosition(0, -6, 0);
+        n.addChild(cn);
+        const star = label('⭐ 100', 20, C.goldDark, true);
+        star.setPosition(0, -44, 0);
+        n.addChild(star);
+        return n;
     }
 
     // ---- v33 关前新词卡(2026-12-07 用户要求): 每关发卡后先全屏覆盖展示
