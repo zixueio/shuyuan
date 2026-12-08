@@ -10,7 +10,9 @@
  * 不是一对 = 900ms 后两卡自动翻回再试;
  * 本关对数全配齐 = 过关。
  * 布局(720x1280): 副题(496, 词多时折两行) + 卡区容器
- * (LAYOUTS[nW].zoom 缩放) + 横幅(-360) + 下一关/再玩一次(-445)
+ * (LAYOUTS[nW].zoom 缩放) + 横幅(+385 卡上方 v41, SHRINK 680 限宽) +
+ * 本关词进度列表(-322..-500 v41 每行 图+词+含义+×N/100 进度条,
+ * 词多时行距字号自适应) + 下一关/再玩一次(-545)
  * (标题与底部玩法提示已按用户要求去掉 2026-12-06)。缩放挂容器而
  * 不挂卡片: FlipCard 翻面 tween/pulse 都以卡片 scale 1 为基准,
  * 容器统一缩放互不打架。
@@ -33,6 +35,17 @@
  * 回玩都计, 上限 100, 存档 SCORE_KEY 'flip_score_v1'), 满分=收集到该词
  * 的单词卡(Toast 报喜), 左下角「词卡收集」打开收集册分页展示; 选关层
  * 每个关卡 chip 整钮按词窗配对合计向绿色渐变, 表现刷词进度(满 100 次=全绿)。
+ * v40(2026-12-08): 选关 chip 进度改「每关学习遍数」口径——learns=词窗各词
+ * 积分最小值(=该关完整学过的遍数), 每 10 遍整钮向绿跳一档(10 档, 满 100 遍
+ * 全绿), chip 右下角「×N」实时显示学习遍数, 每过一关立即可见 +1(v39 连续
+ * 渐变每关只变 1% 肉眼不可辨, 用户反馈体现不出); 同版删按钮顶部半透明
+ * 白高光条(Theme.ts drawButtonShape, 用户反馈白线丑)。
+ * v41(2026-12-08): 横幅(配对成功/过关消息)移到卡区上方(原 -360 下方,
+ * 用户要求上方可见性更好; 加 SHRINK 680 限宽防长横幅出屏); 底部改常驻
+ * 「本关词学习进度」列表——本关词窗每词一行(小图 + 单词 + 中文含义 +
+ * 学习次数进度条 ×N/100), 配对成功即时 +1 刷新, 满分行金色; 小图走
+ * sight 直链→cards 分包三级链(与卡面同源)带 SpriteFrame 缓存; 词窗
+ * 4~6 词时行距/字号/进度条自动收紧不溢出; 下一关/再玩一次 -445→-545。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip } from 'cc';
@@ -167,6 +180,9 @@ export class FlipDemo {
     private collPage = 1;                   // 收集册当前页(1 起, 翻页重画保持)
     private collBtn: Node | null = null;    // v38 左下角「词卡收集」入口
     private scores: { [w: string]: number } = {}; // v38 词积分表
+    private curWin: FlipWord[] = [];        // v41 当前关词窗(进度列表数据源)
+    private progList: Node | null = null;   // v41 底部本关词学习进度列表
+    private artCache: { [k: string]: SpriteFrame } = {}; // v41 词行小图缓存(免重复下载)
 
     constructor(root: Node) {
         this.root = root;
@@ -205,21 +221,23 @@ export class FlipDemo {
         root.addChild(this.zone);
 
         this.banner = label('', 40, C.green, true);
-        this.banner.setPosition(0, -360, 0);
+        this.banner.setPosition(0, 385, 0);   // v41: 配对/过关消息移卡区上方
         this.banner.active = false;
         root.addChild(this.banner);
         this.bannerLab = this.banner.getComponent(Label) as Label;
+        this.bannerLab.overflow = Label.Overflow.SHRINK; // 长横幅限宽防出屏
+        this.banner.getComponent(UITransform)!.setContentSize(680, 60);
 
         this.next = button(
             root, 300, 70, '下一关', C.green, C.card, () => this.advance(), 32,
         );
-        this.next.setPosition(-170, -445, 0);
+        this.next.setPosition(-170, -545, 0);
         this.next.active = false;
 
         this.again = button(
             root, 300, 70, '再玩一次', C.btnSoft, C.ink, () => this.reset(), 32,
         );
-        this.again.setPosition(170, -445, 0);
+        this.again.setPosition(170, -545, 0);
         this.again.active = false;
 
         // v34 选关回玩入口: 右下角常驻, 已过关
@@ -387,6 +405,9 @@ export class FlipDemo {
             artFail: FlipCard.artFail, auFail: FlipCard.auFail,
             artErr: FlipCard.lastArtErr});
         this.pickBtn.active = this.prog >= 2;   // v34: prog 抬升后按钮立即可用
+        // v41 底部本关词学习进度列表(每词一行 图+词+含义+进度条)
+        this.curWin = win;
+        this.rebuildProgList();
         // v33 关前新词卡: 本关新词(窗口末位)先看读音+含义, 点「开始本关」进关
         this.showNewWordCard(win[win.length - 1]);
     }
@@ -418,6 +439,8 @@ export class FlipDemo {
             if (this.addScore(a.word.w)) {
                 Toast.show('集齐 100 分, 收下单词卡「' + a.word.w + '」!', C.goldDark);
             }
+            this.rebuildProgList();   // v41 进度条即时 +1
+
             // 庆祝粒子落在两卡中点(局部坐标乘 zoom 还原到世界)
             const mx = (a.node.position.x + b.node.position.x) / 2 * this.zoom;
             const my = (a.node.position.y + b.node.position.y) / 2 * this.zoom;
@@ -434,7 +457,7 @@ export class FlipDemo {
                     '第 ' + this.level + ' 关完成！ '
                     + Array.from(this.done).join(' · ') + ' 全配齐';
                 if (this.level < MAX_LEVEL) this.next.active = true;
-                this.again.setPosition(this.level < MAX_LEVEL ? 170 : 0, -445, 0);
+                this.again.setPosition(this.level < MAX_LEVEL ? 170 : 0, -545, 0);
                 this.again.active = true;
                 this.banner.active = true;
             } else {
@@ -530,17 +553,25 @@ export class FlipDemo {
         for (let k = 0; k < PER; k++) {
             const lv = base + k + 1;
             if (lv > maxLv) break;
-            // v39 刷词进度=整钮颜色插值(用户要求去掉金条/金边): 底色(当前关
-            //  金色高亮, 其余纸白)按词窗配对合计向绿色渐变, 本关或其他关每配
-            //  对成功一次该关新词变 1/100, 满 100 次整钮完全变绿; 颜色走按钮
-            //  自身绘制, 无叠加层圆角天然吻合绝不出界。
-            const pct = this.levelPct(lv);
+            // v40 学习遍数档位色: learns=词窗各词积分最小值(=该关完整学过
+            //  的遍数, 每通关一遍 +1), 每 10 遍整钮向绿跳一档(10 档满绿,
+            //  满 100 遍=全绿收原始愿景); chip 右下角「×N」实时显示遍数,
+            //  每过一关立即可见 +1——v39 的连续渐变每关只变 1% 肉眼不可辨,
+            //  用户改口径「每过一关体现一下学习次数进度」。颜色走按钮自身
+            //  绘制, 无叠加层圆角天然吻合绝不出界。
+            const learns = this.levelLearns(lv);
             const baseCol = lv === this.level ? C.gold : C.btnSoft;
-            const chipCol = pct > 0 ? mix(baseCol, C.green, pct) : baseCol;
+            const tier = Math.min(10, Math.floor(learns / 10));
+            const chipCol = tier > 0 ? mix(baseCol, C.green, tier / 10) : baseCol;
             const chip = button(card, 70, 70, String(lv),
                 chipCol, C.ink,
                 () => this.playLevel(lv), 28);
             chip.setPosition(-234 + (k % 7) * 78, 210 - Math.floor(k / 7) * 80, 0);
+            if (learns > 0) {
+                const tag = label('×' + Math.min(learns, 100), 15, C.ink, true);
+                tag.setPosition(18, -24, 0);
+                chip.addChild(tag);
+            }
         }
         if (pages > 1) {
             const prev = button(card, 150, 60, '‹ 上一页', C.btnSoft, C.ink, () => {
@@ -582,7 +613,8 @@ export class FlipDemo {
     // ---- v38 单词积分与词卡收集(2026-12-08 用户要求): 每词配对成功一次
     //  +1 分(新关回玩都计, 上限 100 存本地 SCORE_KEY), 满 100 = 收集到该
     //  词的单词卡(Toast 报喜); 左下角「词卡收集」打开分页收集册; 选关层
-    //  chip 整钮按词窗配对合计向绿渐变表现刷词进度(v39 改色, 无叠加层)。
+    //  chip 整钮按词窗配对合计向绿渐变表现刷词进度(v39 改色, 无叠加层;
+    //  v40 改「每关学习遍数」口径: 每 10 遍跳一档 + 角标 ×N 显遍数)。
     //  数据全在本地存档, 服务端零改动。
 
     /** 加一分: 已满上限静默忽略; 返回「恰满上限」(true=刚收下新卡) */
@@ -604,17 +636,197 @@ export class FlipDemo {
         return this.allWords.filter(w => (this.scores[w.w] || 0) >= SCORE_CAP);
     }
 
-    /** 关卡词窗合计分(0..1): 第 lv 关词 = 词表 slice(max(0, lv-win), lv),
-     *  合计配对次数 / 100 —— v39 用户口径「本关或其他关每配对成功一次该关
-     *  新词变 1/100, 满 100 次整钮完全变色」; 窗内各词各自封顶 100 再合计钳 0..1。 */
-    private levelPct(lv: number): number {
+    /** 关卡学习遍数(0..CAP): 第 lv 关词 = 词表 slice(max(0, lv-win), lv),
+     *  取窗内各词积分的最小值 —— 一次通关=窗内每词各配对一遍(各 +1),
+     *  最小值即「该关完整学过的遍数」; v40 用户口径改「每过一关体现学习
+     *  次数进度」: 每 10 遍色跳一档 + chip 角标 ×N 实时显遍数(替换 v39
+     *  合计百分比连续渐变——每关只变 1% 肉眼不可辨)。 */
+    private levelLearns(lv: number): number {
         const n0 = Math.max(0, lv - this.cfgWin);
-        let sum = 0;
+        let m = -1;
         for (let i = n0; i < lv; i++) {
             const w = this.allWords[i];
-            if (w) sum += Math.min(SCORE_CAP, this.scores[w.w] || 0);
+            if (!w) continue;
+            const v = this.scores[w.w] || 0;
+            m = m < 0 ? v : Math.min(m, v);
         }
-        return Math.min(1, Math.max(0, sum / SCORE_CAP));
+        return m < 0 ? 0 : m;
+    }
+
+    /** v41 本关词学习进度列表(底部, 用户要求): 本关词窗每词一行——
+     *  插画小图 + 单词 + 中文含义 + 学习次数进度条(×N/100), 配对成功
+     *  即时刷新; 词多时(4~6)行距/字号自动收紧不溢出, 词≤3 用舒适档。 */
+    private rebuildProgList(): void {
+        if (this.progList) { this.progList.destroy(); this.progList = null; }
+        if (!this.curWin.length) return;
+        const n = this.curWin.length;
+        const gap = n <= 3 ? 60 : (n === 4 ? 44 : (n === 5 ? 40 : 34));
+        const y0 = n <= 3 ? -340 : -322;
+        const box = uiNode('proglist');
+        box.addComponent(UITransform).setContentSize(640, 200);
+        this.root.addChild(box);
+        this.progList = box;
+        for (let i = 0; i < n; i++) {
+            const row = this.makeWordRow(this.curWin[i]);
+            row.setPosition(0, y0 - i * gap, 0);
+            box.addChild(row);
+        }
+    }
+
+    /** 一行词进度: 白卡圆角底板 + 插画小图 + 单词 + 含义 + 进度条 + ×N/100。
+     *  行内几何按当前关词数自适应(≤3 舒适档 / 4~6 紧凑档)。 */
+    private makeWordRow(w: FlipWord): Node {
+        const n = this.curWin.length;
+        const small = n <= 3;
+        const rowH = small ? 56 : (n === 4 ? 40 : (n === 5 ? 36 : 30));
+        const imgS = small ? 48 : (n === 4 ? 32 : (n === 5 ? 28 : 24));
+        const wFs = small ? 20 : (n === 4 ? 17 : (n === 5 ? 15 : 14));
+        const cFs = small ? 17 : (n === 4 ? 14 : (n === 5 ? 13 : 12));
+        const barW = small ? 180 : (n === 4 ? 150 : (n === 5 ? 130 : 110));
+        const barH = small ? 12 : (n === 4 ? 10 : (n === 5 ? 9 : 8));
+        const numFs = small ? 16 : (n === 4 ? 14 : (n === 5 ? 13 : 12));
+        const hw = 320;                          // 行半宽(底板 640)
+        const rn = uiNode('prow');
+        rn.addComponent(UITransform).setContentSize(640, rowH);
+        const g = rn.addComponent(Graphics);
+        g.fillColor = C.card;
+        g.roundRect(-hw, -rowH / 2, 640, rowH, 12);
+        g.fill();
+        g.strokeColor = C.btnSoft;
+        g.lineWidth = 2;
+        g.roundRect(-hw, -rowH / 2, 640, rowH, 12);
+        g.stroke();
+        const imgX = small ? -288 : -300;
+        const wX = small ? -258 : -276;
+        const cX = small ? -180 : -214;
+        const barX = small ? 120 : 96;
+        const numX = small ? 272 : 268;
+        const imgN = uiNode('pimg');
+        imgN.addComponent(UITransform).setContentSize(imgS, imgS);
+        imgN.setPosition(imgX, 0, 0);
+        rn.addChild(imgN);
+        const phN = uiNode('pph');
+        phN.addComponent(UITransform).setContentSize(imgS, imgS);
+        imgN.addChild(phN);
+        const phg = phN.addComponent(Graphics);
+        phg.fillColor = C.gold;
+        phg.circle(0, 0, imgS * 0.42);
+        phg.fill();
+        const sp = imgN.addComponent(Sprite);
+        sp.sizeMode = Sprite.SizeMode.CUSTOM;
+        this.loadRowArt(phN, imgN, sp, w.art, imgS);
+        const wl = label(w.w, wFs, C.en, true);
+        wl.getComponent(UITransform)!.anchorX = 0;
+        wl.setPosition(wX, 0, 0);
+        rn.addChild(wl);
+        const cl = label(w.cn || '', cFs, C.ink2);
+        cl.getComponent(UITransform)!.anchorX = 0;
+        cl.setPosition(cX, 0, 0);
+        rn.addChild(cl);
+        const v = this.scores[w.w] || 0;
+        const ratio = Math.max(0, Math.min(1, v / SCORE_CAP));
+        const bg = uiNode('pbar');
+        bg.addComponent(UITransform).setContentSize(barW, barH);
+        const bgg = bg.addComponent(Graphics);
+        bgg.fillColor = C.btnSoft;
+        bgg.roundRect(-barW / 2, -barH / 2, barW, barH, barH / 2);
+        bgg.fill();
+        bg.setPosition(barX, 0, 0);
+        rn.addChild(bg);
+        if (ratio > 0) {
+            const fgn = uiNode('pfill');
+            fgn.addComponent(UITransform).setContentSize(barW, barH);
+            const fg = fgn.addComponent(Graphics);
+            fg.fillColor = v >= SCORE_CAP ? C.gold : C.green;
+            fg.roundRect(-barW / 2, -barH / 2,
+                Math.max(barH, Math.round(barW * ratio)), barH, barH / 2);
+            fg.fill();
+            fgn.setPosition(barX, 0, 0);
+            rn.addChild(fgn);
+        }
+        const num = label('×' + v + '/100', numFs,
+            v >= SCORE_CAP ? C.goldDark : C.ink2, true);
+        num.setPosition(numX, 0, 0);
+        rn.addChild(num);
+        return rn;
+    }
+
+    /** 词行小图: wx.createImage 直载(真机)→loadRemote(浏览器)→分包兜底,
+     *  imgS 盒 contain-fit; 失败留占位金圆(行内已有词+含义)。
+     *  imgN.isValid 守卫: 换关重建列表后旧回调不得触碰已毁节点;
+     *  artCache 缓存 SpriteFrame, 配对刷新不重复下载。 */
+    private loadRowArt(phN: Node, imgN: Node, sp: Sprite,
+        art: string, imgS: number): void {
+        if (!art) return;
+        const cached = this.artCache[art];
+        if (cached) {
+            phN.destroy();
+            sp.spriteFrame = cached;
+            imgN.getComponent(UITransform)!.setContentSize(
+                cached.width || imgS, cached.height || imgS);
+            return;
+        }
+        const ok = (iw: number, ih: number, sf: SpriteFrame) => {
+            if (!imgN.isValid || !this.progList || !this.progList.isValid) return;
+            this.artCache[art] = sf;
+            phN.destroy();
+            sp.spriteFrame = sf;
+            const sc = Math.min(imgS / iw, imgS / ih);
+            imgN.getComponent(UITransform)!.setContentSize(
+                Math.round(iw * sc), Math.round(ih * sc));
+        };
+        const finish = () => {
+            getCards((bundle: any) => {
+                if (!bundle || !imgN.isValid) return;
+                bundle.load('flipart/' + art + '/spriteFrame', SpriteFrame,
+                    (err: Error | null, sf: any) => {
+                        if (!err && sf && imgN.isValid) {
+                            ok(sf.width || imgS, sf.height || imgS,
+                                sf as SpriteFrame);
+                        }
+                    });
+            });
+        };
+        const wxapi: any = typeof wx !== 'undefined' ? wx : null;
+        if (wxapi && wxapi.createImage) {
+            let settled = false;
+            const toBundle = () => { if (!settled) { settled = true; finish(); } };
+            const timer = setTimeout(toBundle, 8000);
+            const img = wxapi.createImage();
+            img.onload = () => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                try {
+                    if (!img.width || !img.height) { finish(); return; }
+                    const ia = new ImageAsset(img);
+                    const tex = new Texture2D();
+                    tex.image = ia;
+                    const sf = new SpriteFrame();
+                    sf.texture = tex;
+                    ok(img.width, img.height, sf);
+                } catch (e) { finish(); }
+            };
+            img.onerror = () => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                finish();
+            };
+            img.src = sightImgUrl(art);
+            return;
+        }
+        assetManager.loadRemote<ImageAsset>(sightImgUrl(art), { extname: '.png' },
+            (err: Error | null, ia: ImageAsset | null) => {
+                if (err || !ia) { finish(); return; }
+                try {
+                    const tex = new Texture2D();
+                    tex.image = ia;
+                    const sf = new SpriteFrame();
+                    sf.texture = tex;
+                    ok(ia.width, ia.height, sf);
+                } catch (e) { finish(); }
+            });
     }
 
     /** 收集按钮文案: 词卡收集 N(词表未就绪时 N=0) */
@@ -885,7 +1097,7 @@ export class FlipDemo {
     }
 }
 
-/** 颜色插值: t=0 返回 a, t=1 返回 b(选关钮刷词进度渐进色, 满 100 全变目标色) */
+/** 颜色插值: t=0 返回 a, t=1 返回 b(选关钮学习遍数档位色, 每 10 遍一档满 10 档全变绿) */
 function mix(a: Color, b: Color, t: number): Color {
     return new Color(
         Math.round(a.r + (b.r - a.r) * t),

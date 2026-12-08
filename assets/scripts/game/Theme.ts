@@ -3,7 +3,7 @@
  *
  * 设计系统(参考 2048/跳一跳的精致感来源——一致性+手感, 而非贴图):
  *   卡片 = 白底 + 柔影 + 细描边(drawPanel shadow);
- *   按钮 = 伪 3D 厚度胶囊(drawButtonShape: 深色厚度层 + 主面 + 顶部高光 + 描边),
+ *   按钮 = 伪 3D 厚度胶囊(drawButtonShape: 深色厚度层 + 主面 + 描边),
  *          按压 scale 弹性回弹(backOut 过冲);
  *   动效 = popIn 弹出 / floatUp 上浮 / pulse 脉冲 / breathing 呼吸 /
  *          coinFly 铜钱飞行 / burst 粒子迸发 / rollNum 数字滚动。
@@ -87,7 +87,7 @@ export function panel(w: number, h: number, color: Color, radius = 16, shadow = 
     return n;
 }
 
-/** 伪 3D 厚度按钮面(跳一跳手感): 深色厚度层向下凸出 6px + 主面 + 顶部高光 + 描边 */
+/** 伪 3D 厚度按钮面(跳一跳手感): 深色厚度层向下凸出 6px + 主面 + 描边 */
 export function drawButtonShape(g: Graphics, w: number, h: number, base: Color): void {
     g.clear();
     const r = Math.min(24, h / 2);
@@ -96,9 +96,6 @@ export function drawButtonShape(g: Graphics, w: number, h: number, base: Color):
     g.fill();
     g.fillColor = base;                            // 主面
     g.roundRect(-w / 2, -h / 2, w, h, r);
-    g.fill();
-    g.fillColor = new Color(255, 255, 255, 46);    // 顶部高光条
-    g.roundRect(-w / 2 + 10, h / 2 - 18, w - 20, 10, 5);
     g.fill();
     g.strokeColor = shade(base, 0.55);             // 描边
     g.lineWidth = 2.5;
