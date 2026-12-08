@@ -46,6 +46,12 @@
  * 学习次数进度条 ×N/100), 配对成功即时 +1 刷新, 满分行金色; 小图走
  * sight 直链→cards 分包三级链(与卡面同源)带 SpriteFrame 缓存; 词窗
  * 4~6 词时行距/字号/进度条自动收紧不溢出; 下一关/再玩一次 -445→-545。
+ * v42(2026-12-08): 两处验收修复——①底部进度列表配对成功后小图突然变大
+ * (根因=loadRowArt artCache 缓存命中分支直接用原图宽高 setContentSize,
+ * 无 contain-fit; 首载异步分支有等比缩放 ≤imgS, 缓存分支漏抄 → 首次配对
+ * rebuildProgList 重建行时命中缓存即撑爆; 修复=缓存分支复制 ok() 的
+ * Math.min(imgS/iw, imgS/ih) 等比缩放, 与首载完全一致); ②每关副标题删
+ * 「· N 词 M 卡」字样(用户要求不显示), 只留「第 N 关 · 复习…+新词…」。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip } from 'cc';
@@ -412,10 +418,10 @@ export class FlipDemo {
         this.showNewWordCard(win[win.length - 1]);
     }
 
-    /** 副题: 词多(>=5)折两行防溢出 —— 行1 关卡信息, 行2 复习+新词 */
+    /** 副题: 词多(>=5)折两行防溢出 —— 行1 关卡信息, 行2 复习+新词
+     *  (v42 按用户要求删「N 词 M 卡」字样) */
     private subtitle(win: FlipWord[]): string {
-        const head = '第 ' + this.level + ' 关 · ' + win.length + ' 词 '
-            + (win.length * 2) + ' 卡';
+        const head = '第 ' + this.level + ' 关';
         if (win.length === 1) return head + ' · 新词 ' + win[0].w;
         const tail = '复习 ' + win.slice(0, -1).map(x => x.w).join(' ')
             + ' + 新词 ' + win[win.length - 1].w;
@@ -762,8 +768,13 @@ export class FlipDemo {
         if (cached) {
             phN.destroy();
             sp.spriteFrame = cached;
+            // v42 缓存命中与首载同规: 同样 contain-fit ≤imgS
+            // (漏缩放会按原图宽高 setContentSize, 配对刷新重建行时图撑爆)
+            const iw = cached.width || imgS;
+            const ih = cached.height || imgS;
+            const sc = Math.min(imgS / iw, imgS / ih);
             imgN.getComponent(UITransform)!.setContentSize(
-                cached.width || imgS, cached.height || imgS);
+                Math.round(iw * sc), Math.round(ih * sc));
             return;
         }
         const ok = (iw: number, ih: number, sf: SpriteFrame) => {
