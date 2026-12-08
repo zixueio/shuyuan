@@ -32,9 +32,9 @@
  * v38(2026-12-08): 单词积分+词卡收集——每个词配对成功一次 +1 分(新关
  * 回玩都计, 上限 100, 存档 SCORE_KEY 'flip_score_v1'), 满分=收集到该词
  * 的单词卡(Toast 报喜), 左下角「词卡收集」打开收集册分页展示; 选关层
- * 每个关卡 chip 底部按词窗平均分画金色填充, 表现刷词进度(满=全亮)。
+ * 每个关卡 chip 整钮按词窗配对合计向绿色渐变, 表现刷词进度(满 100 次=全绿)。
  */
-import { Node, Vec3, Label, UITransform, Graphics, Sprite, SpriteFrame,
+import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip } from 'cc';
 import { C, uiNode, label, burst, button, getCards, sfx,
          panel, fillRect, loadAudio } from './Theme';
@@ -530,24 +530,17 @@ export class FlipDemo {
         for (let k = 0; k < PER; k++) {
             const lv = base + k + 1;
             if (lv > maxLv) break;
+            // v39 刷词进度=整钮颜色插值(用户要求去掉金条/金边): 底色(当前关
+            //  金色高亮, 其余纸白)按词窗配对合计向绿色渐变, 本关或其他关每配
+            //  对成功一次该关新词变 1/100, 满 100 次整钮完全变绿; 颜色走按钮
+            //  自身绘制, 无叠加层圆角天然吻合绝不出界。
+            const pct = this.levelPct(lv);
+            const baseCol = lv === this.level ? C.gold : C.btnSoft;
+            const chipCol = pct > 0 ? mix(baseCol, C.green, pct) : baseCol;
             const chip = button(card, 70, 70, String(lv),
-                lv === this.level ? C.gold : C.btnSoft, C.ink,
+                chipCol, C.ink,
                 () => this.playLevel(lv), 28);
             chip.setPosition(-234 + (k % 7) * 78, 210 - Math.floor(k / 7) * 80, 0);
-
-            // v38 刷词进度填充: chip 底层金色块, 高度=该关词窗平均分(0..1)
-            const pct = this.levelPct(lv);
-            if (pct > 0) {
-                const fn = uiNode('fill');
-                fn.addComponent(UITransform).setContentSize(70, 70);
-                const fg = fn.addComponent(Graphics);
-                fg.fillColor = C.gold;
-                const h = Math.max(4, 62 * pct);
-                fg.roundRect(-31, -31, 62, h, Math.min(6, h / 2));
-                fg.fill();
-                chip.addChild(fn);
-                fn.setSiblingIndex(0); // 垫层: 渲染序=按钮底->金色填充->关号文字
-            }
         }
         if (pages > 1) {
             const prev = button(card, 150, 60, '‹ 上一页', C.btnSoft, C.ink, () => {
@@ -589,8 +582,8 @@ export class FlipDemo {
     // ---- v38 单词积分与词卡收集(2026-12-08 用户要求): 每词配对成功一次
     //  +1 分(新关回玩都计, 上限 100 存本地 SCORE_KEY), 满 100 = 收集到该
     //  词的单词卡(Toast 报喜); 左下角「词卡收集」打开分页收集册; 选关层
-    //  chip 底部按词窗平均分画金色填充表现刷词进度。数据全在本地存档,
-    //  服务端零改动。
+    //  chip 整钮按词窗配对合计向绿渐变表现刷词进度(v39 改色, 无叠加层)。
+    //  数据全在本地存档, 服务端零改动。
 
     /** 加一分: 已满上限静默忽略; 返回「恰满上限」(true=刚收下新卡) */
     private addScore(w: string): boolean {
@@ -611,17 +604,17 @@ export class FlipDemo {
         return this.allWords.filter(w => (this.scores[w.w] || 0) >= SCORE_CAP);
     }
 
-    /** 关卡词窗平均分(0..1): 第 lv 关词 = 词表 slice(max(0, lv-win), lv) */
+    /** 关卡词窗合计分(0..1): 第 lv 关词 = 词表 slice(max(0, lv-win), lv),
+     *  合计配对次数 / 100 —— v39 用户口径「本关或其他关每配对成功一次该关
+     *  新词变 1/100, 满 100 次整钮完全变色」; 窗内各词各自封顶 100 再合计钳 0..1。 */
     private levelPct(lv: number): number {
         const n0 = Math.max(0, lv - this.cfgWin);
-        const n = lv - n0;
-        if (n <= 0) return 0;
         let sum = 0;
         for (let i = n0; i < lv; i++) {
             const w = this.allWords[i];
             if (w) sum += Math.min(SCORE_CAP, this.scores[w.w] || 0);
         }
-        return Math.min(1, Math.max(0, sum / (n * SCORE_CAP)));
+        return Math.min(1, Math.max(0, sum / SCORE_CAP));
     }
 
     /** 收集按钮文案: 词卡收集 N(词表未就绪时 N=0) */
@@ -890,4 +883,14 @@ export class FlipDemo {
                 } catch (e) { fromBundle(); }
             });
     }
+}
+
+/** 颜色插值: t=0 返回 a, t=1 返回 b(选关钮刷词进度渐进色, 满 100 全变目标色) */
+function mix(a: Color, b: Color, t: number): Color {
+    return new Color(
+        Math.round(a.r + (b.r - a.r) * t),
+        Math.round(a.g + (b.g - a.g) * t),
+        Math.round(a.b + (b.b - a.b) * t),
+        Math.round(a.a + (b.a - a.a) * t),
+    );
 }

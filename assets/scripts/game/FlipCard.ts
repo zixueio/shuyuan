@@ -16,7 +16,7 @@
  * 点击区域: 背面整卡可点; 正面用隐形命中层(小图+单词+中文区), 不共享监听链。
  */
 import {
-    Node, UITransform, Graphics, Color, tween, Vec3, AudioClip,
+    Node, UITransform, Graphics, Color, tween, Vec3, AudioClip, Label,
     Sprite, SpriteFrame, ImageAsset, Texture2D, assetManager,
 } from 'cc';
 import {
@@ -115,13 +115,20 @@ export class FlipCard {
             miniSp.sizeMode = Sprite.SizeMode.CUSTOM;
             this.frontFace.addChild(mini);
             this.addArtInto(miniSp, mini, word.art, 96, 140, true);
-            // 大单词: 长词自动降字号
-            const fs = word.w.length >= 5 ? 76 : 120;
+            // 大单词: 4 字母词 120px 粗体曾实测超出卡面(用户要求确保都
+            // 不超卡), 降 96; 再加 Label SHRINK 兜底——引擎按 264 可用宽盒
+            // 自动收缩字号, 任何词长/宽字母(W/m)都绝不出卡。
+            const fs = word.w.length >= 5 ? 76 : word.w.length === 4 ? 96 : 120;
             const wlab = label(word.w, fs, C.en, true);
+            wlab.getComponent(Label)!.overflow = Label.Overflow.SHRINK;
+            wlab.getComponent(UITransform)!.setContentSize(264, fs + 10);
             wlab.setPosition(0, 24, 0);
             this.frontFace.addChild(wlab);
-            // 中文小字(拼音已按用户要求去掉 2026-12-06, 中文上移补位)
+            // 中文小字(拼音已按用户要求去掉 2026-12-06, 中文上移补位);
+            // 同样 SHRINK 限宽, 长释义缩号不出卡
             const cn = label(word.cn, 28, C.ink2);
+            cn.getComponent(Label)!.overflow = Label.Overflow.SHRINK;
+            cn.getComponent(UITransform)!.setContentSize(264, 38);
             cn.setPosition(0, -70, 0);
             this.frontFace.addChild(cn);
         } else {
@@ -414,6 +421,9 @@ export class FlipCard {
         ph.setPosition(0, yPos, 0);
         this.frontFace.addChild(ph);
         const cn = label(this.word.cn, box >= 200 ? 34 : 20, C.card, true);
+        cn.getComponent(Label)!.overflow = Label.Overflow.SHRINK;
+        cn.getComponent(UITransform)!.setContentSize(
+            box >= 200 ? 180 : 88, box >= 200 ? 44 : 30);
         cn.setPosition(0, yPos, 0);
         this.frontFace.addChild(cn);
     }
