@@ -1,15 +1,15 @@
 /**
  * 英语争霸 — 关卡宿主(滑动窗口制, 用户定版 2026-11-17;
- * 2026-12-06 用户定版修订: 每关最多 6 词 12 卡, 卡阵每行最多 4 张最多 3 行):
- * 每一关新增一个单词, 每个词入关后保留 6 关退出 ——
- * 第 N 关 = 220 词表第 max(1,N-5)..N 个词(共 min(N,6) 词, 最多 12 卡),
+ * 2026-12-08 用户定版修订: 每关最多 3 词 6 卡(卡阵每行最多 4 张最多 3 行):
+ * 每一关新增一个单词, 每个词入关后保留 3 关退出 ——
+ * 第 N 关 = 220 词表第 max(1,N-2)..N 个词(共 min(N,3) 词, 最多 6 卡),
  * 全程 220 关; 进度存档 mgapi.saveLocal('flip_prog_v1'){level}, 启动续玩;
  * 过关后「下一关」+「再玩一次」并排(第 220 关只留「再玩一次」)。
  * 全部盖着, 点哪张翻面都读词(FlipCard playOneShot, 连翻两张都出声);
  * 翻开两卡是同一个词 = 配对成功, 上锁「留下」+ 横幅 + 粒子;
  * 不是一对 = 900ms 后两卡自动翻回再试;
  * 本关对数全配齐 = 过关。
- * 布局(720x1280): 版本戳(615) + 副题(496, 词多时折两行) + 卡区容器
+ * 布局(720x1280): 副题(496, 词多时折两行) + 卡区容器
  * (LAYOUTS[nW].zoom 缩放) + 横幅(-360) + 下一关/再玩一次(-445)
  * (标题与底部玩法提示已按用户要求去掉 2026-12-06)。缩放挂容器而
  * 不挂卡片: FlipCard 翻面 tween/pulse 都以卡片 scale 1 为基准,
@@ -42,7 +42,7 @@ import { Toast } from './Toast';
 
 const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 真实进度关(v34 起与屏上关分离)}
 const MAX_LEVEL = 220;             // 220 词全表
-const WINDOW = 6;                  // 每词保留 6 关(服务器未配置时的默认每关词数)
+const WINDOW = 3;                  // 每词保留 3 关(服务器未配置时的默认每关词数)
 const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关词数, order 卡片顺序}
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
@@ -165,18 +165,12 @@ export class FlipDemo {
         this.prog = this.level;             // v34: 真实进度起点=存档值(后续只被通关/getProgress 抬升)
         const cfgSaved = loadLocal(CFG_KEY) as { wc?: number; order?: string } | null;
         if (cfgSaved && typeof cfgSaved.wc === 'number') {
-            this.cfgWin = Math.min(6, Math.max(1, Math.floor(cfgSaved.wc)));
+            this.cfgWin = Math.min(3, Math.max(1, Math.floor(cfgSaved.wc)));
         }
         if (cfgSaved && (cfgSaved.order === 'default' || cfgSaved.order === 'shuffle')) {
             this.cfgOrder = cfgSaved.order;
         }
 
-        // 版本戳: 屏顶小字——真机肉眼即验「跑的是哪份构建」。v26·1119 屏显
-        // 诊断只到「失败了」; v27·1119 加远程上报(boot/err/包/卡全链信标
-        // POST ruci /mgapi/mglog), 扫码后服务器直读真机完整崩溃栈, 不再盲猜
-        const ver = label('v34·1207', 20, C.ink2, true);
-        ver.setPosition(0, 615, 0);
-        root.addChild(ver);
         const sub = label('', 28, C.ink2);
         sub.setPosition(0, 496, 0);
         root.addChild(sub);
@@ -205,7 +199,7 @@ export class FlipDemo {
         this.again.setPosition(170, -445, 0);
         this.again.active = false;
 
-        // v34 选关回玩入口: 右下角常驻(与左下 Graphics 探针对称), 已过关
+        // v34 选关回玩入口: 右下角常驻, 已过关
         // (prog>=2)才显示——第 1 关没有可回玩的关卡
         this.pickBtn = button(
             root, 190, 64, '选关回玩', C.btnSoft, C.ink,
@@ -214,18 +208,6 @@ export class FlipDemo {
         this.pickBtn.setPosition(240, -600, 0);
         this.pickBtn.active = this.prog >= 2;
 
-        // Graphics 渲染探针(round10): 至今真机上被确认可见的只有 Label
-        // (标题/说明), 没有任何一处 Graphics 内容(卡面/蛋/占位圈/按钮)
-        // 被确认渲染过——左下角金色小方块: 看得到=Graphics 正常, 卡牌
-        // 隐身在别处; 看不到=真机 Graphics 不渲染, 下轮改纯 Label 重写卡面
-        const probe = uiNode('gprobe');
-        probe.addComponent(UITransform).setContentSize(44, 44);
-        const pg = probe.addComponent(Graphics);
-        pg.fillColor = C.gold;
-        pg.roundRect(-22, -22, 44, 44, 8);
-        pg.fill();
-        probe.setPosition(-240, -615, 0);
-        root.addChild(probe);
     }
 
     /** Boot 调: 词表已内联(WordData.ts), 22 级展平进池, 进当前关发卡。
@@ -255,7 +237,7 @@ export class FlipDemo {
         };
         gameCfg().then((c: any) => {
             if (c && typeof c.word_count === 'number') {
-                this.cfgWin = Math.min(6, Math.max(1, Math.floor(c.word_count)));
+                this.cfgWin = Math.min(3, Math.max(1, Math.floor(c.word_count)));
                 if (c.order === 'default' || c.order === 'shuffle') {
                     this.cfgOrder = c.order;
                 }
@@ -409,7 +391,7 @@ export class FlipDemo {
                 // 服务端 GREATEST 单调只进不退, 离线静默。
                 // v34: 报 prog 而非屏上关——回玩旧关不再回退服务器进度
                 saveProgress(this.prog).catch(() => { /* 离线静默 */ });
-                // 词多横幅全列会溢出 720, 按窗口词数降字号(窗口最多 6 词)
+                // 词多横幅全列会溢出 720, 按窗口词数降字号(窗口最多 3 词)
                 this.bannerLab.fontSize = this.total >= 5 ? 32 : 40;
                 this.bannerLab.string =
                     '第 ' + this.level + ' 关完成！ '
