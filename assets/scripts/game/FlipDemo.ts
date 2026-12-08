@@ -246,21 +246,22 @@ export class FlipDemo {
         this.again.setPosition(170, -545, 0);
         this.again.active = false;
 
-        // v34 选关回玩入口: 右下角常驻, 已过关
-        // (prog>=2)才显示——第 1 关没有可回玩的关卡
+        // v43 选关回玩入口: 挪到左上角(原右下角压着「再玩一次」易误触),
+        // 与右上角词卡册分层错开; 已过关(prog>=2)才显示——第 1 关无可回玩
         this.pickBtn = button(
-            root, 190, 64, '选关回玩', C.btnSoft, C.ink,
+            root, 190, 56, '选关回玩', C.btnSoft, C.ink,
             () => this.showLevelPicker(), 26,
         );
-        this.pickBtn.setPosition(240, -600, 0);
+        this.pickBtn.setPosition(-255, 575, 0);
         this.pickBtn.active = this.prog >= 2;
 
-        // v38 词卡收集入口: 左下角常驻, 文案带已收张数(词表就绪后刷新)
+        // v43 词卡收集入口: 挪到右上角状态栏(原左下角压着「下一关」像报错
+        // 气泡易误触), 文案带已收张数(词表就绪后刷新)
         this.collBtn = button(
-            this.root, 190, 64, this.collLabel(), C.btnSoft, C.ink,
+            this.root, 210, 56, this.collLabel(), C.btnSoft, C.ink,
             () => this.showCollection(), 26,
         );
-        this.collBtn.setPosition(-240, -600, 0);
+        this.collBtn.setPosition(245, 575, 0);
 
     }
 
@@ -466,6 +467,21 @@ export class FlipDemo {
                 this.again.setPosition(this.level < MAX_LEVEL ? 170 : 0, -545, 0);
                 this.again.active = true;
                 this.banner.active = true;
+                // v43 通关庆祝: 撒花/星星五点爆开 + 800ms 后语音夸奖
+                // (clear 号角先响, praise_en 错开不叠音; isValid 防切场景崩溃)
+                const spots: [number, number][] =
+                    [[-180, 180], [170, -120], [-70, -230], [200, 240], [-220, -40]];
+                for (let i = 0; i < spots.length; i++) {
+                    setTimeout(() => {
+                        if (this.root && this.root.isValid) {
+                            burst(this.root, new Vec3(spots[i][0], spots[i][1], 0),
+                                [C.gold, C.green, C.en], 16);
+                        }
+                    }, 120 + i * 80);
+                }
+                setTimeout(() => {
+                    if (this.root && this.root.isValid) sfx('praise_en');
+                }, 800);
             } else {
                 sfx('right');   // 配对成功音
                 this.bannerLab.fontSize = 40;
@@ -688,8 +704,8 @@ export class FlipDemo {
         const imgS = small ? 48 : (n === 4 ? 32 : (n === 5 ? 28 : 24));
         const wFs = small ? 20 : (n === 4 ? 17 : (n === 5 ? 15 : 14));
         const cFs = small ? 17 : (n === 4 ? 14 : (n === 5 ? 13 : 12));
-        const barW = small ? 180 : (n === 4 ? 150 : (n === 5 ? 130 : 110));
-        const barH = small ? 12 : (n === 4 ? 10 : (n === 5 ? 9 : 8));
+        const barW = small ? 230 : (n === 4 ? 200 : (n === 5 ? 170 : 150));
+        const barH = small ? 16 : (n === 4 ? 13 : (n === 5 ? 12 : 10));
         const numFs = small ? 16 : (n === 4 ? 14 : (n === 5 ? 13 : 12));
         const hw = 320;                          // 行半宽(底板 640)
         const rn = uiNode('prow');
@@ -706,7 +722,7 @@ export class FlipDemo {
         const wX = small ? -258 : -276;
         const cX = small ? -180 : -214;
         const barX = small ? 120 : 96;
-        const numX = small ? 272 : 268;
+        const numX = small ? 282 : 268;
         const imgN = uiNode('pimg');
         imgN.addComponent(UITransform).setContentSize(imgS, imgS);
         imgN.setPosition(imgX, 0, 0);
@@ -745,7 +761,8 @@ export class FlipDemo {
             const fg = fgn.addComponent(Graphics);
             fg.fillColor = v >= SCORE_CAP ? C.gold : C.green;
             fg.roundRect(-barW / 2, -barH / 2,
-                Math.max(barH, Math.round(barW * ratio)), barH, barH / 2);
+                Math.max(2, Math.round(barW * ratio)), barH,
+                Math.min(barH / 2, Math.round(barW * ratio) / 2));
             fg.fill();
             fgn.setPosition(barX, 0, 0);
             rn.addChild(fgn);
