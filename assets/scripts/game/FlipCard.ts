@@ -121,7 +121,11 @@ export class FlipCard {
             const fs = word.w.length >= 5 ? 76 : word.w.length === 4 ? 96 : 120;
             const wlab = label(word.w, fs, C.en, true);
             wlab.getComponent(Label)!.overflow = Label.Overflow.SHRINK;
-            wlab.getComponent(UITransform)!.setContentSize(264, fs + 10);
+            // v50(用户「go 的 g 下面显示不全」): 盒高 fs+10 太紧——微信端
+            // Label 画布=内容盒尺寸, g/y/p/q/j 的下伸部(约 0.2em)画出盒底
+            // 被裁; 盒高放 1.5 倍字号(居中锚点不变=视觉位置不动, 上下多
+            // 透明余量), SHRINK 宽度行为不变, 全部单词完整显示。
+            wlab.getComponent(UITransform)!.setContentSize(264, Math.round(fs * 1.5));
             wlab.setPosition(0, 24, 0);
             this.frontFace.addChild(wlab);
             // 中文小字(拼音已按用户要求去掉 2026-12-06, 中文上移补位);
