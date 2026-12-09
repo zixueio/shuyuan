@@ -122,7 +122,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 62;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 63;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -688,7 +688,10 @@ export class FlipDemo {
                     '第 ' + this.level + ' 关完成！ '
                     + Array.from(this.done).join(' · ') + ' 全配齐';
                 if (this.level < MAX_LEVEL) this.next.active = true;
-                this.again.setPosition(this.level < MAX_LEVEL ? 170 : 0, -545, 0);
+                // v62: 下一关=右手(+170), 再玩一次=左手(-170); 第 220 关只剩
+                // 再玩一次时居中(0)——这里的历史重定位按旧布局写死了 +170,
+                // 会把 again 叠到 next 上盖住下一关, 一并改按新布局
+                this.again.setPosition(this.level < MAX_LEVEL ? -170 : 0, -545, 0);
                 this.again.active = true;
                 this.banner.active = true;
                 // v43 通关庆祝: 撒花/星星五点爆开 + 800ms 后语音夸奖
