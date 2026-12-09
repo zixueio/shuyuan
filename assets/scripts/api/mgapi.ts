@@ -261,9 +261,13 @@ export function audioUrl(au: string): string {
 
 /** sight 卡面图匿名直链: /sight/imgfile/<裸词>(MINIPROGRAM-T2)。
  *  服务器按归一化词形解析 sight_words.img(don't→dont / I→i), 每次都回
- *  网站当前最新配图——/sight 页换图, 游戏卡面自动跟随免发版(裸词无扩展名)。 */
-export function sightImgUrl(art: string): string {
-    return BASE_URL + '/sight/imgfile/' + art;
+ *  网站当前最新配图——/sight 页换图, 游戏卡面自动跟随免发版(裸词无扩展名)。
+ *  w(v56 手机适配): 下行缩图变体 /sight/imgfile/<art>?w=N——服务器 LANCZOS
+ *  缩宽+量化缓存(_small/), 原 768px~340KB 缩到 320px 约 ~90KB, 弱网出图快
+ *  4 倍; 缺省不带 w 走原图(收集册大图等需要高清的调用方可自选)。 */
+export function sightImgUrl(art: string, w?: number): string {
+    return BASE_URL + '/sight/imgfile/' + art
+        + (w ? ('?w=' + Math.max(64, Math.min(768, Math.floor(w)))) : '');
 }
 
 /** 中文含义朗读直链: /atlas/audio/zh/cn-<art>.mp3(v33 关前新词卡, 服务器

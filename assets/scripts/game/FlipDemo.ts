@@ -108,6 +108,7 @@ import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
 import { C, uiNode, label, burst, button, getCards, sfx,
          panel, fillRect, loadAudio, drawButtonShape, pulse } from './Theme';
 import { FlipCard, FlipWord } from './FlipCard';
+import { cachedImageSrc, warmImage } from './Cache';
 import { SIGHT_WORDS } from './WordData';
 import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
          audioUrl, audioUrlZh, sightImgUrl, flipScore, myInvite, afterLogin,
@@ -121,7 +122,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 55;                 // v55 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 56;                 // v56 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -339,6 +340,67 @@ export class FlipDemo {
 
     }
 
+    // ---- v56 开始加载页 ----
+    private loadRoot: Node | null = null;   // 全屏覆盖层(配置+分包双门期间遮罩)
+    private loadBarN: Node | null = null;   // 进度条( scaleX+左锚补偿 )
+    private loadLabN: Node | null = null;   // 百分比
+
+    /** 半透明遮罩+标题+进度条; 进度只有两段含义: 配置到位 0.2→分包就绪 1 */
+    private showLoading(): void {
+        if (this.loadRoot) return;
+        const root = uiNode('loading');
+        root.addComponent(UITransform).setContentSize(900, 1500);
+        root.addChild(fillRect(900, 1500, C.mask));
+        const card = panel(420, 250, C.card, 24, true);
+        card.setPosition(0, 20, 0);
+        root.addChild(card);
+        const title = label('加载中…', 34, C.ink, true);
+        title.setPosition(0, 62, 0);
+        card.addChild(title);
+        const track = fillRect(340, 26, C.band);
+        track.setPosition(0, 0, 0);
+        card.addChild(track);
+        const bar = fillRect(328, 16, C.green);
+        bar.setScale(0.02, 1, 1);
+        bar.setPosition(-164, 0, 0);
+        track.addChild(bar);
+        const lab = label('0%', 26, C.ink2, false);
+        lab.setPosition(0, -72, 0);
+        card.addChild(lab);
+        this.root.addChild(root);
+        this.loadRoot = root;
+        this.loadBarN = bar;
+        this.loadLabN = lab;
+        this.loadingProg(0.1);
+    }
+
+    private loadingProg(f: number): void {
+        if (!this.loadBarN || !this.loadLabN || !this.loadBarN.isValid) return;
+        const p = Math.max(0.02, Math.min(1, f));
+        this.loadBarN.setScale(p, 1, 1);
+        this.loadBarN.setPosition(-164 + 164 * p, 0, 0);
+        const lab = this.loadLabN.getComponent(Label);
+        if (lab) lab.string = Math.round(p * 100) + '%';
+    }
+
+    private hideLoading(): void {
+        if (this.loadRoot && this.loadRoot.isValid) this.loadRoot.destroy();
+        this.loadRoot = null;
+        this.loadBarN = null;
+        this.loadLabN = null;
+    }
+
+    /** v56 资源热身: 当前关+下一关卡面图(磁盘缓存, 320px 缩图 ~90KB)与
+     *  关前中文发音(引擎内存缓存)——全部静默, 到用时本地秒开/内存命中,
+     *  弱网不再空卡/无声。 */
+    private prefetchLevel(words: FlipWord[]): void {
+        for (const w of words) {
+            if (!w.art) continue;
+            warmImage(w.art, 320);
+            loadAudio(audioUrlZh(w.art), () => { /* 热身静默 */ });
+        }
+    }
+
     /** Boot 调: 词表已内联(WordData.ts), 22 级展平进池, 进当前关发卡。
      *  round9: 词表异常时屏显诊断(真机黑盒唯一可见窗口), 不再静默断链。
      *  v26: cards 分包探针——启动即 loadBundle 一次(loadBundle 内部缓存,
@@ -357,15 +419,27 @@ export class FlipDemo {
         this.refreshCollBtn(); // v38 词表就绪后刷新收集按钮张数
         mgReport('start', {words: this.allWords.length, level: this.level,
                            wc: this.cfgWin, order: this.cfgOrder, ver: MG_VER});
+        // v56 开始加载页: cards 分包(卡面图+发音 ~12MB)每次发版后首进要现下,
+        // 期间卡面/发音全靠弱网兜底=「图片加载不出来/没声音」主因; 全屏加载
+        // 页等分包就绪再进关(7 秒兜底超时不卡死, 失败照旧走本地兜底链)。
+        this.showLoading();
         // v30: 配置竞速开屏——本地缓存的配置先行 startLevel(零等待), 服务器
         // /mgapi/gamecfg 1.5s 内回来则用最新值再开(先到先开不重入); 晚到只
         // 更新字段下一关生效。离线/慢网都不卡启动
+        // v56: go 改为双门(配置+分包), 见 tryStart
+        let cfgOk = false;
+        let bundleOk = false;
+        let timedOut = false;
         let started = false;
-        const go = () => {
+        const tryStart = () => {
             if (started) return;
+            if (!cfgOk) { this.loadingProg(0.2); return; }
+            if (!bundleOk && !timedOut) { this.loadingProg(0.4); return; }
             started = true;
+            this.hideLoading();
             this.startLevel();
         };
+        const go = () => { cfgOk = true; tryStart(); };
         gameCfg().then((c: any) => {
             if (c && typeof c.word_count === 'number') {
                 this.cfgWin = Math.min(3, Math.max(1, Math.floor(c.word_count)));
@@ -377,6 +451,18 @@ export class FlipDemo {
             go();
         }).catch(() => go());
         setTimeout(go, 1500);
+        // v56: 分包探针提前到开屏门(getCards 单例幂等, 下方 v29 诊断探针
+        // 照旧)——分包就绪才进关, 卡面图/单词发音全离线可用
+        getCards((b: any) => {
+            bundleOk = true;
+            this.loadingProg(1);
+            tryStart();
+        });
+        setTimeout(() => {
+            timedOut = true;
+            this.loadingProg(1);
+            tryStart();
+        }, 7000);
         // v32: 服务器进度续关——本地先行零等待(构造函数已读 PROG_KEY),
         // /mgapi/progress 晚到时只在服务器严格领先(已通关+1 > 本地进度关)
         // 才抬进度换关(换设备/重装续玩); 相等或落后不动(不回退本地进行中的
@@ -519,6 +605,10 @@ export class FlipDemo {
         this.pickBtn.active = this.prog >= 2;   // v34: prog 抬升后按钮立即可用
         // v41 底部本关词学习进度列表(每词一行 图+词+含义+进度条)
         this.curWin = win;
+        // v56: 当前关热身 + 下一关预下(弱网卡面/发音空窗的主修)
+        this.prefetchLevel(win);
+        const nxt = this.allWords.slice(n, n + this.cfgWin);
+        if (nxt.length) this.prefetchLevel(nxt);
         this.rebuildProgList();
         // v33 关前新词卡: 本关新词(窗口末位)先看读音+含义, 点「开始本关」进关
         this.showNewWordCard(win[win.length - 1]);
@@ -952,10 +1042,13 @@ export class FlipDemo {
                 clearTimeout(timer);
                 finish();
             };
-            img.src = sightImgUrl(art);
+            // v56: 磁盘缓存层(本地路径秒开/下载落盘/全败回退网络 URL)
+            cachedImageSrc(art, 320, (src) => {
+                if (!settled) img.src = src;
+            });
             return;
         }
-        assetManager.loadRemote<ImageAsset>(sightImgUrl(art), { extname: '.png' },
+        assetManager.loadRemote<ImageAsset>(sightImgUrl(art, 320), { extname: '.png' },
             (err: Error | null, ia: ImageAsset | null) => {
                 if (err || !ia) { finish(); return; }
                 try {
@@ -1614,10 +1707,13 @@ export class FlipDemo {
                 clearTimeout(timer);
                 fromBundle();
             };
-            img.src = sightImgUrl(art);
+            // v56: 磁盘缓存层(收集册大图用 384, 显示盒更大一点保清晰)
+            cachedImageSrc(art, 384, (src) => {
+                if (!settled) img.src = src;
+            });
             return;
         }
-        assetManager.loadRemote<ImageAsset>(sightImgUrl(art), { extname: '.png' },
+        assetManager.loadRemote<ImageAsset>(sightImgUrl(art, 384), { extname: '.png' },
             (err: Error | null, ia: ImageAsset | null) => {
                 if (err || !ia) { fromBundle(); return; }
                 try {
