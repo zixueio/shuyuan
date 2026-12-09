@@ -43,11 +43,17 @@ export class Store {
         this.listeners.forEach(l => l(s));
     }
 
-    /** 启动登录链: 有 token 直连 -> 有账号重登 -> 都没有游客注册 */
+    /** 启动登录链: 有 token 直连 -> 有账号重登 -> 都没有游客注册。
+     *  v46: token 直连失败且本地无账号可重登(authReq 内置重登已失败)
+     *  时降级游客注册——Boot 此前从未调 init(), 全新设备永远无账号,
+     *  进度/积分/排行/邀请全部静默 401(排行榜第一个大声报错的口子)。 */
     init(): Promise<MgState> {
         let p: Promise<any>;
         if (hasToken()) {
-            p = getState();
+            p = getState().catch((e: any) => {
+                if (!savedAccount()) return guestRegister();
+                throw e;   // 有账号但重登也失败: 不静默换新号, 上抛由 Boot 上报
+            });
         } else if (savedAccount()) {
             p = relogin().then((j: any) => {
                 if (!j) throw new Error('登录失败');

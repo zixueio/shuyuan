@@ -98,6 +98,15 @@ export class Boot extends Component {
         try {
             const store = new Store();
             mgReport('boot', {phase: 'store'});
+            // v46: 登录链必须显式启动——旧版只 new Store() 从不调 init(),
+            // 全新设备永远没有账号, 进度/积分/排行/邀请全部静默 401
+            // (排行榜是第一个大声报错的口子); fire-and-forget 不卡进游戏
+            store.init().then(() => {
+                mgReport('boot', {phase: 'store_init_ok'});
+            }).catch((e: any) => {
+                mgReport('boot', {phase: 'store_init_fail',
+                    msg: String((e && (e.message || e.stack)) || e).slice(0, 200)});
+            });
             // 临时: 英语争霸样卡确认宿主(用户确认卡面后换回 SightJump 正式玩法)
             new FlipDemo(root).startInit();
             mgReport('boot', {phase: 'flipdemo'});
