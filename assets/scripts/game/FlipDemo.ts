@@ -108,7 +108,7 @@ import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
 import { C, uiNode, label, burst, button, getCards, sfx,
          panel, fillRect, loadAudio, drawButtonShape, pulse } from './Theme';
 import { FlipCard, FlipWord } from './FlipCard';
-import { cachedImageSrc, warmImage } from './Cache';
+import { cachedImageSrc, warmImage, cacheStats } from './Cache';
 import { SIGHT_WORDS } from './WordData';
 import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
          audioUrl, audioUrlZh, sightImgUrl, flipScore, myInvite, afterLogin,
@@ -122,7 +122,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 60;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 61;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -232,7 +232,6 @@ export class FlipDemo {
     private cfgOrder = 'default';           // 卡片顺序: v51 起布局固定随机不再消费, 仅留上报
     private overlay: Node | null = null;    // v33 关前新词卡覆盖层(非 null=展示中)
     private nwSeq = 0;                      // 新词卡播放代际: 关卡切换++, 未决回调作废
-    private nwOpenSeq = 0;                  // v58 新词卡开页代际: startLevel++, 防旧定时器开旧词卡
     private nwGo: Node | null = null;       // v44 新词卡「开始本关」按钮(解锁前灰锁)
     private nwGoLab: Label | null = null;   // v44 按钮文案 Label(解锁换字换色)
     private nwGoReady = false;              // v44 中文朗读播完才 true, 开始按钮放行
@@ -626,7 +625,8 @@ export class FlipDemo {
         mgReport('level', {level: this.level, prog: this.prog, total: this.total,
             cards: this.cards.length, bad: bad,
             artFail: FlipCard.artFail, auFail: FlipCard.auFail,
-            artErr: FlipCard.lastArtErr});
+            artErr: FlipCard.lastArtErr,
+            artHit: cacheStats.hit, artMiss: cacheStats.miss});
         this.pickBtn.active = this.prog >= 2;   // v34: prog 抬升后按钮立即可用
         // v41 底部本关词学习进度列表(每词一行 图+词+含义+进度条)
         this.curWin = win;
@@ -636,27 +636,9 @@ export class FlipDemo {
         if (nxt.length) this.prefetchLevel(nxt);
         this.rebuildProgList();
         // v33 关前新词卡: 本关新词(窗口末位)先看读音+含义, 点「开始本关」进关
-        // v58: 图先就位再开页——上面 609 行预下载与开页是同一场竞速, 立即开页
-        // 必然图片空窗(用户实证「得等一下才能显示」); 等缓存回调(磁盘命中
-        // 毫秒级/冷启一次下载落盘)再开, 3 秒兜底超时不卡流程(超时照旧开页,
-        // loadNwArt 留白+分包兜底链不变)。nwOpenSeq 防快速切关时旧定时器
-        // 把上一关的词卡顶出来。
-        this.nwOpenSeq += 1;
-        const openSeq = this.nwOpenSeq;
-        const nwWord = win[win.length - 1];
-        let nwOpened = false;
-        const openNw = () => {
-            if (nwOpened || openSeq !== this.nwOpenSeq) return;
-            if (!this.root || !this.root.isValid) return;
-            nwOpened = true;
-            this.showNewWordCard(nwWord);
-        };
-        if (nwWord.art) {
-            cachedImageSrc(nwWord.art, 384, () => openNw());
-            setTimeout(openNw, 3000);
-        } else {
-            openNw();
-        }
+        // v61: 页面立即开不再等图——loadNwArt 改本地 flipart 先上屏、网络图
+        // (磁盘缓存)到手热替换, 永不空窗(v58 的 3 秒开页门移除)
+        this.showNewWordCard(win[win.length - 1]);
     }
 
     /** 副题: 词多(>=5)折两行防溢出 —— 行1 关卡信息, 行2 复习+新词
@@ -1701,15 +1683,15 @@ export class FlipDemo {
         this.playNwAudio(w, true);   // v44 首播: 中文朗读播完解锁开始按钮
     }
 
-    /** 新词卡插画(仿 FlipCard 实证三级链): 磁盘缓存(本地路径秒开/384 缩图)
-     *  →cards 分包 flipart→全败才画占位圆。v57 前 金色占位圆是先画的、图
-     *  到了才被替换=「黄色一下再出图」bug; 改为加载期留白(标题/单词/释义
-     *  常驻), 三级全失败才画占位(真缺图仍有可见反馈)。成功 contain-fit
-     *  进 300 框并拆占位; 浏览器预览走 assetManager.loadRemote。 */
+    /** 新词卡插画(v61 本地优先): ①cards 分包 flipart 立即上屏(离线零等待,
+     *  永不空窗) ②网络图(磁盘缓存优先, 384 缩图)到手后热替换为服务器最新
+     *  配图(/sight 换图跟随语义不变) ③两路全败才画金色占位圆。
+     *  历史: v57 前 金色占位圆先画图后到=黄圈闪现 bug; v58 改整页等图
+     *  (快速闯关时预下载未完=进关等待); v61 本地先上屏彻底消灭等待。 */
     private loadNwArt(phN: Node, imgN: Node, sp: Sprite, art: string): void {
         const BOX = 300;
         const drawPh = () => {
-            if (!phN.isValid) return;
+            if (!phN.isValid || !this.overlay) return;
             const phg = phN.getComponent(Graphics);
             if (!phg) return;
             phg.fillColor = C.gold;
@@ -1718,65 +1700,60 @@ export class FlipDemo {
         };
         const ok = (iw: number, ih: number, sf: SpriteFrame) => {
             if (!imgN.isValid || !this.overlay) return;   // 关已切走: 别碰已毁节点
-            phN.destroy();
+            if (phN.isValid) phN.destroy();
             sp.spriteFrame = sf;
             const s = Math.min(BOX / iw, BOX / ih);
             imgN.getComponent(UITransform)!.setContentSize(
                 Math.round(iw * s), Math.round(ih * s));
         };
-        const fromBundle = () => {
-            getCards((bundle: any) => {
-                if (!bundle) { drawPh(); return; }   // 全败: 占位圆兜底
-                bundle.load('flipart/' + art + '/spriteFrame', SpriteFrame,
-                    (err: Error | null, sf: any) => {
-                        if (!err && sf) ok(sf.width || BOX, sf.height || BOX,
-                                           sf as SpriteFrame);
-                        else drawPh();
-                    });
-            });
-        };
+        let haveNet = false;   // 网络图已定: 迟到的 flipart 回调不得覆盖
+        getCards((bundle: any) => {
+            if (!bundle || haveNet || !imgN.isValid) return;
+            bundle.load('flipart/' + art + '/spriteFrame', SpriteFrame,
+                (err: Error | null, sf: any) => {
+                    if (!err && sf && !haveNet && imgN.isValid) {
+                        ok(sf.width || BOX, sf.height || BOX,
+                           sf as SpriteFrame);
+                    } else if (err && !haveNet) {
+                        drawPh();   // 分包也没有: 先占位, 网络到了 ok 会替换
+                    }
+                });
+        });
         const wxapi: any = typeof wx !== 'undefined' ? wx : null;
         if (wxapi && wxapi.createImage) {
-            let settled = false;
-            const toBundle = () => { if (!settled) { settled = true; fromBundle(); } };
-            const timer = setTimeout(toBundle, 12000);
-            const img = wxapi.createImage();
-            img.onload = () => {
-                if (settled) return;
-                settled = true;
-                clearTimeout(timer);
-                try {
-                    if (!img.width || !img.height) { fromBundle(); return; }
-                    const ia = new ImageAsset(img);
-                    const tex = new Texture2D();
-                    tex.image = ia;
-                    const sf = new SpriteFrame();
-                    sf.texture = tex;
-                    ok(img.width, img.height, sf);
-                } catch (e) { fromBundle(); }
-            };
-            img.onerror = () => {
-                if (settled) return;
-                settled = true;
-                clearTimeout(timer);
-                fromBundle();
-            };
-            // v56: 磁盘缓存层(收集册大图用 384, 显示盒更大一点保清晰)
             cachedImageSrc(art, 384, (src) => {
-                if (!settled) img.src = src;
+                if (!imgN.isValid) return;
+                const img = wxapi.createImage();
+                const timer = setTimeout(() => { /* 网络慢: 留 flipart */ }, 12000);
+                img.onload = () => {
+                    clearTimeout(timer);
+                    try {
+                        if (!img.width || !img.height) return;
+                        haveNet = true;
+                        const ia = new ImageAsset(img);
+                        const tex = new Texture2D();
+                        tex.image = ia;
+                        const sf = new SpriteFrame();
+                        sf.texture = tex;
+                        ok(img.width, img.height, sf);
+                    } catch (e) { /* 留 flipart/占位 */ }
+                };
+                img.onerror = () => clearTimeout(timer);
+                img.src = src;
             });
             return;
         }
         assetManager.loadRemote<ImageAsset>(sightImgUrl(art, 384), { extname: '.png' },
             (err: Error | null, ia: ImageAsset | null) => {
-                if (err || !ia) { fromBundle(); return; }
+                if (err || !ia) return;   // 浏览器预览: 留 flipart/占位
                 try {
+                    haveNet = true;
                     const tex = new Texture2D();
                     tex.image = ia;
                     const sf = new SpriteFrame();
                     sf.texture = tex;
                     ok(ia.width, ia.height, sf);
-                } catch (e) { fromBundle(); }
+                } catch (e) { /* 留 flipart/占位 */ }
             });
     }
 }

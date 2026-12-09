@@ -318,6 +318,17 @@ export class FlipCard {
     private loadArtViaWxImage(wxapi: any, sp: Sprite, imgN: Node, art: string,
                               box: number, yPos: number, quiet: boolean): void {
         let settled = false;
+        // v61: 分包 flipart 先上屏(离线零等待, 快速闯关时预下载未完也不空卡),
+        // 网络/缓存图到手由下方 onload 热替换; 失败静默(占位由兜底链负责)
+        getCards((bundle: any) => {
+            if (!bundle || settled) return;
+            bundle.load('flipart/' + art + '/spriteFrame', SpriteFrame,
+                (err: Error | null, sf: any) => {
+                    if (!err && sf && !settled && sp.isValid) {
+                        sp.spriteFrame = sf as SpriteFrame;
+                    }
+                });
+        });
         const finishErr = (why: string) => {
             if (settled) return;
             settled = true;

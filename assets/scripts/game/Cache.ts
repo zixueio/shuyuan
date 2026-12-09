@@ -94,6 +94,9 @@ function fetchAndStore(art: string, w: number, path: string,
     go();
 }
 
+/** 缓存命中遥测(v61): mglog level 信标带出, 服务器可直接看命中率 */
+export const cacheStats = { hit: 0, miss: 0 };
+
 /**
  * 卡面图取源: 磁盘缓存命中(24h 内)→本地路径; 未命中→下载落盘;
  * 全败→网络 URL(调用方现有超时/本地兜底链保持不变)。只热身不阻塞:
@@ -108,9 +111,14 @@ export function cachedImageSrc(art: string, w: number,
     try {
         const st = fs.statSync(path);
         const mtime = fileMtime(st);
-        if (mtime < 0) { cb(path, true); return; }   // 文件在但时间未知: 按命中
-        if (mtime && Date.now() - mtime < TTL) { cb(path, true); return; }
+        if (mtime < 0) { cacheStats.hit += 1; cb(path, true); return; }
+        if (mtime && Date.now() - mtime < TTL) {
+            cacheStats.hit += 1;
+            cb(path, true);
+            return;
+        }
     } catch (e) { /* 不存在=未缓存 */ }
+    cacheStats.miss += 1;
     fetchAndStore(art, w, path, cb);
 }
 
