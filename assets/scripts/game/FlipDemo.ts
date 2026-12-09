@@ -122,7 +122,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 57;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 58;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -232,6 +232,7 @@ export class FlipDemo {
     private cfgOrder = 'default';           // 卡片顺序: v51 起布局固定随机不再消费, 仅留上报
     private overlay: Node | null = null;    // v33 关前新词卡覆盖层(非 null=展示中)
     private nwSeq = 0;                      // 新词卡播放代际: 关卡切换++, 未决回调作废
+    private nwOpenSeq = 0;                  // v58 新词卡开页代际: startLevel++, 防旧定时器开旧词卡
     private nwGo: Node | null = null;       // v44 新词卡「开始本关」按钮(解锁前灰锁)
     private nwGoLab: Label | null = null;   // v44 按钮文案 Label(解锁换字换色)
     private nwGoReady = false;              // v44 中文朗读播完才 true, 开始按钮放行
@@ -611,7 +612,27 @@ export class FlipDemo {
         if (nxt.length) this.prefetchLevel(nxt);
         this.rebuildProgList();
         // v33 关前新词卡: 本关新词(窗口末位)先看读音+含义, 点「开始本关」进关
-        this.showNewWordCard(win[win.length - 1]);
+        // v58: 图先就位再开页——上面 609 行预下载与开页是同一场竞速, 立即开页
+        // 必然图片空窗(用户实证「得等一下才能显示」); 等缓存回调(磁盘命中
+        // 毫秒级/冷启一次下载落盘)再开, 3 秒兜底超时不卡流程(超时照旧开页,
+        // loadNwArt 留白+分包兜底链不变)。nwOpenSeq 防快速切关时旧定时器
+        // 把上一关的词卡顶出来。
+        this.nwOpenSeq += 1;
+        const openSeq = this.nwOpenSeq;
+        const nwWord = win[win.length - 1];
+        let nwOpened = false;
+        const openNw = () => {
+            if (nwOpened || openSeq !== this.nwOpenSeq) return;
+            if (!this.root || !this.root.isValid) return;
+            nwOpened = true;
+            this.showNewWordCard(nwWord);
+        };
+        if (nwWord.art) {
+            cachedImageSrc(nwWord.art, 384, () => openNw());
+            setTimeout(openNw, 3000);
+        } else {
+            openNw();
+        }
     }
 
     /** 副题: 词多(>=5)折两行防溢出 —— 行1 关卡信息, 行2 复习+新词
