@@ -187,9 +187,16 @@ export function friendsAdd(inv: string): Promise<any> {
     return authReq('POST', '/mgapi/friends/add', {inv: inv});
 }
 
-/** 好友排行榜(含自己): {ok, me 自己uid, list=[{rank,name,points,words,user_id,is_me}]} */
+/** 好友排行榜(含自己): {ok, me 自己uid, has_nickname 自己是否已设昵称,
+ *  list=[{rank,name,avatar,points,words,user_id,is_me}]} */
 export function friendsLeaderboard(): Promise<any> {
     return authReq('GET', '/mgapi/friends/leaderboard', undefined);
+}
+
+/** 保存玩家资料(UserInfoButton 授权的昵称头像): {ok, nickname, avatar} */
+export function saveProfile(nickname: string, avatar: string): Promise<any> {
+    return authReq('POST', '/mgapi/profile',
+        {nickname: nickname, avatar: avatar});
 }
 
 // ---- 本地存档(JSON 序列化)与静态音频地址 ----

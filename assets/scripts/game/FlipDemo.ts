@@ -68,6 +68,13 @@
  * 重试 ≤3 次), 成功 Toast「已和 XX 成为好友」; ④积分链路上服务器:
  * 开屏+每关通关各全量上报 flipScore(本地 scores 为真源, 服务端逐词
  * 取最大合并单调只进不退), 离线静默不打扰。
+ * v47(2026-12-09): 用户「好友排行可以用头像和昵称吗? Id看不出来是谁」
+ * ——①榜单行内加圆形头像(微信头像 URL, wx.createImage 直载+avCache
+ * 缓存, 无图占位圆+昵称首字); ②未设昵称的玩家(has_nickname=false)
+ * 榜单头部提示「点自己那一行设置头像昵称」, 原生 wx.createUserInfoButton
+ * 透明铺在自己行上(设计坐标→屏幕 px: X=vw/2+x·fitS·vh/1280, Y=vh/2-
+ * y·fitS·vh/1280), 点按弹微信授权拿 nickName/avatarUrl → POST
+ * /mgapi/profile(users.nickname+新 mg_profile.avatar)→拉新重画。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip } from 'cc';
@@ -77,7 +84,7 @@ import { FlipCard, FlipWord } from './FlipCard';
 import { SIGHT_WORDS } from './WordData';
 import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
          audioUrl, audioUrlZh, sightImgUrl, flipScore, myInvite,
-         friendsAdd, friendsLeaderboard } from '../api/mgapi';
+         friendsAdd, friendsLeaderboard, saveProfile } from '../api/mgapi';
 import { Toast } from './Toast';
 
 const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 真实进度关(v34 起与屏上关分离)}
@@ -208,6 +215,9 @@ export class FlipDemo {
     private invPending = '';                // v45 待建交邀请码(未登录重试链)
     private invTried = 0;                   // v45 当前码已试次数(≤3)
     private invCode: string | null = null;  // v45 我的邀请码缓存(分享用)
+    private avCache: { [u: string]: SpriteFrame } = {}; // v47 榜单头像缓存(按 URL)
+    private meNeedsProfile = false;         // v47 自己还没设过昵称(服务器下发)
+    private lbUib: any = null;              // v47 原生用户信息按钮(铺自己行上)
     private picker: Node | null = null;     // v34 选关回玩覆盖层(非 null=展示中)
     private pickerPage = 1;                 // 选关层当前页(1 起, 翻页重画保持)
 
@@ -1020,16 +1030,21 @@ export class FlipDemo {
         flipScore(this.scores).catch(() => { /* 离线静默 */ });
     }
 
-    /** v45 打开排行榜: 先拉数据再画(失败 Toast, 不开空面板) */
+    /** v45 打开排行榜: 先拉数据再画(失败 Toast, 不开空面板)。
+     *  v47: has_nickname=false 时显示「点自己行设置头像昵称」提示+铺原生
+     *  UserInfoButton(见 mountProfileBtn)。 */
     private openLeaderboard(): void {
         friendsLeaderboard().then((j: any) => {
             this.lbData = (j && j.list) || [];
+            this.meNeedsProfile = !(j && j.has_nickname);
             this.showLeaderboard();
         }).catch(() => Toast.show('排行榜加载失败, 请稍后再试', C.red));
     }
 
-    /** 拆排行榜覆盖层(幂等) */
+    /** 拆排行榜覆盖层(幂等); 原生用户信息按钮一起拆(它盖在 canvas 上,
+     *  留着会挡住整个排行榜区域的触摸) */
     private hideLeaderboard(): void {
+        this.destroyProfileBtn();
         if (this.lb) { this.lb.destroy(); this.lb = null; }
     }
 
@@ -1055,10 +1070,17 @@ export class FlipDemo {
         const head = label('总积分 · 学过词数', 20, C.ink2);
         head.setPosition(0, 286, 0);
         card.addChild(head);
+        // v47 未设昵称: 头部下加提示, 行区整体下移一格让出提示位
+        if (this.meNeedsProfile) {
+            const hint = label('👆 点自己那一行, 设置头像昵称', 24, C.goldDark, true);
+            hint.setPosition(0, 252, 0);
+            card.addChild(hint);
+        }
+        const y0 = this.meNeedsProfile ? 220 : 238;
         const start = (this.lbPage - 1) * PER;
         for (let k = 0; k < PER && start + k < this.lbData.length; k++) {
             const row = this.makeLbRow(this.lbData[start + k]);
-            row.setPosition(0, 238 - k * 56, 0);
+            row.setPosition(0, y0 - k * 56, 0);
             card.addChild(row);
         }
         if (!this.lbData.length) {
@@ -1092,9 +1114,11 @@ export class FlipDemo {
         close.setPosition(150, -368, 0);
         this.lb = ov;
         this.root.addChild(ov);
+        this.mountProfileBtn();   // v47 未设昵称时铺原生授权按钮在自己行上
     }
 
-    /** 一行排行: 底板 + 名次(前三奖牌色) + 昵称(自己金色) + 积分·词数 */
+    /** 一行排行: 底板 + 名次(前三奖牌色) + 圆形头像 + 昵称(自己金色)
+     *  + 积分·词数(v47 加头像, 用户「Id看不出来是谁」) */
     private makeLbRow(r: any): Node {
         const rank = (r && typeof r.rank === 'number' && r.rank > 0)
             ? r.rank : 0;
@@ -1114,10 +1138,30 @@ export class FlipDemo {
             rank === 1 ? C.goldDark : C.ink2, true);
         rk.setPosition(-262, 0, 0);
         rn.addChild(rk);
-        const short = name.length > 9 ? name.slice(0, 9) + '…' : name;
+        // v47 圆形头像 40x40: 先画占位圆+昵称首字, 远程头像到了异步换图
+        const avN = uiNode('lbav');
+        avN.addComponent(UITransform).setContentSize(40, 40);
+        avN.setPosition(-214, 0, 0);
+        rn.addChild(avN);
+        const phN = uiNode('lbavph');
+        phN.addComponent(UITransform).setContentSize(40, 40);
+        avN.addChild(phN);
+        const phg = phN.addComponent(Graphics);
+        phg.fillColor = C.btnSoft;
+        phg.circle(0, 0, 20);
+        phg.fill();
+        phN.addChild(label(name.charAt(0) || '?', 18, C.ink2));
+        const imgN = uiNode('lbavimg');
+        imgN.addComponent(UITransform).setContentSize(40, 40);
+        avN.addChild(imgN);
+        const asp = imgN.addComponent(Sprite);
+        asp.sizeMode = Sprite.SizeMode.CUSTOM;
+        const avUrl = (r && r.avatar) || '';
+        if (avUrl) this.loadLbAvatar(phN, imgN, asp, avUrl);
+        const short = name.length > 8 ? name.slice(0, 8) + '…' : name;
         const nm = label(short, 22, isMe ? C.goldDark : C.ink, true);
         nm.getComponent(UITransform)!.anchorX = 0;
-        nm.setPosition(-225, 0, 0);
+        nm.setPosition(-188, 0, 0);
         rn.addChild(nm);
         const st = label(pts + '分·' + wrd + '词', 20,
             isMe ? C.goldDark : C.ink2);
@@ -1125,6 +1169,103 @@ export class FlipDemo {
         st.setPosition(268, 0, 0);
         rn.addChild(st);
         return rn;
+    }
+
+    /** v47 榜单头像装载: wx.createImage 直载微信头像 URL(不校验合法域名)
+     *  →avCache 按 URL 缓存; 浏览器预览走 loadRemote。加载成功异步换图拆占位,
+     *  失败/榜单已关(imgN 失效)保留占位圆。 */
+    private loadLbAvatar(phN: Node, imgN: Node, sp: Sprite, url: string): void {
+        const cached = this.avCache[url];
+        if (cached) {
+            phN.destroy();
+            sp.spriteFrame = cached;
+            return;
+        }
+        const okf = (ia: any) => {
+            try {
+                const tex = new Texture2D();
+                tex.image = ia;
+                const sf = new SpriteFrame();
+                sf.texture = tex;
+                this.avCache[url] = sf;
+                if (!imgN.isValid || !this.lb || !this.lb.isValid) return;
+                phN.destroy();
+                sp.spriteFrame = sf;
+            } catch (e) { /* 占位保留 */ }
+        };
+        const wxapi: any = typeof wx !== 'undefined' ? wx : null;
+        if (wxapi && wxapi.createImage) {
+            const img = wxapi.createImage();
+            img.onload = () => {
+                if (img.width && img.height) okf(img);
+            };
+            img.onerror = () => { /* 占位保留 */ };
+            img.src = url;
+            return;
+        }
+        assetManager.loadRemote<ImageAsset>(url, {extname: '.png'},
+            (err: Error | null, ia: ImageAsset | null) => {
+                if (!err && ia) okf(ia);
+            });
+    }
+
+    /** v47 原生用户信息按钮(铺在榜单自己行上): 微信规定昵称头像必须走
+     *  wx.createUserInfoButton 授权获取。style 用屏幕 px 绝对坐标, 从设计
+     *  坐标换算: X=vw/2 + x·fitS·(vh/1280), Y=vh/2 - y·fitS·(vh/1280)
+     *  (FIXED_HEIGHT 设计高 1280 恒定, px_scale=vh/1280; fitS=root 缩放)。
+     *  点按首次弹微信授权弹窗, 同意后 res.userInfo{nickName, avatarUrl}
+     *  →POST /mgapi/profile→拉新重画; 拒绝保留按钮可再点。 */
+    private mountProfileBtn(): void {
+        this.destroyProfileBtn();
+        if (!this.meNeedsProfile || !this.lb || !this.lb.isValid) return;
+        const wxx: any = typeof wx !== 'undefined' ? wx : null;
+        if (!wxx || !wxx.createUserInfoButton || !wxx.getSystemInfoSync) return;
+        const PER = 8;
+        const y0 = this.meNeedsProfile ? 220 : 238;
+        const start = (this.lbPage - 1) * PER;
+        let yRow: number | null = null;
+        for (let k = 0; k < PER && start + k < this.lbData.length; k++) {
+            if (this.lbData[start + k] && this.lbData[start + k].is_me) {
+                yRow = y0 - k * 56;
+                break;
+            }
+        }
+        if (yRow === null) return;   // 自己行不在当前页: 翻页重画时再铺
+        const si = wxx.getSystemInfoSync();
+        const vw = si.windowWidth || 375;
+        const vh = si.windowHeight || 667;
+        const kpx = vh / 1280;
+        const fs = (this.root && this.root.scale) ? this.root.scale.x : 1;
+        const rowW = 560 * fs * kpx;
+        const rowH = 48 * fs * kpx;
+        this.lbUib = wxx.createUserInfoButton({
+            type: 'text', text: ' ',
+            style: {
+                left: vw / 2 - rowW / 2,
+                top: vh / 2 - yRow * fs * kpx - rowH / 2,
+                width: rowW, height: rowH,
+                backgroundColor: '#00000000', color: '#00000000',
+                textAlign: 'center', fontSize: 12, lineHeight: rowH,
+            },
+        });
+        this.lbUib.onTap((res: any) => {
+            const ui = res && res.userInfo;
+            if (!ui || !ui.nickName) return;   // 用户拒绝: 按钮留着可再点
+            const nick = String(ui.nickName).slice(0, 24);
+            const av = String(ui.avatarUrl || '');
+            saveProfile(nick, av).then(() => {
+                mgReport('profile', {ok: true, len: nick.length});
+                this.openLeaderboard();   // has_nickname 翻真, 重画显昵称头像
+            }).catch(() => { /* 保存失败: 按钮留着可再点 */ });
+        });
+    }
+
+    /** 拆原生用户信息按钮(幂等) */
+    private destroyProfileBtn(): void {
+        if (this.lbUib) {
+            try { this.lbUib.destroy(); } catch (e) { /* 忽略 */ }
+            this.lbUib = null;
+        }
     }
 
     /** 我的邀请码(缓存; 无则服务端生成一枚, 终身不变) */
