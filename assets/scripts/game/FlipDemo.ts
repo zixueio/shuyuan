@@ -92,6 +92,11 @@
  * +排布相同=看起来一模一样; 改为每次进关无条件随机洗牌(任何档位,
  * 回玩同关也重新随机, word/pic 配对关系不破坏), 后台卡序设置同步
  * 移除(ruci 端)。
+ * v52(2026-12-09): 用户「六卡的顺序, 还是13、24、56的固定顺序」——
+ * v51 是无效洗牌: perm 只换「单词编号→固定配对轨道」的映射, 每对卡
+ * 的位置组合(1-3/2-4/5-6)是 LAYOUTS 写死的, 换词不换位。真修=词卡
+ * 槽位与图卡槽位各自独立 perm 随机分配, 配对位置组合彻底随机;
+ * mgReport('start') 加 ver 版本号, 邀请落地失败补 mglog 不再静默。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip } from 'cc';
@@ -111,6 +116,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
+const MG_VER = 52;                 // v52 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -346,7 +352,7 @@ export class FlipDemo {
         this.refreshCollBtn(); // v38 词表就绪后刷新收集按钮张数
         this.uploadScores();   // v45 本地积分全量上报(老玩家本地分迁移服务器)
         mgReport('start', {words: this.allWords.length, level: this.level,
-                           wc: this.cfgWin, order: this.cfgOrder});
+                           wc: this.cfgWin, order: this.cfgOrder, ver: MG_VER});
         // v30: 配置竞速开屏——本地缓存的配置先行 startLevel(零等待), 服务器
         // /mgapi/gamecfg 1.5s 内回来则用最新值再开(先到先开不重入); 晚到只
         // 更新字段下一关生效。离线/慢网都不卡启动
@@ -433,20 +439,31 @@ export class FlipDemo {
             return;
         }
         this.zoom = lay.zoom;
-        // v51(用户「6 卡片模式顺序不随机, 尤其紧挨着的两关」): 每次进关
-        // 无条件随机洗牌——v30 只在后台 order=shuffle 才洗, 生产配置是
-        // default=LAYOUTS 固定排布, 滑窗相邻两关 2 词重叠+排布相同=几乎
-        // 一模一样; 现在所有档位布局都随机(回玩同关也重新随机), perm
-        // 双射置换槽位 idx——同词的 word/pic 两卡拿到同一个新词序号,
-        // 配对关系不破坏; map 生成新数组, 绝不 mutate LAYOUTS 常量;
-        // 后台卡序设置已同步移除(ruci v1.0.0.346), cfgOrder 仅留上报。
-        const perm: number[] = [];
-        for (let i = 0; i < win.length; i++) perm.push(i);
-        for (let i = perm.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            const t = perm[i]; perm[i] = perm[j]; perm[j] = t;
+        // v52(用户「六卡的顺序还是13、24、56固定顺序」): v51 的 perm 只换
+        // 「单词编号→固定配对轨道」的映射, 每对卡的位置组合(1-3/2-4/5-6)
+        // 是 LAYOUTS 写死的——换词不换位=无效洗牌。真修=词卡槽位与图卡
+        // 槽位各自独立 Fisher-Yates perm: 词 w 的文字随机落在一个词卡位、
+        // 图片随机落在一个图卡位, 配对位置组合彻底随机(回玩同关也重洗)。
+        // 代价: 同词两卡可能同列(原布局逐列验防作弊让位于随机性, 用户
+        // 明确要求随机优先)。后台卡序设置已移除(ruci v1.0.0.346)。
+        const permOf = (n: number): number[] => {
+            const a: number[] = [];
+            for (let i = 0; i < n; i++) a.push(i);
+            for (let i = a.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                const t = a[i]; a[i] = a[j]; a[j] = t;
+            }
+            return a;
+        };
+        const pw = permOf(win.length);
+        const pp = permOf(win.length);
+        this.slots = lay.slots.map((s: Slot) => ({ ...s }));
+        let wi = 0;
+        let pi = 0;
+        for (const s of this.slots) {
+            if (s.kind === 'word') { s.idx = pw[wi]; wi += 1; }
+            else { s.idx = pp[pi]; pi += 1; }
         }
-        this.slots = lay.slots.map((s: Slot) => ({ ...s, idx: perm[s.idx] }));
         this.zone.setScale(this.zoom, this.zoom, 1);
         this.subLab.string = this.subtitle(win);
         this.first = null;
@@ -1371,7 +1388,9 @@ export class FlipDemo {
                 Toast.show('已和 ' + f.name + ' 成为好友', C.green);
                 mgReport('invite', {ok: true, friend: f.id});
             }
-        }).catch(() => {
+        }).catch((e: any) => {
+            mgReport('invite', {fail: String((e && (e.message || e)) || e).slice(0, 80),
+                inv: inv.slice(0, 8)});
             setTimeout(() => {
                 if (this.invPending === inv && this.root && this.root.isValid) {
                     this.tryAddInv();
