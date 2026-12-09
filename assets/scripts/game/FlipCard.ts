@@ -280,7 +280,7 @@ export class FlipCard {
             this.loadArtViaWxImage(wxapi, sp, imgN, art, box, yPos, quiet);
             return;
         }
-        assetManager.loadRemote<ImageAsset>(sightImgUrl(art, 320), { extname: '.png' },
+        assetManager.loadRemote<ImageAsset>(sightImgUrl(art, 384), { extname: '.png' },
             (err: Error | null, asset: ImageAsset) => {
                 if (!err && asset && asset.width && asset.height) {
                     try {
@@ -313,7 +313,7 @@ export class FlipCard {
      *  _nativeData 直指 img, width/height getter 直读真值)。
      *  12s 超时/onerror/尺寸 0/建纹理异常 → 本地 flipart 兜底;
      *  lastArtErr 记 wx: 前缀原因(errStr 序列化防 [object Object] 黑盒)。
-     *  v56: 走磁盘缓存层 cachedImageSrc(24h TTL, 320px 缩图变体 ~90KB,
+     *  v56: 走磁盘缓存层 cachedImageSrc(24h TTL, 384px 缩图变体(与新词页/收集册同键),
      *  冷启动零重下; 命中回本地路径秒开, 全败回退网络 URL 原链路不变)。 */
     private loadArtViaWxImage(wxapi: any, sp: Sprite, imgN: Node, art: string,
                               box: number, yPos: number, quiet: boolean): void {
@@ -351,7 +351,7 @@ export class FlipCard {
             clearTimeout(timer);
             finishErr('imgonerror');
         };
-        cachedImageSrc(art, 320, (src) => {
+        cachedImageSrc(art, 384, (src) => {
             if (!settled) img.src = src;
         });
     }

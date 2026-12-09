@@ -122,7 +122,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 56;                 // v56 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 57;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -390,13 +390,13 @@ export class FlipDemo {
         this.loadLabN = null;
     }
 
-    /** v56 资源热身: 当前关+下一关卡面图(磁盘缓存, 320px 缩图 ~90KB)与
+    /** v56 资源热身: 当前关+下一关卡面图(磁盘缓存, 384px 缩图)与
      *  关前中文发音(引擎内存缓存)——全部静默, 到用时本地秒开/内存命中,
      *  弱网不再空卡/无声。 */
     private prefetchLevel(words: FlipWord[]): void {
         for (const w of words) {
             if (!w.art) continue;
-            warmImage(w.art, 320);
+            warmImage(w.art, 384);
             loadAudio(audioUrlZh(w.art), () => { /* 热身静默 */ });
         }
     }
@@ -1043,12 +1043,12 @@ export class FlipDemo {
                 finish();
             };
             // v56: 磁盘缓存层(本地路径秒开/下载落盘/全败回退网络 URL)
-            cachedImageSrc(art, 320, (src) => {
+            cachedImageSrc(art, 384, (src) => {
                 if (!settled) img.src = src;
             });
             return;
         }
-        assetManager.loadRemote<ImageAsset>(sightImgUrl(art, 320), { extname: '.png' },
+        assetManager.loadRemote<ImageAsset>(sightImgUrl(art, 384), { extname: '.png' },
             (err: Error | null, ia: ImageAsset | null) => {
                 if (err || !ia) { finish(); return; }
                 try {
@@ -1611,7 +1611,8 @@ export class FlipDemo {
         const t = label('本关新词', 42, C.green, true);
         t.setPosition(0, 350, 0);
         card.addChild(t);
-        // 插画: 容器 300x300(y=150), 占位圆先画, imgN 挂 Sprite 异步换图
+        // 插画: 容器 300x300(y=150); v57 占位圆不再先画(黄圆闪一下再出图
+        // 的 bug), 加载期留白, loadNwArt 三级链全败才画占位
         const artN = uiNode('nwart');
         artN.addComponent(UITransform).setContentSize(300, 300);
         artN.setPosition(0, 150, 0);
@@ -1619,10 +1620,7 @@ export class FlipDemo {
         const phN = uiNode('nwph');
         phN.addComponent(UITransform).setContentSize(300, 300);
         artN.addChild(phN);
-        const phg = phN.addComponent(Graphics);
-        phg.fillColor = C.gold;
-        phg.circle(0, 0, 120);
-        phg.fill();
+        phN.addComponent(Graphics);
         const imgN = uiNode('nwimg');
         imgN.addComponent(UITransform).setContentSize(300, 300);
         artN.addChild(imgN);
@@ -1658,11 +1656,21 @@ export class FlipDemo {
         this.playNwAudio(w, true);   // v44 首播: 中文朗读播完解锁开始按钮
     }
 
-    /** 新词卡插画(仿 FlipCard 实证三级链): 微信 wx.createImage 原生直载
-     *  sight 直链(12s 超时)→cards 分包 flipart→留占位圆。成功 contain-fit
+    /** 新词卡插画(仿 FlipCard 实证三级链): 磁盘缓存(本地路径秒开/384 缩图)
+     *  →cards 分包 flipart→全败才画占位圆。v57 前 金色占位圆是先画的、图
+     *  到了才被替换=「黄色一下再出图」bug; 改为加载期留白(标题/单词/释义
+     *  常驻), 三级全失败才画占位(真缺图仍有可见反馈)。成功 contain-fit
      *  进 300 框并拆占位; 浏览器预览走 assetManager.loadRemote。 */
     private loadNwArt(phN: Node, imgN: Node, sp: Sprite, art: string): void {
         const BOX = 300;
+        const drawPh = () => {
+            if (!phN.isValid) return;
+            const phg = phN.getComponent(Graphics);
+            if (!phg) return;
+            phg.fillColor = C.gold;
+            phg.circle(0, 0, 120);
+            phg.fill();
+        };
         const ok = (iw: number, ih: number, sf: SpriteFrame) => {
             if (!imgN.isValid || !this.overlay) return;   // 关已切走: 别碰已毁节点
             phN.destroy();
@@ -1673,11 +1681,12 @@ export class FlipDemo {
         };
         const fromBundle = () => {
             getCards((bundle: any) => {
-                if (!bundle) return;   // 全败: 占位圆兜底
+                if (!bundle) { drawPh(); return; }   // 全败: 占位圆兜底
                 bundle.load('flipart/' + art + '/spriteFrame', SpriteFrame,
                     (err: Error | null, sf: any) => {
                         if (!err && sf) ok(sf.width || BOX, sf.height || BOX,
                                            sf as SpriteFrame);
+                        else drawPh();
                     });
             });
         };
