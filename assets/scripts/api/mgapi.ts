@@ -210,6 +210,21 @@ export function saveProgress(level: number): Promise<any> {
     return authReq('POST', '/mgapi/progress', {level: level});
 }
 
+// ---- v66 单词艾宾浩斯复习(2026-12-09): 配对满 100 毕业前按遗忘曲线循环复习 ----
+
+/** 每日复习计划: {ok, show_choice 当日首开且有到期词, due[{word,pairs,stage}]
+ *  (<=3 词, next_due 升序), due_count, pairs{词: 累计配对次数(校准本地×N/100,
+ *  缓存被清也不丢)}}。调用即服务端记账当日首开, 同日第二次调用 show_choice=0。 */
+export function reviewPlan(): Promise<any> {
+    return authReq('GET', '/mgapi/review/plan', undefined);
+}
+
+/** 上报一次配对(任意关卡通关调用, words=本关词表): 每词累计配对+1(封顶100,
+ *  满100=毕业收集词卡), 到期词顺延艾宾浩斯档期(提前复习不白做)。 */
+export function reviewDone(words: string[]): Promise<any> {
+    return authReq('POST', '/mgapi/review/done', {words: words});
+}
+
 // ---- v45 好友邀请与单词积分排行榜(2026-12-09) ----
 
 /** 全量上报单词积分 map{词:次数1..100}: 服务端逐词取最大合并(单调),

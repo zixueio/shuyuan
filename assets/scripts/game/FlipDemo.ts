@@ -123,7 +123,8 @@ import { cachedImageSrc, warmImage, cacheStats } from './Cache';
 import { SIGHT_WORDS } from './WordData';
 import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
          audioUrl, audioUrlZh, sightImgUrl, encUrl, encZhUrl, flipScore, myInvite,
-         afterLogin, friendsAdd, friendsLeaderboard, saveProfile } from '../api/mgapi';
+         afterLogin, friendsAdd, friendsLeaderboard, saveProfile,
+         reviewPlan, reviewDone } from '../api/mgapi';
 import { Toast } from './Toast';
 
 const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 真实进度关(v34 起与屏上关分离)}
@@ -133,7 +134,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 65;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 66;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -266,6 +267,8 @@ export class FlipDemo {
     private encGoLab: Label | null = null;  // v65 按钮文案 Label(解锁换字换色)
     private encGoReady = false;             // v65 中文翻译播完才 true, 下一关放行
     private encGoTimer: any = null;         // v65 解锁定时(时长+余量; 拆卡即清)
+    private revMode = false;                // v66 当前关是艾宾浩斯复习关(不推进进度)
+    private revDlg: Node | null = null;     // v66 每日复习双选项覆盖层(非 null=展示中)
 
     private coll: Node | null = null;       // v38 词卡收集册覆盖层(非 null=展示中)
     private collPage = 1;                   // 收集册当前页(1 起, 翻页重画保持)
@@ -536,8 +539,10 @@ export class FlipDemo {
                         else go();                        // 未开屏: 正常开屏(以新关)
                     }
                 }
+                // v66 复习计划: 服务器配对数校准本地积分表 + 当日首开双选项
+                return reviewPlan().then((rp: any) => this.applyReviewPlan(rp));
             });
-        }).catch(() => { /* 离线/未登录: 走本地进度 */ });
+        }).catch(() => { /* 离线/未登录: 走本地进度(复习计划一并静默) */ });
         // v45 邀请落地: 冷启动 query.inv(分享卡片进来的新玩家) + 回前台
         // onShow query.inv(游戏开着时从分享卡片再进)都尝试自动建交
         const wxx: any = typeof wx !== 'undefined' ? wx : null;
@@ -568,12 +573,17 @@ export class FlipDemo {
 
     /** 进关发卡: 第 N 关词窗 = slice(max(0,N-cfgWin), N), 布局按窗口词数选档,
      *  order=shuffle 时槽位词序洗牌(词↔图配对关系不变);
-     *  换关先清上一关的卡, 容器换缩放, 副题/按钮/横幅全部复位。 */
-    private startLevel(): void {
+     *  换关先清上一关的卡, 容器换缩放, 副题/按钮/横幅全部复位。
+     *  v66: force={words,review:true} 进艾宾浩斯复习关(词窗=今日到期词,
+     *  不推进进度关号); 无 force 的一律复位复习态(选关/下一关都走正常关)。 */
+    private startLevel(force?: { words: FlipWord[]; review: boolean }): void {
         this.hidePicker();                  // v34: 换关先拆选关层(直进关卡也走这)
         this.hideEncourageCard();           // v65: 换关先拆鼓励卡(回玩直进也走这)
+        this.revMode = !!(force && force.review);
+        if (this.revMode) this.hideNewWordCard();   // v66: 复习关全是旧词, 拆残留新词门卡
         const n = this.level;
-        const win = this.allWords.slice(Math.max(0, n - this.cfgWin), n);
+        const win = force ? force.words
+            : this.allWords.slice(Math.max(0, n - this.cfgWin), n);
         this.total = win.length;
         const lay = LAYOUTS[win.length];
         if (!lay) {
@@ -663,12 +673,16 @@ export class FlipDemo {
         // v33 关前新词卡: 本关新词(窗口末位)先看读音+含义, 点「开始本关」进关
         // v61: 页面立即开不再等图——loadNwArt 改本地 flipart 先上屏、网络图
         // (磁盘缓存)到手热替换, 永不空窗(v58 的 3 秒开页门移除)
-        this.showNewWordCard(win[win.length - 1]);
+        // v66: 复习关全是旧词, 不出新词门卡直接开玩
+        if (!this.revMode) this.showNewWordCard(win[win.length - 1]);
     }
 
     /** 副题: 词多(>=5)折两行防溢出 —— 行1 关卡信息, 行2 复习+新词
-     *  (v42 按用户要求删「N 词 M 卡」字样) */
+     *  (v42 按用户要求删「N 词 M 卡」字样); v66 复习关显示复习标识 */
     private subtitle(win: FlipWord[]): string {
+        if (this.revMode) {
+            return '艾宾浩斯复习 · ' + win.map(x => x.w).join(' ');
+        }
         const head = '第 ' + this.level + ' 关';
         if (win.length === 1) return head + ' · 新词 ' + win[0].w;
         const tail = '复习 ' + win.slice(0, -1).map(x => x.w).join(' ')
@@ -706,9 +720,13 @@ export class FlipDemo {
                 // v34: 报 prog 而非屏上关——回玩旧关不再回退服务器进度
                 saveProgress(this.prog).catch(() => { /* 离线静默 */ });
                 this.uploadScores();   // v45 通关即上报积分(好友榜实时性)
+                // v66 艾宾浩斯配对记账(任意关卡通关都算): 每词累计+1(封顶100
+                // 毕业), 到期词顺延档期——复习关与正常关同一条上报, 离线静默
+                reviewDone(this.curWin.map(x => x.w)).catch(() => { /* 离线静默 */ });
                 // v65 横幅降为单行兜底文案(词表专属鼓励句由鼓励卡展示)
                 this.bannerLab.fontSize = 40;
-                this.bannerLab.string = '第 ' + this.level + ' 关完成！';
+                this.bannerLab.string = this.revMode
+                    ? '复习完成！' : '第 ' + this.level + ' 关完成！';
                 if (this.level < MAX_LEVEL) this.next.active = true;
                 // v62: 下一关=右手(+170), 再玩一次=左手(-170); 第 220 关只剩
                 // 再玩一次时居中(0)——这里的历史重定位按旧布局写死了 +170,
@@ -768,8 +786,15 @@ export class FlipDemo {
 
     /** 下一关: 关号 +1 存档重开(第 220 关按钮不出现, 双保险拦)。
      *  v34: 只在越过真实进度时抬 prog——正常推进(level==prog)顺带进新关;
-     *  回玩旧关按「下一关」继续往回玩路上走, prog 不动(回玩不偷跑进度)。 */
+     *  回玩旧关按「下一关」继续往回玩路上走, prog 不动(回玩不偷跑进度)。
+     *  v66: 复习关收尾退出复习态, 回真实进度关(鼓励卡「听完再走」同走这)。 */
     private advance(): void {
+        if (this.revMode) {
+            this.revMode = false;
+            this.level = this.prog;
+            this.startLevel();
+            return;
+        }
         if (this.level >= MAX_LEVEL) return;
         this.level += 1;
         if (this.level > this.prog) this.prog = this.level;
@@ -894,6 +919,75 @@ export class FlipDemo {
         }
         this.picker = ov;
         this.root.addChild(ov);
+    }
+
+    // ---- v66 艾宾浩斯每日复习(2026-12-09 用户定稿): 单词配对满 100 次毕业前
+    //  一直按遗忘曲线循环复习(档位随配对次数变长), 每天第一次打开且有到期词
+    //  时弹双选项(复习旧单词/继续新关卡), 每日复习上限 3 词(服务端 plan 下发);
+    //  任意关卡通关都算配对并顺延到期词档期(复习不白做), 复习关不推进进度。
+
+    /** 拆每日复习双选项层(幂等) */
+    private hideRevDlg(): void {
+        if (this.revDlg) { this.revDlg.destroy(); this.revDlg = null; }
+    }
+
+    /** v66 处理复习计划: 服务器累计配对数校准本地积分表(取大者, 设备缓存被清
+     *  不丢 ×N/100 进度), 当日首开且有到期词则弹双选项覆盖层 */
+    private applyReviewPlan(rp: any): void {
+        if (!rp || rp.ok !== 1) return;
+        const pairs = rp.pairs && typeof rp.pairs === 'object' ? rp.pairs : {};
+        let adopted = false;
+        for (const w of Object.keys(pairs)) {
+            const v = typeof pairs[w] === 'number' ? Math.floor(pairs[w]) : 0;
+            if (v >= 1 && v > (this.scores[w] || 0)) {
+                this.scores[w] = Math.min(SCORE_CAP, v);
+                adopted = true;
+            }
+        }
+        if (adopted) {
+            saveLocal(SCORE_KEY, this.scores);
+            this.rebuildProgList();
+            this.refreshCollBtn();
+        }
+        if (rp.show_choice === 1 && Array.isArray(rp.due) && rp.due.length) {
+            const words = rp.due
+                .map((d: any) => this.allWords.find(x => x.w === d.word))
+                .filter(Boolean);
+            if (words.length) this.showReviewChoice(words);
+        }
+    }
+
+    /** 每日首开双选项覆盖层: 「复习这 N 个词」/「继续新关卡」, 遮罩吞触摸 */
+    private showReviewChoice(words: FlipWord[]): void {
+        this.hideRevDlg();
+        const ov = uiNode('revchoice');
+        ov.addComponent(UITransform).setContentSize(720, 1280);
+        const mask = fillRect(720, 1280, C.mask);
+        mask.on(Node.EventType.TOUCH_END, () => { /* 拦截 */ });
+        ov.addChild(mask);
+        const card = panel(600, 560, C.card, 28);
+        ov.addChild(card);
+        const t = label('今日单词复习', 44, C.green, true);
+        t.setPosition(0, 200, 0);
+        card.addChild(t);
+        const desc = label('有 ' + words.length + ' 个单词到了艾宾浩斯复习时间:\n'
+            + words.map(x => x.w).join('  '), 30, C.ink2);
+        desc.setPosition(0, 80, 0);
+        card.addChild(desc);
+        const go = button(card, 460, 84, '复习这 ' + words.length + ' 个词',
+            C.green, C.card, () => this.startReview(words), 32);
+        go.setPosition(0, -70, 0);
+        const skip = button(card, 460, 84, '继续新关卡', C.btnSoft, C.ink,
+            () => this.hideRevDlg(), 32);
+        skip.setPosition(0, -190, 0);
+        this.revDlg = ov;
+        this.root.addChild(ov);
+    }
+
+    /** 进入复习关: 今日到期词作为词窗发卡(布局按词数选档), 不动进度关号 */
+    private startReview(words: FlipWord[]): void {
+        this.hideRevDlg();
+        this.startLevel({words: words, review: true});
     }
 
     // ---- v38 单词积分与词卡收集(2026-12-08 用户要求): 每词配对成功一次
@@ -1886,7 +1980,8 @@ export class FlipDemo {
         ov.addChild(mask);
         const card = panel(600, 760, C.card, 28);
         ov.addChild(card);
-        const t = label('第 ' + this.level + ' 关完成！', 44, C.green, true);
+        const t = label(this.revMode ? '复习完成！' : '第 ' + this.level + ' 关完成！',
+            44, C.green, true);
         t.setPosition(0, 310, 0);
         card.addChild(t);
         // 英文专属句大字(SHRINK 限盒自动缩号折行, 长句不溢出 600 宽)
@@ -1901,8 +1996,9 @@ export class FlipDemo {
         (cn.getComponent(Label) as Label).overflow = Label.Overflow.SHRINK;
         cn.setPosition(0, -20, 0);
         card.addChild(cn);
-        // 新词徽标行(点题: 这句夸的是哪个词)
-        const nw = label('✨ 本关新词 ' + w.w + ' · ' + w.cn, 28, C.goldDark, true);
+        // 新词徽标行(点题: 这句夸的是哪个词); v66 复习关改「复习词」
+        const nw = label((this.revMode ? '✨ 复习词 ' : '✨ 本关新词 ')
+            + w.w + ' · ' + w.cn, 28, C.goldDark, true);
         nw.setPosition(0, -110, 0);
         card.addChild(nw);
         const re = button(card, 170, 72, '🔊 再听', C.btnSoft, C.ink,
