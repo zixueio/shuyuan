@@ -75,6 +75,11 @@
  * 透明铺在自己行上(设计坐标→屏幕 px: X=vw/2+x·fitS·vh/1280, Y=vh/2-
  * y·fitS·vh/1280), 点按弹微信授权拿 nickName/avatarUrl → POST
  * /mgapi/profile(users.nickname+新 mg_profile.avatar)→拉新重画。
+ * v48(2026-12-09): 用户「点击自己那一行没有反应」——点按失败分诊:
+ * 授权弹窗拒绝会被微信缓存, 之后点按直接返回 auth deny 无弹窗(v47
+ * 对失败静默 return=用户看到的「没反应」); 修复=deny 时 Toast 指引并
+ * 直接拉起 wx.openSetting(设置里打开「用户信息」), 其余失败 Toast
+ * 可重试; 创建包 try/catch; mounted/fail/save 全程 mglog('uib') 埋点。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip } from 'cc';
@@ -1214,12 +1219,21 @@ export class FlipDemo {
      *  坐标换算: X=vw/2 + x·fitS·(vh/1280), Y=vh/2 - y·fitS·(vh/1280)
      *  (FIXED_HEIGHT 设计高 1280 恒定, px_scale=vh/1280; fitS=root 缩放)。
      *  点按首次弹微信授权弹窗, 同意后 res.userInfo{nickName, avatarUrl}
-     *  →POST /mgapi/profile→拉新重画; 拒绝保留按钮可再点。 */
+     *  →POST /mgapi/profile→拉新重画。
+     *  v48(用户「点自己那行没反应」): 失败不再静默——授权拒绝会被微信缓存
+     *  (之后点按直接 auth deny 无弹窗, v47 静默 return 就是「没反应」的
+     *  根因), deny 时 Toast 指引并直接拉起 wx.openSetting(设置里打开
+     *  「用户信息」); 其余失败 Toast 可重试; 创建包 try/catch; 全程
+     *  mglog('uib') 埋点(mounted 带坐标, fail 带 errMsg), 真机问题下次
+     *  直接在服务器日志定位。 */
     private mountProfileBtn(): void {
         this.destroyProfileBtn();
         if (!this.meNeedsProfile || !this.lb || !this.lb.isValid) return;
         const wxx: any = typeof wx !== 'undefined' ? wx : null;
-        if (!wxx || !wxx.createUserInfoButton || !wxx.getSystemInfoSync) return;
+        if (!wxx || !wxx.createUserInfoButton || !wxx.getSystemInfoSync) {
+            mgReport('uib', {skip: 'no api'});
+            return;
+        }
         const PER = 8;
         const y0 = this.meNeedsProfile ? 220 : 238;
         const start = (this.lbPage - 1) * PER;
@@ -1236,27 +1250,48 @@ export class FlipDemo {
         const vh = si.windowHeight || 667;
         const kpx = vh / 1280;
         const fs = (this.root && this.root.scale) ? this.root.scale.x : 1;
-        const rowW = 560 * fs * kpx;
-        const rowH = 48 * fs * kpx;
-        this.lbUib = wxx.createUserInfoButton({
-            type: 'text', text: ' ',
-            style: {
-                left: vw / 2 - rowW / 2,
-                top: vh / 2 - yRow * fs * kpx - rowH / 2,
-                width: rowW, height: rowH,
-                backgroundColor: '#00000000', color: '#00000000',
-                textAlign: 'center', fontSize: 12, lineHeight: rowH,
-            },
-        });
+        const rowW = Math.round(560 * fs * kpx);
+        const rowH = Math.round(48 * fs * kpx);
+        const left = Math.round(vw / 2 - rowW / 2);
+        const top = Math.round(vh / 2 - yRow * fs * kpx - rowH / 2);
+        try {
+            this.lbUib = wxx.createUserInfoButton({
+                type: 'text', text: ' ',
+                style: {
+                    left: left, top: top, width: rowW, height: rowH,
+                    backgroundColor: '#00000000', color: '#00000000',
+                    textAlign: 'center', fontSize: 12, lineHeight: rowH,
+                },
+            });
+        } catch (e: any) {
+            mgReport('uib', {err: String((e && (e.message || e)) || e).slice(0, 80)});
+            Toast.show('授权组件创建失败, 请重启小游戏再试', C.red);
+            return;
+        }
+        mgReport('uib', {mounted: 1, left: left, top: top, w: rowW, h: rowH});
         this.lbUib.onTap((res: any) => {
             const ui = res && res.userInfo;
-            if (!ui || !ui.nickName) return;   // 用户拒绝: 按钮留着可再点
+            if (!ui || !ui.nickName) {
+                // v48 失败分诊: 拒绝会缓存(无弹窗直接 deny), 指引去设置重开
+                const em = String((res && res.errMsg) || 'unknown');
+                mgReport('uib', {fail: em.slice(0, 80)});
+                if (em.indexOf('deny') !== -1) {
+                    Toast.show('曾拒绝授权, 已打开设置, 请开启「用户信息」后再点自己那行', C.goldDark);
+                    try { wxx.openSetting({}); } catch (e2) { /* 忽略 */ }
+                } else {
+                    Toast.show('未完成授权, 可再点一次自己那行', C.goldDark);
+                }
+                return;
+            }
             const nick = String(ui.nickName).slice(0, 24);
             const av = String(ui.avatarUrl || '');
             saveProfile(nick, av).then(() => {
                 mgReport('profile', {ok: true, len: nick.length});
                 this.openLeaderboard();   // has_nickname 翻真, 重画显昵称头像
-            }).catch(() => { /* 保存失败: 按钮留着可再点 */ });
+            }).catch(() => {
+                mgReport('uib', {save: 'fail'});
+                Toast.show('保存失败, 可再点一次自己那行', C.red);
+            });
         });
     }
 
