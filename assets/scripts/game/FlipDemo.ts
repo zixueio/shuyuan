@@ -80,6 +80,12 @@
  * 对失败静默 return=用户看到的「没反应」); 修复=deny 时 Toast 指引并
  * 直接拉起 wx.openSetting(设置里打开「用户信息」), 其余失败 Toast
  * 可重试; 创建包 try/catch; mounted/fail/save 全程 mglog('uib') 埋点。
+ * v49(2026-12-09): mglog 实锤 errMsg='getUserInfo:fail please go
+ * to mp to announce your privacy usage'——小游戏后台未配置《用户
+ * 隐私保护指引》, 微信 2023-09 起不声明收集用户信息(头像昵称)就
+ * 禁止获取; 点按失败分诊补 privacy 分支明示平台配置要求(管理员在
+ * mp.weixin.qq.com 设置-服务内容声明里勾选用户信息), 配置生效后
+ * 现有版本直接成功无需发版。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip } from 'cc';
@@ -1275,7 +1281,12 @@ export class FlipDemo {
                 // v48 失败分诊: 拒绝会缓存(无弹窗直接 deny), 指引去设置重开
                 const em = String((res && res.errMsg) || 'unknown');
                 mgReport('uib', {fail: em.slice(0, 80)});
-                if (em.indexOf('deny') !== -1) {
+                if (em.indexOf('privacy') !== -1) {
+                    // v49: 平台未配置《用户隐私保护指引》, 微信禁止获取
+                    // 用户信息(管理员在 mp.weixin.qq.com 设置-服务内容
+                    // 声明里勾选「用户信息」提交审核, 生效后无需发新版)
+                    Toast.show('小游戏后台未配置用户隐私保护指引, 需管理员在微信公众平台配置后才能获取头像昵称', C.red);
+                } else if (em.indexOf('deny') !== -1) {
                     Toast.show('曾拒绝授权, 已打开设置, 请开启「用户信息」后再点自己那行', C.goldDark);
                     try { wxx.openSetting({}); } catch (e2) { /* 忽略 */ }
                 } else {
