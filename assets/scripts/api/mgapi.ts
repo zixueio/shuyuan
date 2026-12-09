@@ -277,6 +277,17 @@ export function audioUrlZh(art: string): string {
     return BASE_URL + '/atlas/audio/zh/cn-' + art.toLowerCase() + '.mp3';
 }
 
+/** v65 过关专属鼓励句朗读直链: /atlas/audio/enc/enc-<art>.mp3(英文句,
+ *  服务器 edge-tts 预生成, atlas_audio variant 白名单放行 "enc")。 */
+export function encUrl(art: string): string {
+    return BASE_URL + '/atlas/audio/enc/enc-' + art.toLowerCase() + '.mp3';
+}
+
+/** v65 鼓励句中文翻译朗读直链: /atlas/audio/enc/enczh-<art>.mp3。 */
+export function encZhUrl(art: string): string {
+    return BASE_URL + '/atlas/audio/enc/enczh-' + art.toLowerCase() + '.mp3';
+}
+
 /**
  * 远程诊断上报(v27 真机排障): POST /mgapi/mglog 落服务器 mglog.jsonl。
  * 真机黑盒崩溃栈/分包失败原因直接进服务器日志, 不再依赖扫码人读屏转录;

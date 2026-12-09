@@ -39,6 +39,8 @@ export interface FlipWord {
     py?: string;  // 中文释义拼音(汉字上标注, pypinyin 预生成进词库)
     art: string;  // 插画词键(归一形态, 也是远程 /sight/imgfile/<art> 的裸词;
                   // 本地兜底 resources/flipart/<art>; 空串=占位圈)
+    enc?: string;    // v65 过关专属鼓励句(英文, 预生成随包)
+    enc_cn?: string; // v65 鼓励句中文翻译(预生成随包)
 }
 
 export interface FlipOpts {

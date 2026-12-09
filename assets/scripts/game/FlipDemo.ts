@@ -102,6 +102,17 @@
  * 第 3 关(6 卡, zoom 0.62)卡底 -267, 首行统一 -340 时两关间距 35px
  * vs 73px; n=2 首行单独下移 -378, 间距对齐第 3 关 ~73px, 不碰底部
  * 按钮(-545 顶缘 -510)。
+ * v65(2026-12-09): 用户「每完成一关, 用这一关的新单词造一个鼓励的
+ * 专属的句子, 替换现有的鼓励语言, 鼓励完再显示下一关按钮」(方案评估
+ * 见飞书文档 UOc5dLBZ7ob7nlxIabicou3Bnlc, 220 句用户已定稿)——
+ * 过关瞬间弹「鼓励卡」全屏覆盖层: 英文专属句大字 + 中文翻译, 自动
+ * 连播 英句→中文(服务器 edge-tts 预生成 enc/enczh-<art>.mp3, atlas
+ * enc 变体直链, 进关时 prefetchLevel 已预下); 「下一关 ▶」灰锁
+ * 「听完再走」, 中文播完解锁(clip 时长+400ms, 兜底 2500ms, v44 同款
+ * 绝不锁死), 另有 🔊 再听一遍(不重锁)与 再玩一次; 第 220 关无下一关
+ * 只留再玩一次居中。通用横幅文案降为单行「第 N 关完成！」(兜底可见),
+ * praise_en.mp3 通用夸奖只在鼓励卡构建异常的兜底分支保留。句子文本
+ * 内联词表(FlipWord.enc/enc_cn, inject_enc.py 注入), 过关瞬间零网络。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip } from 'cc';
@@ -111,8 +122,8 @@ import { FlipCard, FlipWord } from './FlipCard';
 import { cachedImageSrc, warmImage, cacheStats } from './Cache';
 import { SIGHT_WORDS } from './WordData';
 import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
-         audioUrl, audioUrlZh, sightImgUrl, flipScore, myInvite, afterLogin,
-         friendsAdd, friendsLeaderboard, saveProfile } from '../api/mgapi';
+         audioUrl, audioUrlZh, sightImgUrl, encUrl, encZhUrl, flipScore, myInvite,
+         afterLogin, friendsAdd, friendsLeaderboard, saveProfile } from '../api/mgapi';
 import { Toast } from './Toast';
 
 const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 真实进度关(v34 起与屏上关分离)}
@@ -122,7 +133,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 64;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 65;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -249,6 +260,12 @@ export class FlipDemo {
     private lbUib: any = null;              // v47 原生用户信息按钮(铺自己行上)
     private picker: Node | null = null;     // v34 选关回玩覆盖层(非 null=展示中)
     private pickerPage = 1;                 // 选关层当前页(1 起, 翻页重画保持)
+    private encOv: Node | null = null;      // v65 过关鼓励卡覆盖层(非 null=展示中)
+    private encSeq = 0;                     // v65 鼓励卡播放代际: 拆卡++, 未决回调作废
+    private encGo: Node | null = null;      // v65 「听完再走」按钮(解锁前灰锁)
+    private encGoLab: Label | null = null;  // v65 按钮文案 Label(解锁换字换色)
+    private encGoReady = false;             // v65 中文翻译播完才 true, 下一关放行
+    private encGoTimer: any = null;         // v65 解锁定时(时长+余量; 拆卡即清)
 
     private coll: Node | null = null;       // v38 词卡收集册覆盖层(非 null=展示中)
     private collPage = 1;                   // 收集册当前页(1 起, 翻页重画保持)
@@ -412,12 +429,18 @@ export class FlipDemo {
 
     /** v56 资源热身: 当前关+下一关卡面图(磁盘缓存, 384px 缩图)与
      *  关前中文发音(引擎内存缓存)——全部静默, 到用时本地秒开/内存命中,
-     *  弱网不再空卡/无声。 */
+     *  弱网不再空卡/无声。v65: 窗口末位=本关新词, 顺带预下它的过关
+     *  鼓励句双语发音(过完关秒响, 不在过关瞬间才拉网络)。 */
     private prefetchLevel(words: FlipWord[]): void {
         for (const w of words) {
             if (!w.art) continue;
             warmImage(w.art, 384);
             loadAudio(audioUrlZh(w.art), () => { /* 热身静默 */ });
+        }
+        const nw = words[words.length - 1];
+        if (nw && nw.enc && nw.art) {
+            loadAudio(encUrl(nw.art), () => { /* 热身静默 */ });
+            loadAudio(encZhUrl(nw.art), () => { /* 热身静默 */ });
         }
     }
 
@@ -548,6 +571,7 @@ export class FlipDemo {
      *  换关先清上一关的卡, 容器换缩放, 副题/按钮/横幅全部复位。 */
     private startLevel(): void {
         this.hidePicker();                  // v34: 换关先拆选关层(直进关卡也走这)
+        this.hideEncourageCard();           // v65: 换关先拆鼓励卡(回玩直进也走这)
         const n = this.level;
         const win = this.allWords.slice(Math.max(0, n - this.cfgWin), n);
         this.total = win.length;
@@ -682,11 +706,9 @@ export class FlipDemo {
                 // v34: 报 prog 而非屏上关——回玩旧关不再回退服务器进度
                 saveProgress(this.prog).catch(() => { /* 离线静默 */ });
                 this.uploadScores();   // v45 通关即上报积分(好友榜实时性)
-                // 词多横幅全列会溢出 720, 按窗口词数降字号(窗口最多 3 词)
-                this.bannerLab.fontSize = this.total >= 5 ? 32 : 40;
-                this.bannerLab.string =
-                    '第 ' + this.level + ' 关完成！ '
-                    + Array.from(this.done).join(' · ') + ' 全配齐';
+                // v65 横幅降为单行兜底文案(词表专属鼓励句由鼓励卡展示)
+                this.bannerLab.fontSize = 40;
+                this.bannerLab.string = '第 ' + this.level + ' 关完成！';
                 if (this.level < MAX_LEVEL) this.next.active = true;
                 // v62: 下一关=右手(+170), 再玩一次=左手(-170); 第 220 关只剩
                 // 再玩一次时居中(0)——这里的历史重定位按旧布局写死了 +170,
@@ -694,8 +716,7 @@ export class FlipDemo {
                 this.again.setPosition(this.level < MAX_LEVEL ? -170 : 0, -545, 0);
                 this.again.active = true;
                 this.banner.active = true;
-                // v43 通关庆祝: 撒花/星星五点爆开 + 800ms 后语音夸奖
-                // (clear 号角先响, praise_en 错开不叠音; isValid 防切场景崩溃)
+                // v43 通关庆祝: 撒花/星星五点爆开
                 const spots: [number, number][] =
                     [[-180, 180], [170, -120], [-70, -230], [200, 240], [-220, -40]];
                 for (let i = 0; i < spots.length; i++) {
@@ -706,9 +727,25 @@ export class FlipDemo {
                         }
                     }, 120 + i * 80);
                 }
-                setTimeout(() => {
-                    if (this.root && this.root.isValid) sfx('praise_en');
-                }, 800);
+                // v65 过关专属鼓励卡: 本关新词的专属句替换通用夸奖(praise_en
+                // 只在卡片构建异常的兜底分支保留)。卡片盖住下方的 横幅+按钮,
+                // 「下一关」由卡片内听完解锁放行(见 showEncourageCard)。
+                let encOk = false;
+                const nw2 = this.curWin[this.curWin.length - 1];
+                try {
+                    if (nw2 && nw2.enc) {
+                        this.showEncourageCard(nw2);
+                        encOk = true;
+                    }
+                } catch (e: any) {
+                    console.error('[FlipDemo] encourage card fail', e);
+                    mgReport('enc', {fail: String((e && (e.message || e)) || e).slice(0, 80)});
+                }
+                if (!encOk) {
+                    setTimeout(() => {
+                        if (this.root && this.root.isValid) sfx('praise_en');
+                    }, 800);
+                }
             } else {
                 sfx('right');   // 配对成功音
                 this.bannerLab.fontSize = 40;
@@ -1759,6 +1796,141 @@ export class FlipDemo {
                     ok(ia.width, ia.height, sf);
                 } catch (e) { /* 留 flipart/占位 */ }
             });
+    }
+
+    // ---- v65 过关专属鼓励卡(2026-12-09 用户定稿, 方案飞书
+    //  UOc5dLBZ7ob7nlxIabicou3Bnlc): 过关弹全屏卡——英文专属句大字+中文翻译,
+    //  自动连播 英→中(服务器 edge-tts 预生成 enc/enczh-<art>.mp3, atlas enc
+    //  变体直链, 进关已预取); 「下一关 ▶」听完解锁(v44 同款: clip 时长+400ms,
+    //  兜底 2500ms 绝不锁死), 🔊 再听一遍不重锁, 再玩一次即时重开; 第 220 关
+    //  无下一关只留再玩一次居中。句子文本内联词表(FlipWord.enc/enc_cn),
+    //  过关瞬间零网络请求。构建异常由 onFront 的 try/catch 兜底回旧版夸奖。
+
+    /** 拆鼓励卡(幂等): 代际+1 作废未决读音回调, 节点整个销毁 */
+    private hideEncourageCard(): void {
+        this.encSeq += 1;
+        if (this.encGoTimer !== null) { clearTimeout(this.encGoTimer); this.encGoTimer = null; }
+        if (this.encOv) { this.encOv.destroy(); this.encOv = null; }
+        this.encGo = null;
+        this.encGoLab = null;
+        this.encGoReady = false;
+    }
+
+    /** 连播 英句→1.4s→中文翻译; encSeq 代际守卫防拆卡后旧回调串音。
+     *  gate=true(首播)时中文开播即挂解锁钟, 播完放行「下一关」;
+     *  「再听一遍」走 gate=false 不重锁(用户主动重听不应锁回)。 */
+    private playEncAudio(w: FlipWord, gate = false): void {
+        const seq = this.encSeq;
+        const shoot = (c: AudioClip | null) => {
+            if (!c) return;
+            try { c.playOneShot(1); } catch (e) {
+                try { c.play(); } catch (e2) { /* 忽略 */ }
+            }
+        };
+        loadAudio(encUrl(w.art), (c) => {
+            if (seq !== this.encSeq || !this.encOv) return;
+            shoot(c);
+            setTimeout(() => {
+                if (seq !== this.encSeq || !this.encOv) return;
+                loadAudio(encZhUrl(w.art), (zc) => {
+                    if (seq !== this.encSeq) return;
+                    shoot(zc);
+                    if (gate) this.armEncUnlock(zc);
+                });
+            }, 1400);
+        });
+    }
+
+    /** v65 中文翻译播完解锁「下一关」: clip 时长+400ms 余量(定时起点=中文
+     *  开播那一刻); 时长不可得(动态加载 duration=0)或音频加载失败(null)
+     *  兜底 2500ms——卡面文字始终可见, 绝不永久锁死流程。 */
+    private armEncUnlock(zc: AudioClip | null): void {
+        let ms = 2500;
+        if (zc && zc.isValid) {
+            const d = zc.getDuration();
+            if (d && d > 0.2) ms = Math.round(d * 1000) + 400;
+        }
+        if (this.encGoTimer !== null) clearTimeout(this.encGoTimer);
+        this.encGoTimer = setTimeout(() => {
+            this.encGoTimer = null;
+            this.releaseEncGo();
+        }, ms);
+    }
+
+    /** v65 放行: 灰锁钮重绘绿底 + 文案换「下一关 ▶」白字 + 脉冲提示可点 */
+    private releaseEncGo(): void {
+        if (this.encGoReady || !this.encOv) return;
+        this.encGoReady = true;
+        if (this.encGo && this.encGo.isValid) {
+            const g = this.encGo.getComponent(Graphics);
+            if (g) drawButtonShape(g, 170, 72, C.green);
+            pulse(this.encGo);
+        }
+        if (this.encGoLab && this.encGoLab.isValid) {
+            this.encGoLab.string = '下一关 ▶';
+            this.encGoLab.color = C.card;
+        }
+    }
+
+    /** 全屏鼓励卡: 遮罩吞触摸 + 600x760 白卡(标题/英句/中文/新词行/三按钮)。
+     *  三按钮: 🔊 再听(重播不重锁) | 再玩一次(拆卡重开本关) | 听完再走
+     *  (解锁换「下一关 ▶」→ advance 进下关); 第 220 关无下一关: 再玩一次
+     *  居中, 不建解锁钮。 */
+    private showEncourageCard(w: FlipWord): void {
+        this.hideEncourageCard();
+        const ov = uiNode('enccard');
+        ov.addComponent(UITransform).setContentSize(720, 1280);
+        const mask = fillRect(720, 1280, C.mask);
+        // 空监听让 hit test 命中最顶层遮罩, 下层卡区收不到任何触摸
+        mask.on(Node.EventType.TOUCH_END, () => { /* 拦截 */ });
+        ov.addChild(mask);
+        const card = panel(600, 760, C.card, 28);
+        ov.addChild(card);
+        const t = label('第 ' + this.level + ' 关完成！', 44, C.green, true);
+        t.setPosition(0, 310, 0);
+        card.addChild(t);
+        // 英文专属句大字(SHRINK 限盒自动缩号折行, 长句不溢出 600 宽)
+        const en = label(w.enc || '', 42, C.en, true);
+        en.getComponent(UITransform)!.setContentSize(520, 220);
+        (en.getComponent(Label) as Label).overflow = Label.Overflow.SHRINK;
+        en.setPosition(0, 130, 0);
+        card.addChild(en);
+        // 中文翻译
+        const cn = label(w.enc_cn || '', 34, C.ink, true);
+        cn.getComponent(UITransform)!.setContentSize(520, 100);
+        (cn.getComponent(Label) as Label).overflow = Label.Overflow.SHRINK;
+        cn.setPosition(0, -20, 0);
+        card.addChild(cn);
+        // 新词徽标行(点题: 这句夸的是哪个词)
+        const nw = label('✨ 本关新词 ' + w.w + ' · ' + w.cn, 28, C.goldDark, true);
+        nw.setPosition(0, -110, 0);
+        card.addChild(nw);
+        const re = button(card, 170, 72, '🔊 再听', C.btnSoft, C.ink,
+            () => this.playEncAudio(w), 26);
+        re.setPosition(-205, -240, 0);
+        const last = this.level >= MAX_LEVEL;
+        const ag = button(card, 170, 72, '再玩一次', C.btnSoft, C.ink,
+            () => { this.hideEncourageCard(); this.reset(); }, 26);
+        ag.setPosition(last ? 0 : -205, -240, 0);
+        if (!last) {
+            // 灰锁「听完再走」: 中文翻译播完(releaseEncGo)才重绘绿底换字放行;
+            // 未解锁点按只 Toast 提示, 不进下一关
+            const go = button(card, 170, 72, '听完再走', C.btnSoft, C.ink2,
+                () => {
+                    if (!this.encGoReady) {
+                        Toast.show('先听完鼓励句哦', C.goldDark);
+                        return;
+                    }
+                    this.hideEncourageCard();
+                    this.advance();
+                }, 26);
+            go.setPosition(205, -240, 0);
+            this.encGo = go;
+            this.encGoLab = go.children[0] ? go.children[0].getComponent(Label) : null;
+        }
+        this.encOv = ov;
+        this.root.addChild(ov);
+        this.playEncAudio(w, true);   // 首播: 中文播完解锁下一关
     }
 }
 
