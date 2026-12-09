@@ -7,7 +7,7 @@
  */
 import {
     guestRegister, relogin, getState, savedAccount, hasToken, wxLogin,
-    mathQ, enQ, answer, upgrade, collect, sign,
+    setLoginReady, mathQ, enQ, answer, upgrade, collect, sign,
 } from '../api/mgapi';
 
 /** /mgapi/state 返回的玩家状态 */
@@ -70,6 +70,7 @@ export class Store {
                 return guestRegister();
             });
         }
+        setLoginReady(p);
         return p.then((j: any) => {
             this.state = j.state;
             this.emit();

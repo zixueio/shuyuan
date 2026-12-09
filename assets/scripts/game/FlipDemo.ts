@@ -110,7 +110,7 @@ import { C, uiNode, label, burst, button, getCards, sfx,
 import { FlipCard, FlipWord } from './FlipCard';
 import { SIGHT_WORDS } from './WordData';
 import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
-         audioUrl, audioUrlZh, sightImgUrl, flipScore, myInvite,
+         audioUrl, audioUrlZh, sightImgUrl, flipScore, myInvite, afterLogin,
          friendsAdd, friendsLeaderboard, saveProfile } from '../api/mgapi';
 import { Toast } from './Toast';
 
@@ -121,7 +121,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 54;                 // v54 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 55;                 // v55 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -355,7 +355,6 @@ export class FlipDemo {
         for (const lv of lvls) this.allWords.push(...lv.words);
 
         this.refreshCollBtn(); // v38 词表就绪后刷新收集按钮张数
-        this.uploadScores();   // v45 本地积分全量上报(老玩家本地分迁移服务器)
         mgReport('start', {words: this.allWords.length, level: this.level,
                            wc: this.cfgWin, order: this.cfgOrder, ver: MG_VER});
         // v30: 配置竞速开屏——本地缓存的配置先行 startLevel(零等待), 服务器
@@ -381,23 +380,29 @@ export class FlipDemo {
         // v32: 服务器进度续关——本地先行零等待(构造函数已读 PROG_KEY),
         // /mgapi/progress 晚到时只在服务器严格领先(已通关+1 > 本地进度关)
         // 才抬进度换关(换设备/重装续玩); 相等或落后不动(不回退本地进行中的
-        // 关), 拉取失败静默走本地。authReq 内置 401 重登兜底, 登录竞速已覆盖。
+        // 关), 拉取失败静默走本地。
         // v34: 只抬 prog; 屏上正停在真实进度关才跳屏, 回玩旧关时不拽走玩家
-        getProgress().then((p: any) => {
-            const mc = p && typeof p.max_cleared === 'number'
-                ? Math.floor(p.max_cleared) : 0;
-            const want = mc + 1;
-            if (want > this.prog && want <= MAX_LEVEL) {
-                const onProg = this.level === this.prog;
-                this.prog = want;
-                saveLocal(PROG_KEY, { level: this.prog });
-                this.pickBtn.active = true;
-                if (onProg) {
-                    this.level = want;
-                    if (started) this.startLevel();   // 已开屏: 立即换到服务器进度关
-                    else go();                        // 未开屏: 正常开屏(以新关)
+        // v55: 等 Store.init 落幕后才发 getProgress/uploadScores——缓存被清的
+        // 设备开屏瞬间无 token, 立即发 401 空枪静默死掉, 服务器进度永远抬不上
+        // (实证: 库里 44 关, 13:07 开屏仍从 1 开始, 登录比开屏晚 1 秒)
+        afterLogin().then(() => {
+            this.uploadScores();   // v45 本地积分全量上报(老玩家本地分迁移服务器)
+            return getProgress().then((p: any) => {
+                const mc = p && typeof p.max_cleared === 'number'
+                    ? Math.floor(p.max_cleared) : 0;
+                const want = mc + 1;
+                if (want > this.prog && want <= MAX_LEVEL) {
+                    const onProg = this.level === this.prog;
+                    this.prog = want;
+                    saveLocal(PROG_KEY, { level: this.prog });
+                    this.pickBtn.active = true;
+                    if (onProg) {
+                        this.level = want;
+                        if (started) this.startLevel();   // 已开屏: 立即换到服务器进度关
+                        else go();                        // 未开屏: 正常开屏(以新关)
+                    }
                 }
-            }
+            });
         }).catch(() => { /* 离线/未登录: 走本地进度 */ });
         // v45 邀请落地: 冷启动 query.inv(分享卡片进来的新玩家) + 回前台
         // onShow query.inv(游戏开着时从分享卡片再进)都尝试自动建交

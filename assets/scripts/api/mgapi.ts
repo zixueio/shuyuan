@@ -89,6 +89,22 @@ function authReq(method: string, path: string, data: any): Promise<any> {
     });
 }
 
+// 登录就绪门闩(v55): 缓存被清的设备开屏瞬间既无 token 也无账号缓存,
+// startInit 若立即发 getProgress/uploadScores 会 401 空枪静默死掉, 服务器
+// 进度抬升永远不发生(实证: 库里 44 关, 13:07 开屏仍从 1 开始, 登录比开屏
+// 晚 1 秒)。Store.init 落闩, 需要登录态的启动期请求改走 afterLogin()。
+let _loginReady: Promise<any> | null = null;
+
+/** Store.init 落闩(内部用) */
+export function setLoginReady(p: Promise<any>): void {
+    _loginReady = p;
+}
+
+/** 登录链完成(或失败)后再继续; 未初始化时立即放行 */
+export function afterLogin(): Promise<any> {
+    return (_loginReady || Promise.resolve(null)).catch(() => null);
+}
+
 /** 游客一键注册(空 body): 服务端随机账号密码, 返回含 token/state */
 export function guestRegister(): Promise<any> {
     return req('POST', '/mgapi/register', {}).then((j: any) => {
