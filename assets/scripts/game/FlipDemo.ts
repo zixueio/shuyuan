@@ -52,11 +52,18 @@
  * rebuildProgList 重建行时命中缓存即撑爆; 修复=缓存分支复制 ok() 的
  * Math.min(imgS/iw, imgS/ih) 等比缩放, 与首载完全一致); ②每关副标题删
  * 「· N 词 M 卡」字样(用户要求不显示), 只留「第 N 关 · 复习…+新词…」。
+ * v43(2026-12-08, 头注释漏记补一行): 进度条真实比例/词卡收集挪右上角/
+ * 选关回玩挪左上角/通关撒花+praise_en 语音夸奖/新词卡金边「新」徽章。
+ * v44(2026-12-09): 用户「每一关开始读完中文解释才能点击开始按钮」——
+ * 关前新词卡「开始本关」改两态: 灰锁「听完再开始」(未解锁点按 Toast
+ * 提示), 中文朗读播完(clip 时长+400ms 余量)才换绿「开始本关 ▶」放行;
+ * 时长不可得(动态加载 duration=0)或音频缺失兜底 2500ms 解锁, 卡面中文
+ * 大字始终可见绝不锁死; 「🔊 再听一遍」是用户主动重听不重锁。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip } from 'cc';
 import { C, uiNode, label, burst, button, getCards, sfx,
-         panel, fillRect, loadAudio } from './Theme';
+         panel, fillRect, loadAudio, drawButtonShape, pulse } from './Theme';
 import { FlipCard, FlipWord } from './FlipCard';
 import { SIGHT_WORDS } from './WordData';
 import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
@@ -179,6 +186,10 @@ export class FlipDemo {
     private cfgOrder = 'default';           // 卡片顺序: default 布局原序 / shuffle 洗牌
     private overlay: Node | null = null;    // v33 关前新词卡覆盖层(非 null=展示中)
     private nwSeq = 0;                      // 新词卡播放代际: 关卡切换++, 未决回调作废
+    private nwGo: Node | null = null;       // v44 新词卡「开始本关」按钮(解锁前灰锁)
+    private nwGoLab: Label | null = null;   // v44 按钮文案 Label(解锁换字换色)
+    private nwGoReady = false;              // v44 中文朗读播完才 true, 开始按钮放行
+    private nwGoTimer: any = null;          // v44 解锁定时(时长+余量; 关卡切换即清)
     private picker: Node | null = null;     // v34 选关回玩覆盖层(非 null=展示中)
     private pickerPage = 1;                 // 选关层当前页(1 起, 翻页重画保持)
 
@@ -966,16 +977,20 @@ export class FlipDemo {
     //  有点击手势必有声。中文朗读走服务器 edge-tts 预生成 cn-<art>.mp3
     //  (mgapi.audioUrlZh, 与 uk 真人发音同一条 atlas 白名单链), 失败静默——
     //  卡面中文大字始终可见, 不卡流程。
+    //  v44: 「开始本关」听完中文解释(中文朗读播完)才放行, 防没读完就开始。
 
     /** 拆覆盖层: 代际 +1 让未决的读音回统统作废, 节点整个销毁 */
     private hideNewWordCard(): void {
         this.nwSeq += 1;
+        if (this.nwGoTimer !== null) { clearTimeout(this.nwGoTimer); this.nwGoTimer = null; }
         if (this.overlay) { this.overlay.destroy(); this.overlay = null; }
     }
 
     /** 连播 英音(分包本地优先→远端兜底)→1.2s 后中文含义; nwSeq 代际守卫
-     *  防关卡连切/重入时旧 setTimeout 把上一关的读音串进新卡。 */
-    private playNwAudio(w: FlipWord): void {
+     *  防关卡连切/重入时旧 setTimeout 把上一关的读音串进新卡。
+     *  v44 gate=true(首播)时中文朗读开播即挂解锁钟, 播完放行「开始本关」。
+     *  「再听一遍」走 gate=false 不重锁——用户主动重听不应把按钮再锁回去。 */
+    private playNwAudio(w: FlipWord, gate = false): void {
         const seq = this.nwSeq;
         const shoot = (c: AudioClip | null) => {
             if (!c) return;
@@ -1004,14 +1019,50 @@ export class FlipDemo {
             // 中文含义中文朗读: 失败(null)静默, 卡面中文大字始终可见
             setTimeout(() => {
                 if (seq !== this.nwSeq || !this.overlay) return;
-                loadAudio(audioUrlZh(w.art), (zc) => { if (seq === this.nwSeq) shoot(zc); });
+                loadAudio(audioUrlZh(w.art), (zc) => {
+                    if (seq !== this.nwSeq) return;
+                    shoot(zc);
+                    if (gate) this.armNwUnlock(zc);   // v44 首播才挂解锁钟
+                });
             }, 1200);
         });
+    }
+
+    /** v44 中文朗读播完解锁「开始本关」: 按 clip 时长+400ms 余量定时(定时起点=
+     *  中文朗读开播那一刻); 时长拿不到(动态加载 duration=0 的平台差异)或音频
+     *  加载失败(null)兜底 2500ms——卡面中文大字始终可见, 绝不永久锁死流程。 */
+    private armNwUnlock(zc: AudioClip | null): void {
+        let ms = 2500;
+        if (zc && zc.isValid) {
+            const d = zc.getDuration();
+            if (d && d > 0.2) ms = Math.round(d * 1000) + 400;
+        }
+        if (this.nwGoTimer !== null) clearTimeout(this.nwGoTimer);
+        this.nwGoTimer = setTimeout(() => {
+            this.nwGoTimer = null;
+            this.releaseNwGo();
+        }, ms);
+    }
+
+    /** v44 放行: 灰锁钮重绘绿底 + 文案换「开始本关 ▶」白字 + 脉冲提示可点 */
+    private releaseNwGo(): void {
+        if (this.nwGoReady || !this.overlay) return;
+        this.nwGoReady = true;
+        if (this.nwGo && this.nwGo.isValid) {
+            const g = this.nwGo.getComponent(Graphics);
+            if (g) drawButtonShape(g, 250, 76, C.green);
+            pulse(this.nwGo);
+        }
+        if (this.nwGoLab && this.nwGoLab.isValid) {
+            this.nwGoLab.string = '开始本关 ▶';
+            this.nwGoLab.color = C.card;
+        }
     }
 
     /** 全屏覆盖层: 遮罩吞触摸 + 560x800 白卡(标题/插画/单词/中文/双按钮) */
     private showNewWordCard(w: FlipWord): void {
         this.hideNewWordCard();
+        this.nwGoReady = false;   // v44 每次展示重置: 重新听完才放行
         const ov = uiNode('nwcard');
         ov.addComponent(UITransform).setContentSize(720, 1280);
         const mask = fillRect(720, 1280, C.mask);
@@ -1051,12 +1102,23 @@ export class FlipDemo {
         const re = button(card, 250, 76, '🔊 再听一遍', C.btnSoft, C.ink,
             () => this.playNwAudio(w), 30);
         re.setPosition(-135, -310, 0);
-        const go = button(card, 250, 76, '开始本关 ▶', C.green, C.card,
-            () => this.hideNewWordCard(), 30);
+        // v44(用户要求「读完中文解释才能点击开始」): 先灰锁「听完再开始」,
+        // 中文朗读播完(releaseNwGo)才重绘绿底换字放行; 未解锁点按不进关
+        // 只 Toast 提示。再听一遍按钮不重锁(见 playNwAudio gate 注释)。
+        const go = button(card, 250, 76, '听完再开始', C.btnSoft, C.ink2,
+            () => {
+                if (!this.nwGoReady) {
+                    Toast.show('先听完中文解释哦', C.goldDark);
+                    return;
+                }
+                this.hideNewWordCard();
+            }, 30);
         go.setPosition(135, -310, 0);
+        this.nwGo = go;
+        this.nwGoLab = go.children[0] ? go.children[0].getComponent(Label) : null;
         this.overlay = ov;
         this.root.addChild(ov);
-        this.playNwAudio(w);
+        this.playNwAudio(w, true);   // v44 首播: 中文朗读播完解锁开始按钮
     }
 
     /** 新词卡插画(仿 FlipCard 实证三级链): 微信 wx.createImage 原生直载
