@@ -86,6 +86,12 @@
  * 禁止获取; 点按失败分诊补 privacy 分支明示平台配置要求(管理员在
  * mp.weixin.qq.com 设置-服务内容声明里勾选用户信息), 配置生效后
  * 现有版本直接成功无需发版。
+ * v51(2026-12-09): 用户「6 卡片模式单词卡片对应顺序不是随机的,有
+ * 固定顺序, 尤其紧挨着的两关」——v30 洗牌只在后台 order=shuffle 才
+ * 生效, 生产配置 default=LAYOUTS 固定排布, 滑窗相邻两关 2 词重叠
+ * +排布相同=看起来一模一样; 改为每次进关无条件随机洗牌(任何档位,
+ * 回玩同关也重新随机, word/pic 配对关系不破坏), 后台卡序设置同步
+ * 移除(ruci 端)。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip } from 'cc';
@@ -211,7 +217,7 @@ export class FlipDemo {
     private readonly done = new Set<string>();  // 本关已配对词
     private total = 1;                      // 本关对数(=窗口词数)
     private cfgWin = WINDOW;                // 每关词数(服务器配置, 默认 WINDOW)
-    private cfgOrder = 'default';           // 卡片顺序: default 布局原序 / shuffle 洗牌
+    private cfgOrder = 'default';           // 卡片顺序: v51 起布局固定随机不再消费, 仅留上报
     private overlay: Node | null = null;    // v33 关前新词卡覆盖层(非 null=展示中)
     private nwSeq = 0;                      // 新词卡播放代际: 关卡切换++, 未决回调作废
     private nwGo: Node | null = null;       // v44 新词卡「开始本关」按钮(解锁前灰锁)
@@ -427,19 +433,20 @@ export class FlipDemo {
             return;
         }
         this.zoom = lay.zoom;
-        if (this.cfgOrder === 'shuffle') {
-            // v30 洗牌: perm 双射置换槽位 idx——同词的 word/pic 两卡拿到同一个
-            // 新词序号, 配对关系不破坏; map 生成新数组, 绝不 mutate LAYOUTS 常量
-            const perm: number[] = [];
-            for (let i = 0; i < win.length; i++) perm.push(i);
-            for (let i = perm.length - 1; i > 0; i--) {
-                const j = Math.floor(Math.random() * (i + 1));
-                const t = perm[i]; perm[i] = perm[j]; perm[j] = t;
-            }
-            this.slots = lay.slots.map((s: Slot) => ({ ...s, idx: perm[s.idx] }));
-        } else {
-            this.slots = lay.slots;
+        // v51(用户「6 卡片模式顺序不随机, 尤其紧挨着的两关」): 每次进关
+        // 无条件随机洗牌——v30 只在后台 order=shuffle 才洗, 生产配置是
+        // default=LAYOUTS 固定排布, 滑窗相邻两关 2 词重叠+排布相同=几乎
+        // 一模一样; 现在所有档位布局都随机(回玩同关也重新随机), perm
+        // 双射置换槽位 idx——同词的 word/pic 两卡拿到同一个新词序号,
+        // 配对关系不破坏; map 生成新数组, 绝不 mutate LAYOUTS 常量;
+        // 后台卡序设置已同步移除(ruci v1.0.0.346), cfgOrder 仅留上报。
+        const perm: number[] = [];
+        for (let i = 0; i < win.length; i++) perm.push(i);
+        for (let i = perm.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            const t = perm[i]; perm[i] = perm[j]; perm[j] = t;
         }
+        this.slots = lay.slots.map((s: Slot) => ({ ...s, idx: perm[s.idx] }));
         this.zone.setScale(this.zoom, this.zoom, 1);
         this.subLab.string = this.subtitle(win);
         this.first = null;
