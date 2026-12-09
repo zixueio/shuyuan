@@ -97,6 +97,11 @@
  * 的位置组合(1-3/2-4/5-6)是 LAYOUTS 写死的, 换词不换位。真修=词卡
  * 槽位与图卡槽位各自独立 perm 随机分配, 配对位置组合彻底随机;
  * mgReport('start') 加 ver 版本号, 邀请落地失败补 mglog 不再静默。
+ * v53(2026-12-09): 用户「第二关的单词进度条离上面的卡片过于近了,
+ * 参考第三关的间距离一些」——第 2 关(4 卡 2x2, zoom 0.7)卡底 -305,
+ * 第 3 关(6 卡, zoom 0.62)卡底 -267, 首行统一 -340 时两关间距 35px
+ * vs 73px; n=2 首行单独下移 -378, 间距对齐第 3 关 ~73px, 不碰底部
+ * 按钮(-545 顶缘 -510)。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip } from 'cc';
@@ -116,7 +121,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 52;                 // v52 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 53;                 // v53 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -779,7 +784,12 @@ export class FlipDemo {
         if (!this.curWin.length) return;
         const n = this.curWin.length;
         const gap = n <= 3 ? 60 : (n === 4 ? 44 : (n === 5 ? 40 : 34));
-        const y0 = n <= 3 ? -340 : -322;
+        // v53(用户「第二关进度条离卡片过近」): 第 2 关(4 卡 2x2 zoom
+        // 0.7)卡底 -305, 第 3 关(6 卡 zoom 0.62)卡底 -267, 首行统一
+        // -340 时间距 35px vs 73px; n=2 单独下移 -378 对齐 ~73px,
+        // 次行 -438(底缘 -466)不碰底部按钮(-545 顶缘 -510); n=1 卡底
+        // -170 间距 170 不动, n>=3 不动。
+        const y0 = n === 2 ? -378 : (n <= 3 ? -340 : -322);
         const box = uiNode('proglist');
         box.addComponent(UITransform).setContentSize(640, 200);
         this.root.addChild(box);
