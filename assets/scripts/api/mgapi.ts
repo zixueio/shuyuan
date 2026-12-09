@@ -169,6 +169,29 @@ export function saveProgress(level: number): Promise<any> {
     return authReq('POST', '/mgapi/progress', {level: level});
 }
 
+// ---- v45 好友邀请与单词积分排行榜(2026-12-09) ----
+
+/** 全量上报单词积分 map{词:次数1..100}: 服务端逐词取最大合并(单调),
+ *  返回 {ok, points 总积分, words 学过词数}。开屏+每关通关各一次。 */
+export function flipScore(scores: {[w: string]: number}): Promise<any> {
+    return authReq('POST', '/mgapi/flip/score', {scores: scores});
+}
+
+/** 我的邀请码(终身一枚, 无则服务端生成): {ok, invite_code} */
+export function myInvite(): Promise<any> {
+    return authReq('GET', '/mgapi/me/invite', undefined);
+}
+
+/** 邀请码加好友(幂等双向): {ok, created, friend{id,name}}; 404=码不存在 */
+export function friendsAdd(inv: string): Promise<any> {
+    return authReq('POST', '/mgapi/friends/add', {inv: inv});
+}
+
+/** 好友排行榜(含自己): {ok, me 自己uid, list=[{rank,name,points,words,user_id,is_me}]} */
+export function friendsLeaderboard(): Promise<any> {
+    return authReq('GET', '/mgapi/friends/leaderboard', undefined);
+}
+
 // ---- 本地存档(JSON 序列化)与静态音频地址 ----
 
 /** 存本地 JSON 存档(跨平台走 wx storage / localStorage) */

@@ -59,6 +59,15 @@
  * 提示), 中文朗读播完(clip 时长+400ms 余量)才换绿「开始本关 ▶」放行;
  * 时长不可得(动态加载 duration=0)或音频缺失兜底 2500ms 解锁, 卡面中文
  * 大字始终可见绝不锁死; 「🔊 再听一遍」是用户主动重听不重锁。
+ * v45(2026-12-09): 用户「好友排行榜+好友邀请」——①顶部状态栏中位新增
+ * 「好友排行」入口, 覆盖层列 自己+好友 按 总积分→学过词数 排名(服务端
+ * mg_flip_score 聚合), 前三 🥇🥈🥉 奖牌, 自己行金色, 8 行/页 ‹› 翻页;
+ * ②「邀请好友」按钮拉 wx.shareAppMessage 分享卡片(query inv=邀请码);
+ * ③邀请落地: 冷启动 getLaunchOptionsSync().query.inv + 回前台 onShow
+ * query.inv 自动 friendsAdd 建交(幂等; 未登录=游客注册未完成时 8 秒
+ * 重试 ≤3 次), 成功 Toast「已和 XX 成为好友」; ④积分链路上服务器:
+ * 开屏+每关通关各全量上报 flipScore(本地 scores 为真源, 服务端逐词
+ * 取最大合并单调只进不退), 离线静默不打扰。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip } from 'cc';
@@ -67,7 +76,8 @@ import { C, uiNode, label, burst, button, getCards, sfx,
 import { FlipCard, FlipWord } from './FlipCard';
 import { SIGHT_WORDS } from './WordData';
 import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
-         audioUrl, audioUrlZh, sightImgUrl } from '../api/mgapi';
+         audioUrl, audioUrlZh, sightImgUrl, flipScore, myInvite,
+         friendsAdd, friendsLeaderboard } from '../api/mgapi';
 import { Toast } from './Toast';
 
 const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 真实进度关(v34 起与屏上关分离)}
@@ -190,6 +200,14 @@ export class FlipDemo {
     private nwGoLab: Label | null = null;   // v44 按钮文案 Label(解锁换字换色)
     private nwGoReady = false;              // v44 中文朗读播完才 true, 开始按钮放行
     private nwGoTimer: any = null;          // v44 解锁定时(时长+余量; 关卡切换即清)
+    private ldbBtn: Node | null = null;     // v45 顶部状态栏「好友排行」入口
+    private lb: Node | null = null;         // v45 排行榜覆盖层(非 null=展示中)
+    private lbPage = 1;                     // v45 排行榜当前页(翻页重画保持)
+    private lbData: any[] = [];             // v45 排行榜数据(rank 升序)
+    private invDone = '';                   // v45 已建交邀请码(防重复弹)
+    private invPending = '';                // v45 待建交邀请码(未登录重试链)
+    private invTried = 0;                   // v45 当前码已试次数(≤3)
+    private invCode: string | null = null;  // v45 我的邀请码缓存(分享用)
     private picker: Node | null = null;     // v34 选关回玩覆盖层(非 null=展示中)
     private pickerPage = 1;                 // 选关层当前页(1 起, 翻页重画保持)
 
@@ -274,6 +292,13 @@ export class FlipDemo {
         );
         this.collBtn.setPosition(245, 575, 0);
 
+        // v45 好友排行入口: 顶部状态栏中位(与左右两钮错开, 互不叠压)
+        this.ldbBtn = button(
+            this.root, 170, 56, '好友排行', C.btnSoft, C.ink,
+            () => this.openLeaderboard(), 26,
+        );
+        this.ldbBtn.setPosition(-15, 575, 0);
+
     }
 
     /** Boot 调: 词表已内联(WordData.ts), 22 级展平进池, 进当前关发卡。
@@ -292,6 +317,7 @@ export class FlipDemo {
         for (const lv of lvls) this.allWords.push(...lv.words);
 
         this.refreshCollBtn(); // v38 词表就绪后刷新收集按钮张数
+        this.uploadScores();   // v45 本地积分全量上报(老玩家本地分迁移服务器)
         mgReport('start', {words: this.allWords.length, level: this.level,
                            wc: this.cfgWin, order: this.cfgOrder});
         // v30: 配置竞速开屏——本地缓存的配置先行 startLevel(零等待), 服务器
@@ -335,6 +361,19 @@ export class FlipDemo {
                 }
             }
         }).catch(() => { /* 离线/未登录: 走本地进度 */ });
+        // v45 邀请落地: 冷启动 query.inv(分享卡片进来的新玩家) + 回前台
+        // onShow query.inv(游戏开着时从分享卡片再进)都尝试自动建交
+        const wxx: any = typeof wx !== 'undefined' ? wx : null;
+        if (wxx && wxx.getLaunchOptionsSync) {
+            try { this.handleInviteQuery(wxx.getLaunchOptionsSync().query); }
+            catch (e) { /* 忽略 */ }
+        }
+        if (wxx && wxx.onShow) {
+            wxx.onShow((res: any) => {
+                try { this.handleInviteQuery(res && res.query); }
+                catch (e) { /* 忽略 */ }
+            });
+        }
         // v29: 探针改走 getCards 单例(与 addArt/loadClip/sfx 同一条加载链,
         // 只发一次 loadBundle, 成功缓存); 直接 assetManager.loadBundle 会与
         // 并发 addArt 各开一趟, 空桩 game.js 时代挂 17s 的失败态被 SystemJS
@@ -469,6 +508,7 @@ export class FlipDemo {
                 // 服务端 GREATEST 单调只进不退, 离线静默。
                 // v34: 报 prog 而非屏上关——回玩旧关不再回退服务器进度
                 saveProgress(this.prog).catch(() => { /* 离线静默 */ });
+                this.uploadScores();   // v45 通关即上报积分(好友榜实时性)
                 // 词多横幅全列会溢出 720, 按窗口词数降字号(窗口最多 3 词)
                 this.bannerLab.fontSize = this.total >= 5 ? 32 : 40;
                 this.bannerLab.string =
@@ -968,6 +1008,182 @@ export class FlipDemo {
         star.setPosition(0, -44, 0);
         n.addChild(star);
         return n;
+    }
+
+    // ---- v45 好友排行榜与邀请(2026-12-09 用户要求): 排名=总积分→学过词数
+    //  (服务端 mg_flip_score 聚合, 本地 scores 全量上报逐词取最大合并);
+    //  邀请=分享卡片 query inv=邀请码, 落地自动建交(幂等+未登录重试链)。
+
+    /** v45 全量上报单词积分: 本地 SCORE_KEY 为真源, 服务端逐词取最大合并
+     *  (单调只进不退); 开屏+每关通关各一次, 离线/未登录静默不打扰。 */
+    private uploadScores(): void {
+        flipScore(this.scores).catch(() => { /* 离线静默 */ });
+    }
+
+    /** v45 打开排行榜: 先拉数据再画(失败 Toast, 不开空面板) */
+    private openLeaderboard(): void {
+        friendsLeaderboard().then((j: any) => {
+            this.lbData = (j && j.list) || [];
+            this.showLeaderboard();
+        }).catch(() => Toast.show('排行榜加载失败, 请稍后再试', C.red));
+    }
+
+    /** 拆排行榜覆盖层(幂等) */
+    private hideLeaderboard(): void {
+        if (this.lb) { this.lb.destroy(); this.lb = null; }
+    }
+
+    /** v45 好友排行榜覆盖层: 640x820 白卡, 8 行/页 ‹› 翻页(整层重画幂等),
+     *  前三 🥇🥈🥉, 自己行金色, 空态引导邀请; 底行 邀请好友+✕ 关闭。 */
+    private showLeaderboard(): void {
+        const PER = 8;
+        const pages = Math.max(1, Math.ceil(this.lbData.length / PER));
+        const reopen = !!this.lb;
+        this.hideLeaderboard();
+        this.lbPage = Math.min(pages, Math.max(1, reopen ? this.lbPage : 1));
+        const ov = uiNode('lb');
+        ov.addComponent(UITransform).setContentSize(720, 1280);
+        const mask = fillRect(720, 1280, C.mask);
+        // 空监听让 hit test 命中最顶层遮罩, 下层卡区收不到任何触摸
+        mask.on(Node.EventType.TOUCH_END, () => { /* 拦截 */ });
+        ov.addChild(mask);
+        const card = panel(640, 820, C.card, 28);
+        ov.addChild(card);
+        const t = label('好友排行榜', 40, C.green, true);
+        t.setPosition(0, 340, 0);
+        card.addChild(t);
+        const head = label('总积分 · 学过词数', 20, C.ink2);
+        head.setPosition(0, 286, 0);
+        card.addChild(head);
+        const start = (this.lbPage - 1) * PER;
+        for (let k = 0; k < PER && start + k < this.lbData.length; k++) {
+            const row = this.makeLbRow(this.lbData[start + k]);
+            row.setPosition(0, 238 - k * 56, 0);
+            card.addChild(row);
+        }
+        if (!this.lbData.length) {
+            const tip = label('还没有好友', 28, C.ink2);
+            tip.setPosition(0, 120, 0);
+            card.addChild(tip);
+            const tip2 = label('点「邀请好友」一起闯关吧!', 26, C.ink2);
+            tip2.setPosition(0, 70, 0);
+            card.addChild(tip2);
+        }
+        if (pages > 1) {
+            const prev = button(card, 150, 56, '‹ 上一页', C.btnSoft, C.ink, () => {
+                this.lbPage = this.lbPage > 1 ? this.lbPage - 1 : pages;
+                this.showLeaderboard();
+            }, 24);
+            prev.setPosition(-220, -296, 0);
+            const pg = label('第 ' + this.lbPage + '/' + pages + ' 页', 24, C.ink2);
+            pg.setPosition(0, -296, 0);
+            card.addChild(pg);
+            const nx = button(card, 150, 56, '下一页 ›', C.btnSoft, C.ink, () => {
+                this.lbPage = this.lbPage < pages ? this.lbPage + 1 : 1;
+                this.showLeaderboard();
+            }, 24);
+            nx.setPosition(220, -296, 0);
+        }
+        const inv = button(card, 250, 64, '邀请好友', C.green, C.card,
+            () => this.inviteShare(), 28);
+        inv.setPosition(-120, -368, 0);
+        const close = button(card, 180, 64, '✕ 关闭', C.btnSoft, C.ink,
+            () => this.hideLeaderboard(), 28);
+        close.setPosition(150, -368, 0);
+        this.lb = ov;
+        this.root.addChild(ov);
+    }
+
+    /** 一行排行: 底板 + 名次(前三奖牌色) + 昵称(自己金色) + 积分·词数 */
+    private makeLbRow(r: any): Node {
+        const rank = (r && typeof r.rank === 'number' && r.rank > 0)
+            ? r.rank : 0;
+        const name = String((r && r.name) || '?');
+        const pts = (r && typeof r.points === 'number') ? r.points : 0;
+        const wrd = (r && typeof r.words === 'number') ? r.words : 0;
+        const isMe = !!(r && r.is_me);
+        const medals = ['🥇', '🥈', '🥉'];
+        const rn = uiNode('lbrow');
+        rn.addComponent(UITransform).setContentSize(560, 48);
+        const g = rn.addComponent(Graphics);
+        g.fillColor = C.band;
+        g.roundRect(-280, -24, 560, 48, 10);
+        g.fill();
+        const rk = label(rank >= 1 && rank <= 3 ? medals[rank - 1]
+            : String(rank || '-'), 24,
+            rank === 1 ? C.goldDark : C.ink2, true);
+        rk.setPosition(-262, 0, 0);
+        rn.addChild(rk);
+        const short = name.length > 9 ? name.slice(0, 9) + '…' : name;
+        const nm = label(short, 22, isMe ? C.goldDark : C.ink, true);
+        nm.getComponent(UITransform)!.anchorX = 0;
+        nm.setPosition(-225, 0, 0);
+        rn.addChild(nm);
+        const st = label(pts + '分·' + wrd + '词', 20,
+            isMe ? C.goldDark : C.ink2);
+        st.getComponent(UITransform)!.anchorX = 1;
+        st.setPosition(268, 0, 0);
+        rn.addChild(st);
+        return rn;
+    }
+
+    /** 我的邀请码(缓存; 无则服务端生成一枚, 终身不变) */
+    private myInvCode(): Promise<string> {
+        if (this.invCode) return Promise.resolve(this.invCode);
+        return myInvite().then((j: any) => {
+            this.invCode = (j && j.invite_code) || '';
+            if (!this.invCode) throw new Error('no invite code');
+            return this.invCode;
+        });
+    }
+
+    /** v45 邀请好友: 微信分享卡片(标题+query inv=我的邀请码);
+     *  对方打开小游戏即自动建交(见 handleInviteQuery)。 */
+    private inviteShare(): void {
+        const wxx: any = typeof wx !== 'undefined' ? wx : null;
+        if (!wxx || !wxx.shareAppMessage) {
+            Toast.show('在微信里才能分享邀请哦', C.goldDark);
+            return;
+        }
+        this.myInvCode().then((code) => {
+            wxx.shareAppMessage({
+                title: '一起来「英语争霸」闯关学单词吧!',
+                query: 'inv=' + code,
+            });
+        }).catch(() => Toast.show('邀请码获取失败', C.red));
+    }
+
+    /** v45 分享落地(query.inv)处理: 幂等建交; 未登录(游客注册未完成)时
+     *  friendsAdd 会 401, 8 秒后重试最多 3 次——覆盖「新玩家点分享卡片
+     *  首次进游戏」的登录竞速窗口; 同一码只弹一次成功 Toast。 */
+    private handleInviteQuery(q: any): void {
+        const inv = q && typeof q.inv === 'string'
+            ? q.inv.trim().toUpperCase() : '';
+        if (!inv || inv === this.invDone) return;
+        if (inv !== this.invPending) { this.invPending = inv; this.invTried = 0; }
+        this.tryAddInv();
+    }
+
+    private tryAddInv(): void {
+        const inv = this.invPending;
+        if (!inv || this.invTried >= 3) return;
+        this.invTried += 1;
+        friendsAdd(inv).then((j: any) => {
+            if (this.invPending !== inv) return;
+            this.invDone = inv;
+            this.invPending = '';
+            const f = j && j.friend;
+            if (f && f.name) {
+                Toast.show('已和 ' + f.name + ' 成为好友', C.green);
+                mgReport('invite', {ok: true, friend: f.id});
+            }
+        }).catch(() => {
+            setTimeout(() => {
+                if (this.invPending === inv && this.root && this.root.isValid) {
+                    this.tryAddInv();
+                }
+            }, 8000);
+        });
     }
 
     // ---- v33 关前新词卡(2026-12-07 用户要求): 每关发卡后先全屏覆盖展示
