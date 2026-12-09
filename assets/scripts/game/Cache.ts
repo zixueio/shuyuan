@@ -34,6 +34,24 @@ function ensureDir(fs: any, dir: string): void {
     dirReady = true;
 }
 
+/** 文件修改时间(毫秒): 微信 Stats 字段是 lastModifiedTime(秒级时间戳),
+ *  没有 DOM 风格的 mtime——v58 用 st.mtime 恒 undefined, 缓存判断恒失败=
+ *  每张图每次都全量重下(用户实证「玩了几关等再久还是慢」的根因)。
+ *  兼容秒/毫秒两种单位; 字段拿不到返回 -1=存在但时间未知(调用方按命中
+ *  处理——牺牲 24h TTL 严格性, 换缓存必然生效)。 */
+function fileMtime(st: any): number {
+    if (!st) return 0;
+    let t = st.lastModifiedTime;
+    if (t === undefined || t === null) {
+        t = st.mtime;
+        if (t instanceof Date) return t.getTime();
+    }
+    if (typeof t === 'string') t = parseInt(t, 10) || 0;
+    if (!t) return -1;   // 字段缺失: 文件存在但时间未知
+    if (t < 1e12) t *= 1000;   // 秒级时间戳 → 毫秒
+    return t;
+}
+
 function cachePath(art: string, w: number): string {
     // art 与服务器词库同构([a-z0-9-]), 文件名安全
     return baseDir() + '/img_' + art + '_w' + w + '.png';
@@ -89,7 +107,8 @@ export function cachedImageSrc(art: string, w: number,
     const path = cachePath(art, w);
     try {
         const st = fs.statSync(path);
-        const mtime = st && (st.mtime ? new Date(st.mtime).getTime() : 0);
+        const mtime = fileMtime(st);
+        if (mtime < 0) { cb(path, true); return; }   // 文件在但时间未知: 按命中
         if (mtime && Date.now() - mtime < TTL) { cb(path, true); return; }
     } catch (e) { /* 不存在=未缓存 */ }
     fetchAndStore(art, w, path, cb);

@@ -122,7 +122,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 58;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 59;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -345,6 +345,7 @@ export class FlipDemo {
     private loadRoot: Node | null = null;   // 全屏覆盖层(配置+分包双门期间遮罩)
     private loadBarN: Node | null = null;   // 进度条( scaleX+左锚补偿 )
     private loadLabN: Node | null = null;   // 百分比
+    private loadHintN: Node | null = null;  // v59 等待提示(分包下载中不再像死机)
 
     /** 半透明遮罩+标题+进度条; 进度只有两段含义: 配置到位 0.2→分包就绪 1 */
     private showLoading(): void {
@@ -368,11 +369,22 @@ export class FlipDemo {
         const lab = label('0%', 26, C.ink2, false);
         lab.setPosition(0, -72, 0);
         card.addChild(lab);
+        const hint = label('', 24, C.ink2, false);
+        hint.setPosition(0, -110, 0);
+        card.addChild(hint);
         this.root.addChild(root);
         this.loadRoot = root;
         this.loadBarN = bar;
         this.loadLabN = lab;
+        this.loadHintN = hint;
         this.loadingProg(0.1);
+    }
+
+    /** v59 等待提示: 分包就绪超过 2 秒时说明在现下资源包, 文案安抚 */
+    private loadingHint(msg: string): void {
+        if (!this.loadHintN || !this.loadHintN.isValid) return;
+        const lab = this.loadHintN.getComponent(Label);
+        if (lab) lab.string = msg;
     }
 
     private loadingProg(f: number): void {
@@ -389,6 +401,7 @@ export class FlipDemo {
         this.loadRoot = null;
         this.loadBarN = null;
         this.loadLabN = null;
+        this.loadHintN = null;
     }
 
     /** v56 资源热身: 当前关+下一关卡面图(磁盘缓存, 384px 缩图)与
@@ -464,6 +477,11 @@ export class FlipDemo {
             this.loadingProg(1);
             tryStart();
         }, 7000);
+        // v59: 分包 2 秒还没就绪=在现下资源包(~12MB, 每次发版后首次), 文案
+        // 安抚代替一动不动的进度条
+        setTimeout(() => {
+            if (!bundleOk) this.loadingHint('首次下载资源包，请稍候…');
+        }, 2000);
         // v32: 服务器进度续关——本地先行零等待(构造函数已读 PROG_KEY),
         // /mgapi/progress 晚到时只在服务器严格领先(已通关+1 > 本地进度关)
         // 才抬进度换关(换设备/重装续玩); 相等或落后不动(不回退本地进行中的
