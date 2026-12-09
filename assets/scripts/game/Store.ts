@@ -6,7 +6,7 @@
  * 账号: 首次 guestRegister 游客注册, 之后本地 token 直连, 失效自动重登(mgapi.js 内处理)。
  */
 import {
-    guestRegister, relogin, getState, savedAccount, hasToken,
+    guestRegister, relogin, getState, savedAccount, hasToken, wxLogin,
     mathQ, enQ, answer, upgrade, collect, sign,
 } from '../api/mgapi';
 
@@ -43,7 +43,8 @@ export class Store {
         this.listeners.forEach(l => l(s));
     }
 
-    /** 启动登录链: 有 token 直连 -> 有账号重登 -> 都没有游客注册。
+    /** 启动登录链(v54): 有 token 直连 -> 本地无 token 优先微信 openid 登录
+     *  (缓存被清/换设备凭 openid 找回同一账号) -> 有账号重登 -> 都不行游客注册。
      *  v46: token 直连失败且本地无账号可重登(authReq 内置重登已失败)
      *  时降级游客注册——Boot 此前从未调 init(), 全新设备永远无账号,
      *  进度/积分/排行/邀请全部静默 401(排行榜第一个大声报错的口子)。 */
@@ -51,16 +52,23 @@ export class Store {
         let p: Promise<any>;
         if (hasToken()) {
             p = getState().catch((e: any) => {
-                if (!savedAccount()) return guestRegister();
+                if (!savedAccount()) {
+                    // 本地无账号可重登: 先试 openid 找回(可能找回被清前的老号),
+                    // openid 链没配好再降级游客注册
+                    return wxLogin().catch(() => guestRegister());
+                }
                 throw e;   // 有账号但重登也失败: 不静默换新号, 上抛由 Boot 上报
             });
-        } else if (savedAccount()) {
-            p = relogin().then((j: any) => {
-                if (!j) throw new Error('登录失败');
-                return j;
-            });
         } else {
-            p = guestRegister();
+            p = wxLogin().catch(() => {
+                if (savedAccount()) {
+                    return relogin().then((j: any) => {
+                        if (!j) throw new Error('登录失败');
+                        return j;
+                    });
+                }
+                return guestRegister();
+            });
         }
         return p.then((j: any) => {
             this.state = j.state;

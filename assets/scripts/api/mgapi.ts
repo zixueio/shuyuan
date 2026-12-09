@@ -119,6 +119,31 @@ export function login(username: string, password: string): Promise<any> {
         });
 }
 
+/** 微信 openid 登录(v54): wx.login 拿 code → /mgapi/wxlogin 按 openid 找回
+ *  同一账号。设备缓存被清(预览包更新/清缓存/换设备)也能回到同一号, 进度不丢。
+ *  浏览器预览无 wx.login 直接 reject; 服务端未配 secret(404)同样 reject,
+ *  调用方回退旧登录链(token/账号密码/游客注册)。 */
+export function wxLogin(): Promise<any> {
+    return new Promise((resolve, reject) => {
+        const wxx: any = typeof wx !== 'undefined' ? wx : null;
+        if (!wxx || !wxx.login) { reject(new Error('no wx.login')); return; }
+        wxx.login({
+            success(r: any) {
+                if (!r || !r.code) { reject(new Error('wx.login 无 code')); return; }
+                req('POST', '/mgapi/wxlogin', {code: r.code}).then((j: any) => {
+                    plat.setStorageSync(TOK_KEY, j.token);
+                    if (j.username && j.password) {
+                        plat.setStorageSync(ACC_KEY,
+                            {username: j.username, password: j.password});
+                    }
+                    resolve(j);
+                }).catch(reject);
+            },
+            fail(e: any) { reject(new Error((e && e.errMsg) || 'wx.login fail')); },
+        });
+    });
+}
+
 /** 游戏全状态: coins/knowledge/math_lv/english_lv/upgrade_cost/offline_coins/can_sign */
 export function getState(): Promise<any> {
     return authReq('GET', '/mgapi/state', undefined);
