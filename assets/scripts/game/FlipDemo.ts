@@ -122,7 +122,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 61;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 62;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -305,13 +305,14 @@ export class FlipDemo {
         this.next = button(
             root, 300, 70, '下一关', C.green, C.card, () => this.advance(), 32,
         );
-        this.next.setPosition(-170, -545, 0);
+        // v62: 下一关挪右手位(用户要求过关后直接连下一关, 右手拇指惯性位)
+        this.next.setPosition(170, -545, 0);
         this.next.active = false;
 
         this.again = button(
             root, 300, 70, '再玩一次', C.btnSoft, C.ink, () => this.reset(), 32,
         );
-        this.again.setPosition(170, -545, 0);
+        this.again.setPosition(-170, -545, 0);
         this.again.active = false;
 
         // v43 选关回玩入口: 挪到左上角(原右下角压着「再玩一次」易误触),
