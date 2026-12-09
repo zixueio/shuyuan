@@ -122,7 +122,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 59;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 60;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -339,6 +339,12 @@ export class FlipDemo {
         );
         this.ldbBtn.setPosition(-15, 575, 0);
 
+        // v60 版本角标(常驻右下角): 群里多版预览码并存, 误扫旧版排查三轮
+        // 才靠 mglog ver 定位——画面直显版本后「扫的哪版」一眼闭环
+        const verLab = label('v' + MG_VER, 20, C.ink2, false);
+        verLab.setPosition(305, -605, 0);
+        this.root.addChild(verLab);
+
     }
 
     // ---- v56 开始加载页 ----
@@ -356,7 +362,7 @@ export class FlipDemo {
         const card = panel(420, 250, C.card, 24, true);
         card.setPosition(0, 20, 0);
         root.addChild(card);
-        const title = label('加载中…', 34, C.ink, true);
+        const title = label('英语争霸 v' + MG_VER, 34, C.ink, true);
         title.setPosition(0, 62, 0);
         card.addChild(title);
         const track = fillRect(340, 26, C.band);
