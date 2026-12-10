@@ -122,6 +122,11 @@
  * /sight/imgfile/<art> 自动跟随), 发音=词光真人+edge-tts 预生成, 鼓励句
  * 741 句逐词定制/模板生成已预生成 enc/enczh 双语朗读; 老玩家进度 prog
  * 天然续接(220 关通关后 advance 直进 221)。
+ * v76(2026-12-11): 221~961 关(741 词)鼓励句全量重造——用户报「猫说狗说这样的
+ * 句子太懒, 没有利用单词本身的含义」(223 猫/226 狗实证: The cat says/High five!
+ * You mastered the cat 等模板池句)。741 句逐词按词义手写(EN+CN): 名词锚定语义
+ * 场景(squirrel→collect nuts/sheep→counting sheep/cake→a piece of cake), 动词/形
+ * 容词/功能词按含义造句, 校验=词边界(允许规则复数 legs/stars)。MG_VER 75→76。
  * v74(2026-12-10): 词表二次扩容 961→1667 关——新增 A2 词 706 个(962~1667,
  * 用户提供的 A2 词表, 与现役 961 词去重后 706: sure 已在 A1 段剔除), 滑窗/
  * 积分/收集/艾宾浩斯机制零改动自适应; 每词素材与 v67 同构: cn 释义(词光
@@ -218,7 +223,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 75;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 76;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
