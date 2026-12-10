@@ -128,6 +128,14 @@
  * ②鼓励卡三按钮 170@±205→160@±190(距卡边 10→30px, 间距 35→30);
  * win 分支 again 重定位同步 -150(v63 重叠教训: 该处坐标必须与
  * constructor 同步)。纯视觉零逻辑改动。
+ * v69(2026-12-10): 用户「按钮大小以及样式建议参考本关新词和开始本关的
+ * 按钮, 保持一致性」——过关按钮全部对齐关前新词卡规格 250x76/字号 30:
+ * ①底部横幅 下一关/再玩一次 270x70@±150,-545→250x76@±140,-548(距屏边
+ * 95px; y 微调保住 v53「进度列表不碰按钮顶缘 -510」约束); ②鼓励卡按钮
+ * 改两行排布做到同规格: 上排 再听一遍|再玩一次(±135, y-210), 下排
+ * 「听完再走」居中主钮位(解锁换绿「下一关 ▶」, 与新词卡「开始本关 ▶」
+ * 同款; releaseEncGo 重绘同步 250x76); 末关双钮一行 ±135 落 y=-310 与
+ * 新词卡完全同几何; ③MG_VER 68→69。纯视觉零逻辑改动。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip } from 'cc';
@@ -149,7 +157,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 68;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 69;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -338,17 +346,19 @@ export class FlipDemo {
         this.banner.getComponent(UITransform)!.setContentSize(680, 60);
 
         this.next = button(
-            root, 270, 70, '下一关', C.green, C.card, () => this.advance(), 32,
+            root, 250, 76, '下一关', C.green, C.card, () => this.advance(), 30,
         );
         // v62: 下一关挪右手位(用户要求过关后直接连下一关, 右手拇指惯性位);
-        // v68: 300@±170→270@±150 收窄内移(外缘 320→285, 距屏边 40→75 不再贴边)
-        this.next.setPosition(150, -545, 0);
+        // v68: 300@±170→270@±150 收窄内移(距屏边 40→75 不再贴边);
+        // v69: 尺寸样式对齐关前新词卡按钮 250x76/号30(用户要求保持一致),
+        // ±140 距屏边 95px, y=-548 保住 v53「列表不碰按钮顶缘 -510」约束
+        this.next.setPosition(140, -548, 0);
         this.next.active = false;
 
         this.again = button(
-            root, 270, 70, '再玩一次', C.btnSoft, C.ink, () => this.reset(), 32,
+            root, 250, 76, '再玩一次', C.btnSoft, C.ink, () => this.reset(), 30,
         );
-        this.again.setPosition(-150, -545, 0);
+        this.again.setPosition(-140, -548, 0);
         this.again.active = false;
 
         // v43 选关回玩入口: 挪到左上角(原右下角压着「再玩一次」易误触),
@@ -744,11 +754,10 @@ export class FlipDemo {
                 this.bannerLab.string = this.revMode
                     ? '复习完成！' : '第 ' + this.level + ' 关完成！';
                 if (this.level < MAX_LEVEL) this.next.active = true;
-                // v62: 下一关=右手(+150), 再玩一次=左手(-150); 第 220 关只剩
-                // 再玩一次时居中(0)——这里的历史重定位按旧布局写死了 +170,
-                // 会把 again 叠到 next 上盖住下一关, 一并改按新布局
-                // (v63 教训: 此处坐标必须与 constructor 保持同步)
-                this.again.setPosition(this.level < MAX_LEVEL ? -150 : 0, -545, 0);
+                // v62: 下一关=右手(+140), 再玩一次=左手(-140); 末关只剩
+                // 再玩一次时居中(0)——历史重定位坐标必须与 constructor
+                // 保持同步(v63 重叠教训), v69 同步 -140/-548
+                this.again.setPosition(this.level < MAX_LEVEL ? -140 : 0, -548, 0);
                 this.again.active = true;
                 this.banner.active = true;
                 // v43 通关庆祝: 撒花/星星五点爆开
@@ -1968,13 +1977,14 @@ export class FlipDemo {
         }, ms);
     }
 
-    /** v65 放行: 灰锁钮重绘绿底 + 文案换「下一关 ▶」白字 + 脉冲提示可点 */
+    /** v65 放行: 灰锁钮重绘绿底 + 文案换「下一关 ▶」白字 + 脉冲提示可点
+     *  (v69 重绘尺寸同步 250x76, 与 releaseNwGo 同规格) */
     private releaseEncGo(): void {
         if (this.encGoReady || !this.encOv) return;
         this.encGoReady = true;
         if (this.encGo && this.encGo.isValid) {
             const g = this.encGo.getComponent(Graphics);
-            if (g) drawButtonShape(g, 170, 72, C.green);
+            if (g) drawButtonShape(g, 250, 76, C.green);
             pulse(this.encGo);
         }
         if (this.encGoLab && this.encGoLab.isValid) {
@@ -1983,10 +1993,11 @@ export class FlipDemo {
         }
     }
 
-    /** 全屏鼓励卡: 遮罩吞触摸 + 600x760 白卡(标题/英句/中文/新词行/三按钮)。
-     *  三按钮: 🔊 再听(重播不重锁) | 再玩一次(拆卡重开本关) | 听完再走
-     *  (解锁换「下一关 ▶」→ advance 进下关); 第 220 关无下一关: 再玩一次
-     *  居中, 不建解锁钮。 */
+    /** 全屏鼓励卡: 遮罩吞触摸 + 600x760 白卡(标题/英句/中文/新词行/按钮区)。
+     *  v69 按钮 250x76/号30 对齐关前新词卡: 非末关上排 再听一遍(不重锁) |
+     *  再玩一次(拆卡重开本关), 下排「听完再走」居中(解锁换「下一关 ▶」→
+     *  advance 进下关); 末关无下一关: 再听一遍|再玩一次 双钮一行(与新词卡
+     *  同几何), 不建解锁钮。 */
     private showEncourageCard(w: FlipWord): void {
         this.hideEncourageCard();
         const ov = uiNode('enccard');
@@ -2018,18 +2029,24 @@ export class FlipDemo {
             + w.w + ' · ' + w.cn, 28, C.goldDark, true);
         nw.setPosition(0, -110, 0);
         card.addChild(nw);
-        // v68: 170@±205→160@±190(距卡边 10→30px, 三钮间距 35→30 更居中)
-        const re = button(card, 160, 72, '🔊 再听', C.btnSoft, C.ink,
-            () => this.playEncAudio(w), 26);
-        re.setPosition(-190, -240, 0);
+        // v69 按钮规格对齐关前新词卡(用户要求保持一致): 250x76/号30, 双钮 ±135。
+        // 上排(非末关 y=-210): 再听一遍 | 再玩一次; 下排(y=-310)「听完再走」
+        // 居中=主钮位(解锁换绿「下一关 ▶」, 与新词卡「开始本关 ▶」同款);
+        // 末关无解锁钮: 双钮一行落 y=-310 与新词卡完全同几何
+        const re = button(card, 250, 76, '🔊 再听一遍', C.btnSoft, C.ink,
+            () => this.playEncAudio(w), 30);
         const last = this.level >= MAX_LEVEL;
-        const ag = button(card, 160, 72, '再玩一次', C.btnSoft, C.ink,
-            () => { this.hideEncourageCard(); this.reset(); }, 26);
-        ag.setPosition(last ? 0 : -190, -240, 0);
-        if (!last) {
+        const ag = button(card, 250, 76, '再玩一次', C.btnSoft, C.ink,
+            () => { this.hideEncourageCard(); this.reset(); }, 30);
+        if (last) {
+            re.setPosition(-135, -310, 0);
+            ag.setPosition(135, -310, 0);
+        } else {
+            re.setPosition(-135, -210, 0);
+            ag.setPosition(135, -210, 0);
             // 灰锁「听完再走」: 中文翻译播完(releaseEncGo)才重绘绿底换字放行;
             // 未解锁点按只 Toast 提示, 不进下一关
-            const go = button(card, 160, 72, '听完再走', C.btnSoft, C.ink2,
+            const go = button(card, 250, 76, '听完再走', C.btnSoft, C.ink2,
                 () => {
                     if (!this.encGoReady) {
                         Toast.show('先听完鼓励句哦', C.goldDark);
@@ -2037,8 +2054,8 @@ export class FlipDemo {
                     }
                     this.hideEncourageCard();
                     this.advance();
-                }, 26);
-            go.setPosition(190, -240, 0);
+                }, 30);
+            go.setPosition(0, -310, 0);
             this.encGo = go;
             this.encGoLab = go.children[0] ? go.children[0].getComponent(Label) : null;
         }
