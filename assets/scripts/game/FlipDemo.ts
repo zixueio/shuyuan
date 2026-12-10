@@ -129,6 +129,19 @@
  * +词性模板池, 词边界校验全过)/au=词光真人+edge-tts 兜底 37 词, 服务器
  * enc/enczh/cn/tts 音频全量预生成(_images 本轮未配, /sight/imgfile 404 走
  * 占位圈, 后补图即显); MAX_LEVEL 961→1667, MG_VER 73→74。
+ * v75(2026-12-10): 修「换图后大小图不一致」(用户 180 关 about 实报: 卡面
+ * 已是新图, 底部进度条词行小图还是旧图)——同一配图四个展示面(图片卡大图/
+ * 单词卡小图/进度行小图/新词卡)缓存层过期节奏不同: 卡面每轮重建查磁盘缓存
+ * (24h TTL 过期即重下新图), 进度行第一次装载后进 artCache 会话内存整会话
+ * 不复查→卡面新图/进度行旧图。版本贯通解决这一类: ①服务器 /mgapi/gamecfg
+ * 下发 img_epoch(sight_imgs 目录 mtime+文件数指纹, /sight 换图/删图即变),
+ * 开屏接进 Cache.setImgEpoch——版本变整批作废 mgcache/img_* 重取(文件名
+ * 不带 epoch: Cache 被 main/cards 两包各打一份, 版本进名=两份拷贝缓存永不
+ * 共享, wipe 走同一目录两份都能作废), 换图秒级跟随; ②loadRowArt 删
+ * artCache(磁盘缓存命中=本地路径
+ * 解码零网络, 该内存层只留不一致风险无收益), 进度行与卡面同源同拍;
+ * ③Cache.ts 同图并发去重(warmImage/卡面/进度行同拍 miss 只下一次, 免重复
+ * 下载+并发写同路径互踩); MG_VER 74→75。
  * v68(2026-12-10): 用户「过关后再玩一次和下一关按钮过于离页面两边近,
  * 需要居中一些」——①底部横幅按钮 300@±170→270@±150(外缘 320→285,
  * 距屏边 40→75px, 按钮间距 40→30; 下一关右手位语义保留 v62);
@@ -190,7 +203,7 @@ import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
 import { C, uiNode, label, burst, button, getCards, sfx,
          panel, fillRect, loadAudio, drawButtonShape, pulse } from './Theme';
 import { FlipCard, FlipWord } from './FlipCard';
-import { cachedImageSrc, warmImage, cacheStats } from './Cache';
+import { cachedImageSrc, warmImage, cacheStats, setImgEpoch } from './Cache';
 import { SIGHT_WORDS } from './WordData';
 import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
          audioUrl, audioUrlZh, sightImgUrl, encUrl, encZhUrl, flipScore, myInvite,
@@ -205,7 +218,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 74;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 75;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -347,7 +360,9 @@ export class FlipDemo {
     private scores: { [w: string]: number } = {}; // v38 词积分表
     private curWin: FlipWord[] = [];        // v41 当前关词窗(进度列表数据源)
     private progList: Node | null = null;   // v41 底部本关词学习进度列表
-    private artCache: { [k: string]: SpriteFrame } = {}; // v41 词行小图缓存(免重复下载)
+    // v75 artCache(词行小图会话内存缓存)已删: 它整会话不复查, /sight 换图后
+    // 卡面新图/进度行旧图不一致的根因; 词行现与卡面同走磁盘缓存(命中=本地
+    // 路径解码零网络, 无性能损失), 版本 epoch 变化自动跟随新图
 
     constructor(root: Node) {
         this.root = root;
@@ -568,6 +583,9 @@ export class FlipDemo {
                 }
                 saveLocal(CFG_KEY, {wc: this.cfgWin, order: this.cfgOrder});
             }
+            // v75: 服务器卡面图版本(img_epoch)接进缓存层——版本变=整批作废
+            // 重取, /sight 换图秒级跟随; 旧服务器无此字段=清一次旧版遗留文件
+            setImgEpoch(c && c.img_epoch);
             go();
         }).catch(() => go());
         setTimeout(go, 1500);
@@ -1218,29 +1236,17 @@ export class FlipDemo {
 
     /** 词行小图: wx.createImage 直载(真机)→loadRemote(浏览器)→分包兜底,
      *  imgS 盒 contain-fit; 失败留占位金圆(行内已有词+含义)。
-     *  imgN.isValid 守卫: 换关重建列表后旧回调不得触碰已毁节点;
-     *  artCache 缓存 SpriteFrame, 配对刷新不重复下载。 */
+     *  imgN.isValid 守卫: 换关重建列表后旧回调不得触碰已毁节点。
+     *  v75: artCache 会话内存缓存已删——配对刷新重建行走磁盘缓存命中
+     *  (本地路径解码零网络, 无重复下载), 且换图后与卡面同源同拍跟随新图。 */
     private loadRowArt(phN: Node, imgN: Node, sp: Sprite,
         art: string, imgS: number): void {
         if (!art) return;
-        const cached = this.artCache[art];
-        if (cached) {
-            phN.destroy();
-            sp.spriteFrame = cached;
-            // v42 缓存命中与首载同规: 同样 contain-fit ≤imgS
-            // (漏缩放会按原图宽高 setContentSize, 配对刷新重建行时图撑爆)
-            const iw = cached.width || imgS;
-            const ih = cached.height || imgS;
-            const sc = Math.min(imgS / iw, imgS / ih);
-            imgN.getComponent(UITransform)!.setContentSize(
-                Math.round(iw * sc), Math.round(ih * sc));
-            return;
-        }
         const ok = (iw: number, ih: number, sf: SpriteFrame) => {
             if (!imgN.isValid || !this.progList || !this.progList.isValid) return;
-            this.artCache[art] = sf;
             phN.destroy();
             sp.spriteFrame = sf;
+            // contain-fit ≤imgS: 漏缩放会按原图宽高 setContentSize 图撑爆(v42)
             const sc = Math.min(imgS / iw, imgS / ih);
             imgN.getComponent(UITransform)!.setContentSize(
                 Math.round(iw * sc), Math.round(ih * sc));

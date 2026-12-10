@@ -11,7 +11,9 @@
  * 语义, 服务端 max_age 一小时, 端侧放宽到一天): 过期先试刷新, 刷新失败
  * 回退旧缓存, 再不行回退网络 URL(现行为), 三级兜底永不阻塞。
  * 浏览器预览(无 wx)直接回网络 URL。
- */
+ * v75: 服务器版本 img_epoch(gamecfg 下发, 换图/删图即变)——版本变整批作废
+ * img_* 重取, 换图秒级跟随; 另加同图并发去重(warmImage/卡面/进度行同拍
+ * miss 只下一次)。 */
 import { sightImgUrl } from '../api/mgapi';
 
 const TTL = 24 * 3600 * 1000;
@@ -52,8 +54,40 @@ function fileMtime(st: any): number {
     return t;
 }
 
+// v75 卡面图版本号: /mgapi/gamecfg 下发 img_epoch(服务器 sight_imgs 目录
+// mtime+文件数指纹, /sight 换图/删图即变)。版本变化(含首见)即清 mgcache/
+// img_* 整批作废, 下次 cachedImageSrc 必 miss 重取服务器最新图——修「换图后
+// 卡面新图/进度行旧图」一类多展示面不一致(各面缓存层过期节奏不同: 磁盘
+// 24h TTL/进度行 artCache 会话内存/分包 flipart 静态, 换图后新旧交错)。
+// 注意: Cache.ts 被 main(FlipDemo) 与 cards 分包(FlipCard) 各打一份(模块级
+// 状态互不可见), 版本值绝不能进文件名——否则两份拷贝文件名不同缓存永不
+// 共享; wipe 走同一 mgcache 目录, 两份拷贝的文件都能被作废, 文件名保持
+// 旧版不变(跨包共享不破)。
+let imgEpoch = '0';
+let epochSeen = false;
+
+/** 开屏 gamecfg 回来时调用(FlipDemo main 包): 版本变化即清 mgcache/img_*;
+ *  只清 img_ 前缀, 未来其他缓存目录内容不受影响。 */
+export function setImgEpoch(v: any): void {
+    const e = (v === undefined || v === null || v === '') ? '0' : String(v);
+    if (epochSeen && e === imgEpoch) return;
+    imgEpoch = e;
+    epochSeen = true;
+    const fs = fsm();
+    const dir = baseDir();
+    if (!fs || !dir) return;
+    try {
+        const names: string[] = fs.readdirSync(dir);
+        for (const nm of names) {
+            if (nm.indexOf('img_') === 0) {
+                try { fs.unlinkSync(dir + '/' + nm); } catch (_) { /* 竞态忽略 */ }
+            }
+        }
+    } catch (_) { /* 目录不存在=无缓存可清 */ }
+}
+
 function cachePath(art: string, w: number): string {
-    // art 与服务器词库同构([a-z0-9-]), 文件名安全
+    // art 与服务器词库同构([a-z0-9-]), 文件名安全; 固定名(版本失效走 wipe)
     return baseDir() + '/img_' + art + '_w' + w + '.png';
 }
 
@@ -97,9 +131,22 @@ function fetchAndStore(art: string, w: number, path: string,
 /** 缓存命中遥测(v61): mglog level 信标带出, 服务器可直接看命中率 */
 export const cacheStats = { hit: 0, miss: 0 };
 
+/** v75 同图并发去重: 进关 warmImage/卡面/进度行同拍 miss 时只下一次,
+ *  结果共享给全部排队回调(免重复下载, 也避免并发 writeFile 同路径互踩) */
+const pending = new Map<string, Array<(src: string, cached: boolean) => void>>();
+
+function pendingFlush(path: string, src: string, cached: boolean): void {
+    const q = pending.get(path);
+    if (!q) return;
+    pending.delete(path);
+    for (const cb of q) {
+        try { cb(src, cached); } catch (_) { /* 调用方异常互不拖累 */ }
+    }
+}
+
 /**
- * 卡面图取源: 磁盘缓存命中(24h 内)→本地路径; 未命中→下载落盘;
- * 全败→网络 URL(调用方现有超时/本地兜底链保持不变)。只热身不阻塞:
+ * 卡面图取源: 磁盘缓存命中(24h 内)→本地路径; 未命中→下载落盘(同图并发
+ * 去重); 全败→网络 URL(调用方现有超时/本地兜底链保持不变)。只热身不阻塞:
  * cb 一定会被调且带可用的 src。 */
 export function cachedImageSrc(art: string, w: number,
                                cb: (src: string, cached: boolean) => void): void {
@@ -119,7 +166,10 @@ export function cachedImageSrc(art: string, w: number,
         }
     } catch (e) { /* 不存在=未缓存 */ }
     cacheStats.miss += 1;
-    fetchAndStore(art, w, path, cb);
+    const q = pending.get(path);
+    if (q) { q.push(cb); return; }
+    pending.set(path, [cb]);
+    fetchAndStore(art, w, path, (src, cached) => pendingFlush(path, src, cached));
 }
 
 /** 预下载热身(开屏/进关时对当前关+下一关调用, 结果静默) */
