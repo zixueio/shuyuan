@@ -293,14 +293,16 @@ export function audioUrlZh(art: string): string {
 }
 
 /** v65 过关专属鼓励句朗读直链: /atlas/audio/enc/enc-<art>.mp3(英文句,
- *  服务器 edge-tts 预生成, atlas_audio variant 白名单放行 "enc")。 */
+ *  服务器 edge-tts 预生成, atlas_audio variant 白名单放行 "enc")。
+ *  v77: 句子重造后音频文件换内容不换名, ?v=76 突破 Cocos loadRemote
+ *  本机缓存(旧包期间下载的旧句 mp3 同 URL 命中旧缓存=新文字旧语音)。 */
 export function encUrl(art: string): string {
-    return BASE_URL + '/atlas/audio/enc/enc-' + art.toLowerCase() + '.mp3';
+    return BASE_URL + '/atlas/audio/enc/enc-' + art.toLowerCase() + '.mp3?v=76';
 }
 
 /** v65 鼓励句中文翻译朗读直链: /atlas/audio/enc/enczh-<art>.mp3。 */
 export function encZhUrl(art: string): string {
-    return BASE_URL + '/atlas/audio/enc/enczh-' + art.toLowerCase() + '.mp3';
+    return BASE_URL + '/atlas/audio/enc/enczh-' + art.toLowerCase() + '.mp3?v=76';
 }
 
 /**
