@@ -2,9 +2,9 @@
  * 英语争霸 — 关卡宿主(滑动窗口制, 用户定版 2026-11-17;
  * 2026-12-08 用户定版修订: 每关最多 3 词 6 卡(卡阵每行最多 4 张最多 3 行):
  * 每一关新增一个单词, 每个词入关后保留 3 关退出 ——
- * 第 N 关 = 961 词表第 max(1,N-2)..N 个词(共 min(N,3) 词, 最多 6 卡),
- * 全程 961 关; 进度存档 mgapi.saveLocal('flip_prog_v1'){level}, 启动续玩;
- * 过关后「下一关」+「再玩一次」并排(第 961 关只留「再玩一次」)。
+ * 第 N 关 = 1667 词表第 max(1,N-2)..N 个词(共 min(N,3) 词, 最多 6 卡),
+ * 全程 1667 关; 进度存档 mgapi.saveLocal('flip_prog_v1'){level}, 启动续玩;
+ * 过关后「下一关」+「再玩一次」并排(第 1667 关只留「再玩一次」)。
  * 全部盖着, 点哪张翻面都读词(FlipCard playOneShot, 连翻两张都出声);
  * 翻开两卡是同一个词 = 配对成功, 上锁「留下」+ 横幅 + 粒子;
  * 不是一对 = 900ms 后两卡自动翻回再试;
@@ -22,8 +22,8 @@
  * 5/6 档世界校验: 宽 (547+150)*zoom<360(0.46=321 / 0.44=307),
  * 高 (460+200)*zoom<360(0.46=304 / 0.44=290, 横幅 -360 之上不压);
  * 5/6 档逐列人工验: 同词两卡全不同列(防同列一眼看穿)。
- * 数据 = WordData.ts 内联词表(源 resources/data/sight_words.json, 97 级 x
- * 10 词展平 = 961; CLI 构建稳定跳过 resources bundle, 内联随脚本直出);
+ * 数据 = WordData.ts 内联词表(源 resources/data/sight_words.json, 168 级 x
+ * 10 词展平 = 1667; CLI 构建稳定跳过 resources bundle, 内联随脚本直出);
  * 插画 = cards 分包 flipart/{art}.webp(word_prompts.py 220 条批量生成)。
  * v33(2026-12-07): 每关发卡后先弹「本关新词」卡——插画+拼写+中文含义,
  * 自动连播 英音→中文朗读, 点「开始本关」才进关(避免小朋友不认识字)。
@@ -122,6 +122,13 @@
  * /sight/imgfile/<art> 自动跟随), 发音=词光真人+edge-tts 预生成, 鼓励句
  * 741 句逐词定制/模板生成已预生成 enc/enczh 双语朗读; 老玩家进度 prog
  * 天然续接(220 关通关后 advance 直进 221)。
+ * v74(2026-12-10): 词表二次扩容 961→1667 关——新增 A2 词 706 个(962~1667,
+ * 用户提供的 A2 词表, 与现役 961 词去重后 706: sure 已在 A1 段剔除), 滑窗/
+ * 积分/收集/艾宾浩斯机制零改动自适应; 每词素材与 v67 同构: cn 释义(词光
+ * +ECDICT 清洗+53 词手工)/py pypinyin/enc+enc_cn 鼓励句(约 235 句逐词手工
+ * +词性模板池, 词边界校验全过)/au=词光真人+edge-tts 兜底 37 词, 服务器
+ * enc/enczh/cn/tts 音频全量预生成(_images 本轮未配, /sight/imgfile 404 走
+ * 占位圈, 后补图即显); MAX_LEVEL 961→1667, MG_VER 73→74。
  * v68(2026-12-10): 用户「过关后再玩一次和下一关按钮过于离页面两边近,
  * 需要居中一些」——①底部横幅按钮 300@±170→270@±150(外缘 320→285,
  * 距屏边 40→75px, 按钮间距 40→30; 下一关右手位语义保留 v62);
@@ -192,13 +199,13 @@ import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
 import { Toast } from './Toast';
 
 const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 真实进度关(v34 起与屏上关分离)}
-const MAX_LEVEL = 961;             // 961 词全表(220 sight + 95 Dolch名词 + 646 A1)
+const MAX_LEVEL = 1667;            // 1667 词全表(220 sight + 95 Dolch名词 + 646 A1 + 706 A2)
 const WINDOW = 3;                  // 每词保留 3 关(服务器未配置时的默认每关词数)
 const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关词数, order 卡片顺序}
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 73;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 74;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -294,7 +301,7 @@ export class FlipDemo {
     private readonly again: Node;
     private readonly next: Node;
     private readonly pickBtn: Node;         // v34 右下角「选关回玩」常驻按钮
-    private allWords: FlipWord[] = [];      // 961 词全表(97 级展平)
+    private allWords: FlipWord[] = [];      // 1667 词全表(168 级展平)
     private level = 1;                      // 屏上第几关(1 起; v34 回玩时可与真实进度不同)
     private prog = 1;                       // 真实进度关(下一关该玩的关号): 存档/上报/续关全走它
     private zoom = 1;

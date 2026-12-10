@@ -18,11 +18,12 @@ SRC = os.path.join(ROOT, 'assets', 'resources', 'data', 'sight_words.json')
 DST = os.path.join(ROOT, 'assets', 'scripts', 'game', 'WordData.ts')
 
 HEADER = '''/**
- * 961 词全表(220 sight + Dolch95 名词 + 官方A1, tools/expand_word_data.py 扩容),
+ * 1667 词全表(220 sight + Dolch95 名词 + 官方A1 646 + A2 706,
+ * tools/expand_word_data.py / expand_a2.py 扩容),
  * 由 tools/gen_word_data.py 生成, 勿手改。
  * 背景: 微信小游戏 CLI 构建对内建 resources bundle 稳定跳过(计数含零写入),
  * resources.load('data/sight_words') 真机必败 -> 内联随脚本编译, 零异步加载。
- * 源数据 = assets/resources/data/sight_words.json(97 级 x 10 词),
+ * 源数据 = assets/resources/data/sight_words.json(168 级 x 10 词, 末级 6 词),
  * 改词表后重跑: python tools/gen_word_data.py
  */
 import { FlipWord } from './FlipCard';
