@@ -151,6 +151,22 @@
  * 提示 ⚠→⚠️(两处); ×N/100 计数保留(语义非图标); ⑥MG_VER 69→70。
  * 发版纪律: IDE 进程全杀后冷构建再出码, mglog 验 ver(16:34:44 实证
  * v69 已到机)。
+ * v71(2026-12-10): 用户验收 v70 后三处修正——①「下一关」按钮文字改
+ * 「玩下一关」(底部横幅+鼓励卡解锁态两处); ②▶️/◀️/⚠️ 右侧出现小方块
+ * bug: VS16 变体选择符(U+FE0F)在这套渲染器上显示为豆腐块, 全部改用
+ * 天然 emoji 箭头(无需 VS16 直接彩色渲染): 下一关 ▶️→玩下一关 ⏩、
+ * 开始本关 ▶️→开始本关 ⏩、翻页 ◀️/▶️→⏪/⏩ 六处; ⚠️ 回退纯 ⚠(仅
+ * 资源异常诊断行出现, 原始形态无方块); ③喇叭与中文贴合 v70 最终版已
+ * 内联实现, 不再改。MG_VER 70→71。
+ * v72(2026-12-10): 用户继续精调喇叭与译文——「首先是翻译先居中, 不是
+ * 加上喇叭居中。其次翻译和喇叭还是又留空, 没有紧挨着」: ①译文文字
+ * 先居中=改自然宽 Label(overflow NONE 锚点居中=文字正中, 不再把
+ * 「译文+🔊」整体居中顶偏), 长译文按长度缩号(len>=16→26/>=12→30/
+ * 其余 34)替代 SHRINK 盒; ②喇叭零间隙=渲染完成后 scheduleOnce 读
+ * 译文 UITransform 实宽, 把 🔊 子节点钉到 tw/2+0.6×字号 处(贴末字
+ * 右缘, 之前内联字符串方案连空格都删了仍有缝=CJK 标点与 emoji 字形
+ * 自带留白, 只能实测宽度定位); ③点译文或喇叭都触发重播。MG_VER
+ * 71→72。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip } from 'cc';
@@ -172,7 +188,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 70;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 72;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -361,7 +377,7 @@ export class FlipDemo {
         this.banner.getComponent(UITransform)!.setContentSize(680, 60);
 
         this.next = button(
-            root, 250, 76, '下一关', C.green, C.card, () => this.advance(), 30,
+            root, 250, 76, '玩下一关', C.green, C.card, () => this.advance(), 30,
         );
         // v62: 下一关挪右手位(用户要求过关后直接连下一关, 右手拇指惯性位);
         // v68: 300@±170→270@±150 收窄内移(距屏边 40→75 不再贴边);
@@ -605,7 +621,7 @@ export class FlipDemo {
             mgReport('bundle', {ok: !!bundle});
             if (!bundle) {
                 const msg = 'cards包失败 null';
-                this.subLab.string += '  ⚠️' + msg;
+                this.subLab.string += '  ⚠' + msg;
                 Toast.show(msg, C.red);
             }
             // 成功不占屏: 卡翻开后图直接出 = 分包健康, 不打扰
@@ -693,7 +709,7 @@ export class FlipDemo {
         });
         if (bad) {
             const msg = '建卡失败 ' + bad + '/' + this.slots.length;
-            this.subLab.string += '  ⚠️' + msg;
+            this.subLab.string += '  ⚠' + msg;
             Toast.show(msg, C.red);
         }
         // v27 每关收尾上报: 卡建了几个/缺图缺声计数/最近失败原因——扫码后
@@ -931,7 +947,7 @@ export class FlipDemo {
             }
         }
         if (pages > 1) {
-            const prev = button(card, 150, 60, '◀️ 上一页', C.btnSoft, C.ink, () => {
+            const prev = button(card, 150, 60, '⏪ 上一页', C.btnSoft, C.ink, () => {
                 this.pickerPage = this.pickerPage > 1 ? this.pickerPage - 1 : pages;
                 this.showLevelPicker();
             }, 26);
@@ -939,7 +955,7 @@ export class FlipDemo {
             const pg = label('第 ' + this.pickerPage + '/' + pages + ' 页', 26, C.ink2);
             pg.setPosition(0, -210, 0);
             card.addChild(pg);
-            const nx = button(card, 150, 60, '下一页 ▶️', C.btnSoft, C.ink, () => {
+            const nx = button(card, 150, 60, '下一页 ⏩', C.btnSoft, C.ink, () => {
                 this.pickerPage = this.pickerPage < pages ? this.pickerPage + 1 : 1;
                 this.showLevelPicker();
             }, 26);
@@ -1323,7 +1339,7 @@ export class FlipDemo {
                 card.addChild(mc);
             }
             if (pages > 1) {
-                const prev = button(card, 150, 60, '◀️ 上一页', C.btnSoft, C.ink, () => {
+                const prev = button(card, 150, 60, '⏪ 上一页', C.btnSoft, C.ink, () => {
                     this.collPage = this.collPage > 1 ? this.collPage - 1 : pages;
                     this.showCollection();
                 }, 26);
@@ -1331,7 +1347,7 @@ export class FlipDemo {
                 const pg = label('第 ' + this.collPage + '/' + pages + ' 页', 26, C.ink2);
                 pg.setPosition(0, -280, 0);
                 card.addChild(pg);
-                const nx = button(card, 150, 60, '下一页 ▶️', C.btnSoft, C.ink, () => {
+                const nx = button(card, 150, 60, '下一页 ⏩', C.btnSoft, C.ink, () => {
                     this.collPage = this.collPage < pages ? this.collPage + 1 : 1;
                     this.showCollection();
                 }, 26);
@@ -1443,7 +1459,7 @@ export class FlipDemo {
             card.addChild(tip2);
         }
         if (pages > 1) {
-            const prev = button(card, 150, 56, '◀️ 上一页', C.btnSoft, C.ink, () => {
+            const prev = button(card, 150, 56, '⏪ 上一页', C.btnSoft, C.ink, () => {
                 this.lbPage = this.lbPage > 1 ? this.lbPage - 1 : pages;
                 this.showLeaderboard();
             }, 24);
@@ -1451,7 +1467,7 @@ export class FlipDemo {
             const pg = label('第 ' + this.lbPage + '/' + pages + ' 页', 24, C.ink2);
             pg.setPosition(0, -296, 0);
             card.addChild(pg);
-            const nx = button(card, 150, 56, '下一页 ▶️', C.btnSoft, C.ink, () => {
+            const nx = button(card, 150, 56, '下一页 ⏩', C.btnSoft, C.ink, () => {
                 this.lbPage = this.lbPage < pages ? this.lbPage + 1 : 1;
                 this.showLeaderboard();
             }, 24);
@@ -1799,7 +1815,7 @@ export class FlipDemo {
             pulse(this.nwGo);
         }
         if (this.nwGoLab && this.nwGoLab.isValid) {
-            this.nwGoLab.string = '开始本关 ▶️';
+            this.nwGoLab.string = '开始本关 ⏩';
             this.nwGoLab.color = C.card;
         }
     }
@@ -2008,13 +2024,13 @@ export class FlipDemo {
             pulse(this.encGo);
         }
         if (this.encGoLab && this.encGoLab.isValid) {
-            this.encGoLab.string = '下一关 ▶️';
+            this.encGoLab.string = '玩下一关 ⏩';
             this.encGoLab.color = C.card;
         }
     }
 
     /** 全屏鼓励卡: 遮罩吞触摸 + 600x760 白卡(标题/英句/中文+🔊重播/新词行/两钮)。
-     *  v70 按钮区只有「🔁 再玩一次 | 听完再走(解锁换「下一关 ▶」→ advance
+     *  v70 按钮区只有「🔁 再玩一次 | 听完再走(解锁换「玩下一关 ⏩」→ advance
      *  进下关)」两钮, ±135 y=-310 与关前新词卡完全同几何; 重播=中文解释行
      *  右侧 🔊 图标(不重锁); 末关无下一关: 只留 🔁 再玩一次居中。
      *  卡弹出成功时底部横幅双钮隐藏(v70), 页面只留一套按钮。 */
@@ -2038,15 +2054,27 @@ export class FlipDemo {
         (en.getComponent(Label) as Label).overflow = Label.Overflow.SHRINK;
         en.setPosition(0, 130, 0);
         card.addChild(en);
-        // 中文翻译 + 重播入口(v70 定版: 🔊 内联在译文行尾紧挨文字, 随长度
-        // 自适应, 不再单独放节点; 整行可点=重播不重锁, gate=false 同旧
-        // 「再听一遍」语义; 只此一个喇叭图标)
-        const cn = label((w.enc_cn || '') + ' 🔊', 34, C.ink, true);
-        cn.getComponent(UITransform)!.setContentSize(520, 100);
-        (cn.getComponent(Label) as Label).overflow = Label.Overflow.SHRINK;
+        // 中文翻译 + 重播入口(v72 定版: 译文文字先居中——自然宽 Label 锚点
+        // 居中即文字正中; 🔊 作为子节点在渲染后按译文实宽钉到末字右侧,
+        // 零空格零间隙; 长译文缩号防溢出; 点译文或喇叭重播不重锁, gate=
+        // false 同旧「再听一遍」语义; 全卡只此一个喇叭图标)
+        const cnStr = w.enc_cn || '';
+        const cnFs = cnStr.length >= 16 ? 26 : cnStr.length >= 12 ? 30 : 34;
+        const cn = label(cnStr, cnFs, C.ink, true);
         cn.setPosition(0, -20, 0);
         card.addChild(cn);
+        const spk = label('🔊', cnFs, C.ink, true);
+        spk.setPosition(0, 0, 0);
+        cn.addChild(spk);
+        // 渲染完成后按译文实际宽度把喇叭贴到末字右侧(tw/2=文字右缘,
+        // +字号的 0.6 倍≈喇叭字形半宽, 视觉零间隙)
+        this.scheduleOnce(() => {
+            if (!cn.isValid || !spk.isValid || !this.encOv) return;
+            const tw = cn.getComponent(UITransform)!.contentSize.width;
+            spk.setPosition(tw / 2 + cnFs * 0.6, 0);
+        }, 0);
         cn.on(Node.EventType.TOUCH_END, () => this.playEncAudio(w));
+        spk.on(Node.EventType.TOUCH_END, () => this.playEncAudio(w));
         // 新词徽标行(点题: 这句夸的是哪个词); v66 复习关改「复习词」
         const nw = label((this.revMode ? '✨ 复习词 ' : '✨ 本关新词 ')
             + w.w + ' · ' + w.cn, 28, C.goldDark, true);
