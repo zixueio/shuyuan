@@ -158,15 +158,25 @@
  * 开始本关 ▶️→开始本关 ⏩、翻页 ◀️/▶️→⏪/⏩ 六处; ⚠️ 回退纯 ⚠(仅
  * 资源异常诊断行出现, 原始形态无方块); ③喇叭与中文贴合 v70 最终版已
  * 内联实现, 不再改。MG_VER 70→71。
+ * 开始本关 ▶️→开始本关 ⏩、翻页 ◀️/▶️→⏪/⏩ 六处; ⚠️ 回退纯 ⚠(仅
+ * 资源异常诊断行出现, 原始形态无方块); ③喇叭与中文贴合 v70 最终版已
+ * 内联实现, 不再改。MG_VER 70→71。
  * v72(2026-12-10): 用户继续精调喇叭与译文——「首先是翻译先居中, 不是
  * 加上喇叭居中。其次翻译和喇叭还是又留空, 没有紧挨着」: ①译文文字
  * 先居中=改自然宽 Label(overflow NONE 锚点居中=文字正中, 不再把
  * 「译文+🔊」整体居中顶偏), 长译文按长度缩号(len>=16→26/>=12→30/
- * 其余 34)替代 SHRINK 盒; ②喇叭零间隙=渲染完成后 scheduleOnce 读
- * 译文 UITransform 实宽, 把 🔊 子节点钉到 tw/2+0.6×字号 处(贴末字
- * 右缘, 之前内联字符串方案连空格都删了仍有缝=CJK 标点与 emoji 字形
- * 自带留白, 只能实测宽度定位); ③点译文或喇叭都触发重播。MG_VER
- * 71→72。
+ * 其余 34)替代 SHRINK 盒; ②喇叭零间隙=渲染完成后读译文 UITransform
+ * 实宽, 把 🔊 子节点钉到 tw/2+0.6×字号 处(贴末字右缘); ③点译文或
+ * 喇叭都触发重播。MG_VER 71→72。
+ * v73(2026-12-10): 修复 v72 致命回归「过关后鼓励卡整卡消失, 直接下一
+ * 关/鼓励句和翻译都没了」——根因=喇叭定位用了 this.scheduleOnce,
+ * 而 FlipDemo 是普通类不是 Component(esbuild 不做类型检查编译期拦
+ * 不住), 运行时 TypeError 被 showEncourageCard 的 try/catch 吞掉,
+ * 且抛点在 root.addChild(ov) 之前=整卡未上屏, mglog 'enc' 埋点实锤
+ * this.scheduleOnce is not a function ×3。修复=改 setTimeout(50ms)
+ * 轮询等 Label 首帧量出实宽再钉喇叭(tries=10 兜底, isValid+encOv
+ * 守卫防销毁后回调)。教训: 普通类宿主里只用 setTimeout+守卫, 别用
+ * Component 生命周期 API。MG_VER 72→73。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip } from 'cc';
@@ -188,7 +198,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 72;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 73;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -2067,12 +2077,21 @@ export class FlipDemo {
         spk.setPosition(0, 0, 0);
         cn.addChild(spk);
         // 渲染完成后按译文实际宽度把喇叭贴到末字右侧(tw/2=文字右缘,
-        // +字号的 0.6 倍≈喇叭字形半宽, 视觉零间隙)
-        this.scheduleOnce(() => {
-            if (!cn.isValid || !spk.isValid || !this.encOv) return;
-            const tw = cn.getComponent(UITransform)!.contentSize.width;
-            spk.setPosition(tw / 2 + cnFs * 0.6, 0);
-        }, 0);
+        // +字号的 0.6 倍≈喇叭字形半宽, 视觉零间隙)。v73 教训: FlipDemo
+        // 是普通类不是 Component, 没有 scheduleOnce(异常被 try/catch 吞掉
+        // =鼓励卡整卡消失), 改 setTimeout 轮询等 Label 首帧量出实宽
+        const pinSpk = (tries: number) => {
+            setTimeout(() => {
+                if (!cn.isValid || !spk.isValid || !this.encOv) return;
+                const tw = cn.getComponent(UITransform)!.contentSize.width;
+                if (tw > 0) {
+                    spk.setPosition(tw / 2 + cnFs * 0.6, 0);
+                } else if (tries > 0) {
+                    pinSpk(tries - 1);   // Label 未完成布局, 50ms 后再量
+                }
+            }, 50);
+        };
+        pinSpk(10);
         cn.on(Node.EventType.TOUCH_END, () => this.playEncAudio(w));
         spk.on(Node.EventType.TOUCH_END, () => this.playEncAudio(w));
         // 新词徽标行(点题: 这句夸的是哪个词); v66 复习关改「复习词」
