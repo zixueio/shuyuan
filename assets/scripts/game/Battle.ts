@@ -1,6 +1,12 @@
 /**
  * 英语争霸 — 亲友对战(一部手机面对面双人, v84·1211)
  *
+ * v86(2026-12-11): 用户「比赛成绩看怎么弄让两个方向的人都方便看到」——
+ * 打满 10 题的结算卡与红色结束钮的战绩通晒面板都改成双朝向镜像卡:
+ * 上下两张同构卡(560 宽, 中心 ±270), 下卡整卡 angle=180, 面对面两人
+ * 各自正读; 每张卡都带 🔁再来一局/返回开始页 双按钮(功能相同谁够到谁点);
+ * 结算卡=胜负横幅+比分+双方名, 战绩卡=标题/总场次/胜场行/累计比分/
+ * 最近三局; recOv 战绩覆盖层跟踪(结束钮重按先拆旧面板防叠层)。MG_VER 85→86。
  * v85(2026-12-11): 用户验收反馈「玩家 2 这几个字转过去给玩家 2 看,
  * 中间用一个大的 emoji 的圆形结束表情, 不要用文字」——①玩家2 中线标识
  * 整卡 angle=180(名字+分数转过去给对面玩家读; 纯展示节点旋转安全);
@@ -40,7 +46,7 @@ const REC_KEY = 'battle_record_v1';// 累计对战战绩存档
 const ROUNDS = 10;                 // 每局题数
 const ROUND_SEC = 5;               // 每题倒计时秒数
 const OPT_BOX = 150;               // 选项图 contain-fit 框边长(选项卡 220 高上图下中文)
-const MG_VER_BATTLE = 85;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
+const MG_VER_BATTLE = 86;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
 
 function shuffle(a: any[]): void {
     for (let i = a.length - 1; i > 0; i--) {
@@ -93,6 +99,7 @@ export class Battle {
 
     private halves: (HalfUI | null)[] = [null, null];
     private resOv: Node | null = null;      // 结算覆盖层(结束按钮按下时要拆)
+    private recOv: Node | null = null;      // 战绩通晒覆盖层
     private timers: any[] = [];
     private tick: any = null;
 
@@ -560,74 +567,85 @@ export class Battle {
         saveLocal(REC_KEY, r);
     }
 
-    /** 红色结束钮(v84): 冻结当前局(不计成绩), 通晒累计对战成绩 */
+    /** 红色结束钮(v84): 冻结当前局(不计成绩), 通晒累计对战成绩。
+     *  v86: 面板改双朝向镜像卡(面对面两人各自正读, 按钮两卡各一份谁都能点)。 */
     private pressEnd(): void {
         if (!this.alive) return;
         this.clearTimers();          // 停倒计时+未决回调(当前局作废不记档)
         this.phase = 'idle';
         if (this.resOv && this.resOv.isValid) this.resOv.destroy();
         this.resOv = null;
+        if (this.recOv && this.recOv.isValid) this.recOv.destroy();
         this.showRecordPanel();
     }
 
-    /** 累计战绩通晒面板 */
+    /** 累计战绩通晒面板(v86 双朝向镜像卡): 上下两张同构卡, 下卡整卡倒置,
+     *  按钮两卡各一份(功能相同, 面对面谁够到谁点)。 */
     private showRecordPanel(): void {
         const r = this.loadRecord();
         const ov = uiNode('brecord');
         ov.addComponent(UITransform).setContentSize(900, 1500);
         ov.addChild(fillRect(900, 1500, C.mask));
-        const card = panel(600, 700, C.card, 24, true);
+        this.buildRecordCard(ov, 270, false, r);
+        this.buildRecordCard(ov, -270, true, r);
+        this.page!.addChild(ov);
+        this.recOv = ov;
+    }
+
+    /** 一张战绩卡(内容: 标题/总场次/胜场行/累计比分/最近三局/双按钮) */
+    private buildRecordCard(ov: Node, y: number, flipped: boolean,
+                            r: BattleRecord): void {
+        const card = panel(560, 480, C.card, 24, true);
+        card.setPosition(0, y, 0);
+        if (flipped) card.angle = 180;
         ov.addChild(card);
-        const t = label('对战战绩', 42, C.ink, true);
-        t.setPosition(0, 300, 0);
+        popIn(card, flipped ? 0.08 : 0, 0.3);
+        const t = label('对战战绩', 36, C.ink, true);
+        t.setPosition(0, 195, 0);
         card.addChild(t);
-        // 总场次 + 三色胜场行
-        const g = label('总场次 ' + r.games + ' 局', 30, C.ink, true);
-        g.setPosition(0, 228, 0);
+        const g = label('总场次 ' + r.games + ' 局', 28, C.ink, true);
+        g.setPosition(0, 125, 0);
         card.addChild(g);
-        const rowY = 162;
-        const mk = (x: number, txt: string, col: Color): void => {
-            const l = label(txt, 27, col, true);
-            l.setPosition(x, rowY, 0);
-            card.addChild(l);
-        };
-        mk(-200, '玩家1 胜 ' + r.p1w + ' 场', C.math);
-        mk(0, '平局 ' + r.draws + ' 场', C.goldDark);
-        mk(200, '玩家2 胜 ' + r.p2w + ' 场', C.en);
-        // 累计比分
-        const sc = label('累计比分 ' + r.p1sum + ' : ' + r.p2sum, 46, C.ink, true);
-        sc.setPosition(0, 80, 0);
+        const wr = label('玩家1胜 ' + r.p1w + ' · 玩家2胜 ' + r.p2w
+            + ' · 平 ' + r.draws, 23, C.ink2, false);
+        wr.setPosition(0, 70, 0);
+        card.addChild(wr);
+        const sc = label(r.p1sum + ' : ' + r.p2sum, 46, C.ink, true);
+        sc.setPosition(0, 8, 0);
         card.addChild(sc);
-        // 最近五局
-        const his = label('最近战绩', 24, C.ink2, true);
-        his.setPosition(0, 8, 0);
+        const his = label('最近战绩', 20, C.ink2, true);
+        his.setPosition(0, -42, 0);
         card.addChild(his);
         if (r.last.length === 0) {
-            const e = label('还没打完过一局, 开一局吧!', 26, C.ink2, false);
-            e.setPosition(0, -46, 0);
+            const e = label('还没打完过一局', 24, C.ink2, false);
+            e.setPosition(0, -92, 0);
             card.addChild(e);
         } else {
-            const start = Math.max(1, r.last.length <= 5
-                ? r.games - r.last.length + 1 : r.games - 4);
-            r.last.forEach((it, i) => {
+            const start = Math.max(1, r.games - r.last.length + 1);
+            const show = r.last.slice(-3);
+            show.forEach((it, i) => {
                 const w = it.p1 > it.p2 ? '玩家1胜'
                     : (it.p2 > it.p1 ? '玩家2胜' : '平局');
-                const l = label('第 ' + (start + i) + ' 局  '
-                    + it.p1 + ' : ' + it.p2 + '  ' + w, 25, C.ink, false);
-                l.setPosition(0, -60 - i * 44, 0);
+                const l = label('第 ' + (start + i) + ' 局 ' + it.p1 + ':'
+                    + it.p2 + ' ' + w, 22, C.ink, false);
+                l.setPosition(0, -80 - i * 34, 0);
                 card.addChild(l);
             });
         }
-        button(card, 250, 76, '🔁 再来一局', C.green, C.card,
-            () => { ov.destroy(); this.restartBattle(); }, 30)
-            .setPosition(-135, -290, 0);
-        button(card, 250, 76, '返回开始页', C.btnSoft, C.ink,
-            () => this.exit(), 30)
-            .setPosition(135, -290, 0);
-        this.page!.addChild(ov);
-        popIn(card, 0, 0.3);
+        button(card, 240, 72, '🔁 再来一局', C.green, C.card,
+            () => {
+                if (ov.isValid) ov.destroy();
+                this.recOv = null;
+                this.restartBattle();
+            }, 26)
+            .setPosition(-128, -195, 0);
+        button(card, 240, 72, '返回开始页', C.btnSoft, C.ink,
+            () => this.exit(), 26)
+            .setPosition(128, -195, 0);
     }
 
+    /** 打满 10 题结算(v86 双朝向镜像卡): 胜负横幅+比分+双按钮上下两张,
+     *  面对面两人各自正读各自操作。 */
     private endBattle(): void {
         this.phase = 'idle';
         this.recordBattle();
@@ -635,32 +653,11 @@ export class Battle {
         const ov = uiNode('bresult');
         ov.addComponent(UITransform).setContentSize(900, 1500);
         ov.addChild(fillRect(900, 1500, C.mask));
-        const card = panel(560, 520, C.card, 24, true);
-        ov.addChild(card);
-        const draw = this.p1 === this.p2;
-        const win = draw ? '平局!' : (this.p1 > this.p2 ? '玩家1 获胜!' : '玩家2 获胜!');
-        const col = draw ? C.goldDark : (this.p1 > this.p2 ? C.math : C.en);
-        // 胜负横幅双朝向(面对面两人各自正读); 比分/按钮居中
-        const mkBanner = (y: number, flipped: boolean): void => {
-            const b = label(win, 46, col, true);
-            b.setPosition(0, y, 0);
-            if (flipped) b.angle = 180;
-            card.addChild(b);
-        };
-        mkBanner(150, false);
-        mkBanner(-150, true);
-        const sc = label(this.p1 + ' : ' + this.p2, 60, C.ink, true);
-        sc.setPosition(0, 0, 0);
-        card.addChild(sc);
-        button(card, 250, 76, '🔁 再来一局', C.green, C.card,
-            () => { ov.destroy(); this.restartBattle(); }, 30)
-            .setPosition(-135, -195, 0);
-        button(card, 250, 76, '返回开始页', C.btnSoft, C.ink, () => this.exit(), 30)
-            .setPosition(135, -195, 0);
+        this.buildResultCard(ov, 270, false);
+        this.buildResultCard(ov, -270, true);
         this.page!.addChild(ov);
         this.resOv = ov;
-        popIn(card, 0, 0.3);
-        if (!draw) {
+        if (this.p1 !== this.p2) {
             burst(this.page!, new Vec3(0, 0, 0), [C.gold, C.green, C.math, C.en], 18);
             sfx('clear');
         } else {
@@ -668,11 +665,43 @@ export class Battle {
         }
     }
 
+    /** 一张结算卡(内容: 胜负横幅/比分/双方名/双按钮) */
+    private buildResultCard(ov: Node, y: number, flipped: boolean): void {
+        const draw = this.p1 === this.p2;
+        const win = draw ? '平局!' : (this.p1 > this.p2 ? '玩家1 获胜!' : '玩家2 获胜!');
+        const col = draw ? C.goldDark : (this.p1 > this.p2 ? C.math : C.en);
+        const card = panel(560, 460, C.card, 24, true);
+        card.setPosition(0, y, 0);
+        if (flipped) card.angle = 180;
+        ov.addChild(card);
+        popIn(card, flipped ? 0.08 : 0, 0.3);
+        const b = label(win, 44, col, true);
+        b.setPosition(0, 175, 0);
+        card.addChild(b);
+        const sc = label(this.p1 + ' : ' + this.p2, 56, C.ink, true);
+        sc.setPosition(0, 80, 0);
+        card.addChild(sc);
+        const nm = label('玩家1        玩家2', 22, C.ink2, false);
+        nm.setPosition(0, 28, 0);
+        card.addChild(nm);
+        button(card, 240, 72, '🔁 再来一局', C.green, C.card,
+            () => {
+                if (ov.isValid) ov.destroy();
+                this.resOv = null;
+                this.restartBattle();
+            }, 26)
+            .setPosition(-128, -160, 0);
+        button(card, 240, 72, '返回开始页', C.btnSoft, C.ink, () => this.exit(), 26)
+            .setPosition(128, -160, 0);
+    }
+
     /** 重开一局: 清结算/战绩覆盖层与每题残留, 分数清零重新发题 */
     private restartBattle(): void {
         this.clearTimers();
         if (this.resOv && this.resOv.isValid) this.resOv.destroy();
         this.resOv = null;
+        if (this.recOv && this.recOv.isValid) this.recOv.destroy();
+        this.recOv = null;
         for (const s of [0, 1] as (0 | 1)[]) {
             const ui = this.halves[s];
             if (ui) {
