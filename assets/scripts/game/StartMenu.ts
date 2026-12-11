@@ -34,12 +34,25 @@ export class StartMenu {
         const cov = Math.max(vs.width / 720, vs.height / 1280);
         skinSprite(bgf, 'bg_main', Math.ceil(720 * cov), Math.ceil(1280 * cov));
 
+        // 图标+双语标题(v90): 🏆 奖杯图标 + 主标题 + 英文副标题 + 中文标签副题
+        const icon = label('🏆', 60, C.gold, true);
+        icon.setPosition(0, 478, 0);
+        page.addChild(icon);
+
         const title = label('英 语 争 霸', 64, C.ink, true);
-        title.setPosition(0, 400, 0);
+        title.setPosition(0, 398, 0);
         page.addChild(title);
 
-        const sub = label('翻卡学词 · 同屏对战', 28, C.ink2, false);
-        sub.setPosition(0, 330, 0);
+        const enSub = label('English Battle', 30, C.goldDark, true);
+        enSub.setPosition(0, 330, 0);
+        page.addChild(enSub);
+
+        // 中文副题做成圆角小标签(capsule pill)
+        const tag = panel(340, 56, C.band, 28);
+        tag.setPosition(0, 264, 0);
+        page.addChild(tag);
+        const sub = label('翻卡学词 · 同屏对战', 24, C.ink2, false);
+        sub.setPosition(0, 264, 0);
         page.addChild(sub);
 
         // 进度行: 本地进度关 = 已学到的词位(对战出题池就是这些词)
@@ -47,7 +60,7 @@ export class StartMenu {
         const lv = saved && typeof saved.level === 'number' && saved.level >= 1
             ? Math.floor(saved.level) : 1;
         const prog = label('已闯到第 ' + lv + ' 关 · 对战只用学过的词', 26, C.goldDark, true);
-        prog.setPosition(0, 268, 0);
+        prog.setPosition(0, 198, 0);
         page.addChild(prog);
 
         const goBtn = button(page, 440, 110, '⏩ 开始闯关', C.green, C.card,
@@ -64,11 +77,12 @@ export class StartMenu {
         vsDesc.setPosition(0, -148, 0);
         page.addChild(vsDesc);
 
-        const ver = label('v87', 20, C.ink2, false);
+        const ver = label('v88', 20, C.ink2, false);
         ver.setPosition(305, -605, 0);
         page.addChild(ver);
 
-        popIn(title, 0, 0.3);
+        popIn(icon, 0, 0.3);
+        popIn(title, 0.05, 0.3);
         floatUp(goBtn, 0.1);
         floatUp(vsBtn, 0.18);
         floatUp(goDesc, 0.14);
