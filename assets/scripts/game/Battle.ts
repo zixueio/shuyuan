@@ -30,7 +30,7 @@ const PROG_KEY = 'flip_prog_v1';   // 与 FlipDemo.ts 同源
 const ROUNDS = 10;                 // 每局题数
 const ROUND_SEC = 5;               // 每题倒计时秒数
 const OPT_BOX = 150;               // 选项图 contain-fit 框边长(选项卡 220 高上图下中文)
-const MG_VER_BATTLE = 80;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
+const MG_VER_BATTLE = 81;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
 
 function shuffle(a: any[]): void {
     for (let i = a.length - 1; i > 0; i--) {
@@ -39,9 +39,9 @@ function shuffle(a: any[]): void {
     }
 }
 
-/** 半屏 UI 句柄(上下两块结构同构, 下块整体 angle=180 面对面) */
+/** 半屏 UI 句柄(上下两块结构同构, 下块各元素镜像摆位+内容单独倒置) */
 interface HalfUI {
-    host: Node;
+    chip: Node | null;
     wordLab: Label | null;
     opts: Node[];
     cdLab: Label | null;
@@ -133,25 +133,28 @@ export class Battle {
         this.root.addChild(page);
     }
 
-    /** 一块半屏(640 高近似正方形): 玩家1(side 0)=线下半屏 angle=180,
-     *  玩家2(side 1)=线上半屏正放(v80 用户定版换位, 文字方向不变)。
-     *  局部 y+ = 该玩家视角的上方(远离中线)。 */
+    /** 一块半屏(640 高近似正方形): 玩家1(side 0)=线下, 玩家2(side 1)=线上
+     *  (v80 用户定版)。v81 结构加固: 容器不再整体旋转——两半屏的**带触摸
+     *  处理器的节点全部保持不旋转**(词板/选项按钮), 只把无触摸的装饰节点
+     *  (玩家卡)与纯内容节点(文字/图片 label/sprite)单独 angle=180 倒置,
+     *  摆位镜像到绝对坐标——触摸命中区全部轴对齐, 从根上排除倒置半屏
+     *  点不了的可能(用户报「目前是无法操作的」)。 */
     private buildHalf(side: 0 | 1): HalfUI {
         const page = this.page!;
-        const host = uiNode('half' + side);
-        host.setPosition(0, side === 0 ? -320 : 320, 0);
-        if (side === 0) host.angle = 180;   // 面对面: 玩家1 下半屏倒置
-        page.addChild(host);
+        const top = side === 1;             // 玩家2 上半正放; 玩家1 下半倒置
+        const py = (y: number): number => top ? 320 + y : -320 - y;
+        const flip = top ? 0 : 180;         // 该玩家内容的倒置角
         const col = side === 0 ? C.math : C.en;
         const name = side === 0 ? '玩家1' : '玩家2';
-        const ui: HalfUI = { host, wordLab: null, opts: [], cdLab: null,
+        const ui: HalfUI = { chip: null, wordLab: null, opts: [], cdLab: null,
             roundLab: null, sLab: null };
 
-        // 玩家卡: 名字+分数(顶部居中)
+        // 玩家卡(半屏远端居中): 无触摸处理器, 整卡旋转安全
         const chip = panel(240, 70, C.card, 16, true);
         chip.name = 'chip';
-        chip.setPosition(0, 272, 0);
-        host.addChild(chip);
+        chip.setPosition(0, py(272), 0);
+        if (!top) chip.angle = 180;
+        page.addChild(chip);
         const nm = label(name, 24, col, true);
         nm.setPosition(-58, 0, 0);
         chip.addChild(nm);
@@ -159,12 +162,14 @@ export class Battle {
         sc.setPosition(70, 0, 0);
         chip.addChild(sc);
         ui.sLab = sc.getComponent(Label);
+        ui.chip = chip;
 
-        // 词板: 学过的词大字(点板重听发音)
+        // 词板: 学过的词大字(点板重听发音); 板不旋转, 字倒置
         const wp = panel(440, 150, C.card, 20, true);
-        wp.setPosition(0, 140, 0);
-        host.addChild(wp);
+        wp.setPosition(0, py(140), 0);
+        page.addChild(wp);
         const wl = label('', 76, C.en, true);
+        wl.angle = flip;
         wl.getComponent(Label)!.overflow = Label.Overflow.SHRINK;
         wl.getComponent(UITransform)!.setContentSize(400, 110);
         wp.addChild(wl);
@@ -173,19 +178,20 @@ export class Battle {
             if (this.alive && this.ans) this.playWord(this.ans);
         });
 
-        // 三个图片选项槽位(每题重建按钮): 180x180 @ x -240/0/+240, y -60
-        // (槽位本体在 renderRound 重建, 这里只留空)
+        // 三个选项卡槽位(每题重建, 见 renderOptions): 180x220 @x ±240/0
 
-        // 倒计时+题号(靠中线, 该玩家视角读数)
+        // 倒计时+题号(靠中线, 该玩家视角读数; 纯 label 直接倒置)
         const cd = label('', 56, C.green, true);
-        cd.setPosition(0, -225, 0);
+        cd.setPosition(0, py(-225), 0);
+        cd.angle = flip;
         cd.getComponent(Label)!.overflow = Label.Overflow.SHRINK;
         cd.getComponent(UITransform)!.setContentSize(100, 80);
-        host.addChild(cd);
+        page.addChild(cd);
         ui.cdLab = cd.getComponent(Label);
         const rl = label('', 22, C.ink2, false);
-        rl.setPosition(0, -285, 0);
-        host.addChild(rl);
+        rl.setPosition(0, py(-285), 0);
+        rl.angle = flip;
+        page.addChild(rl);
         ui.roundLab = rl.getComponent(Label);
 
         return ui;
@@ -277,21 +283,26 @@ export class Battle {
         }
     }
 
-    /** 一侧的三个选项卡(配图+中文释义, 整容器挂 host, 每题销毁重建):
-     *  卡 180x220 @y -70: 图 contain-fit 150 在上半(局部 +20), 中文在下方
-     *  (局部 -78, SHRINK 防长释义溢出)。 */
+    /** 一侧的三个选项卡(配图+中文释义, 直挂 page, 每题销毁重建):
+     *  卡 180x220: 图 contain-fit 150 在上半(局部 +20), 中文在下方(局部 -78,
+     *  SHRINK 防长释义溢出); 下半屏的图/中文内容节点各自 angle=180 倒置,
+     *  按钮本体不旋转(触摸区轴对齐)。 */
     private renderOptions(side: 0 | 1, words: FlipWord[]): void {
         const ui = this.halves[side]!;
         for (const b of ui.opts) {
             if (b.isValid) b.destroy();
         }
         ui.opts = [];
+        const top = side === 1;
+        const py = (y: number): number => top ? 320 + y : -320 - y;
+        const flip = top ? 0 : 180;
         const xs = [-240, 0, 240];
         words.forEach((w, i) => {
-            const b = button(ui.host, 180, 220, '', C.card, C.ink,
+            const b = button(this.page!, 180, 220, '', C.card, C.ink,
                 () => this.onTap(side, b, w), 20);
-            b.setPosition(xs[i], -70, 0);
+            b.setPosition(xs[i], py(-70), 0);
             const imgN = uiNode('art');
+            imgN.angle = flip;
             imgN.addComponent(UITransform).setContentSize(OPT_BOX, OPT_BOX);
             imgN.setPosition(0, 20, 0);
             const sp = imgN.addComponent(Sprite);
@@ -299,6 +310,7 @@ export class Battle {
             b.addChild(imgN);
             this.loadBattleArt(sp, imgN, w.art);
             const cn = label(w.cn, 26, C.ink, true);
+            cn.angle = flip;
             cn.getComponent(Label)!.overflow = Label.Overflow.SHRINK;
             cn.getComponent(UITransform)!.setContentSize(164, 44);
             cn.setPosition(0, -78, 0);
@@ -310,6 +322,8 @@ export class Battle {
     private onTap(side: 0 | 1, btn: Node, w: FlipWord): void {
         if (!this.alive || this.phase !== 'play' || this.locked[side] || !this.ans) return;
         if (w.w === this.ans.w) {
+            // 谁先选出谁赢(v81): 只亮选定者自己一侧的卡, 对方侧不再连带点亮
+            // (v79 的两侧亮绿被用户看成「一个选了什么另一个也选什么」)
             this.phase = 'reveal';
             this.locked = [true, true];
             this.stopTick();
@@ -320,8 +334,7 @@ export class Battle {
             burst(this.page!, new Vec3(0, side === 0 ? -60 : 60, 0),
                 [C.gold, C.green, side === 0 ? C.math : C.en], 14);
             this.floatPlus(side);
-            this.revealCorrect();   // 对方一侧也亮出正确图(学习)
-            this.later(1000, () => this.nextRound());
+            this.later(1100, () => this.nextRound());
         } else {
             this.locked[side] = true;
             this.paintBtn(btn, C.red, C.card);
@@ -381,7 +394,7 @@ export class Battle {
         const ui = this.halves[side];
         if (!ui) return;
         if (ui.sLab) ui.sLab.string = String(side === 0 ? this.p1 : this.p2);
-        const chip = ui.host.children.find(ch => ch.name === 'chip');
+        const chip = ui.chip;
         if (chip && chip.isValid) pulse(chip);
     }
 
