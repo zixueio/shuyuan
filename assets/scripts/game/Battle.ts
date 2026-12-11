@@ -30,7 +30,7 @@ const PROG_KEY = 'flip_prog_v1';   // 与 FlipDemo.ts 同源
 const ROUNDS = 10;                 // 每局题数
 const ROUND_SEC = 5;               // 每题倒计时秒数
 const OPT_BOX = 150;               // 选项图 contain-fit 框边长(选项卡 220 高上图下中文)
-const MG_VER_BATTLE = 81;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
+const MG_VER_BATTLE = 83;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
 
 function shuffle(a: any[]): void {
     for (let i = a.length - 1; i > 0; i--) {
@@ -133,27 +133,26 @@ export class Battle {
         this.root.addChild(page);
     }
 
-    /** 一块半屏(640 高近似正方形): 玩家1(side 0)=线下, 玩家2(side 1)=线上
-     *  (v80 用户定版)。v81 结构加固: 容器不再整体旋转——两半屏的**带触摸
-     *  处理器的节点全部保持不旋转**(词板/选项按钮), 只把无触摸的装饰节点
-     *  (玩家卡)与纯内容节点(文字/图片 label/sprite)单独 angle=180 倒置,
-     *  摆位镜像到绝对坐标——触摸命中区全部轴对齐, 从根上排除倒置半屏
-     *  点不了的可能(用户报「目前是无法操作的」)。 */
+    /** 一块半屏(640 高近似正方形): 位置与文字方向解耦(v83 用户定版)——
+     *  位置维持 v80: 玩家1(side 0)=线下, 玩家2(side 1)=线上; 文字方向互换:
+     *  线下半屏(玩家1)内容正放(flip=0), 线上半屏(玩家2)内容倒置(flip=180)。
+     *  v81 触摸结构加固保留: 带触摸处理器的节点全部不旋转, 仅纯内容节点
+     *  单独 angle=180, 摆位镜像到绝对坐标, 命中区轴对齐。 */
     private buildHalf(side: 0 | 1): HalfUI {
         const page = this.page!;
-        const top = side === 1;             // 玩家2 上半正放; 玩家1 下半倒置
-        const py = (y: number): number => top ? 320 + y : -320 - y;
-        const flip = top ? 0 : 180;         // 该玩家内容的倒置角
+        const below = side === 0;           // 玩家1 线下(位置 v80 定版不动)
+        const py = (y: number): number => below ? -320 - y : 320 + y;
+        const flip = below ? 0 : 180;       // v83: 文字方向互换(线下正放/线上倒置)
         const col = side === 0 ? C.math : C.en;
         const name = side === 0 ? '玩家1' : '玩家2';
         const ui: HalfUI = { chip: null, wordLab: null, opts: [], cdLab: null,
             roundLab: null, sLab: null };
 
-        // 玩家卡(半屏远端居中): 无触摸处理器, 整卡旋转安全
+        // 玩家卡(半屏远端居中): 无触摸处理器, 整卡随该半屏文字方向旋转
         const chip = panel(240, 70, C.card, 16, true);
         chip.name = 'chip';
         chip.setPosition(0, py(272), 0);
-        if (!top) chip.angle = 180;
+        chip.angle = flip;
         page.addChild(chip);
         const nm = label(name, 24, col, true);
         nm.setPosition(-58, 0, 0);
@@ -285,7 +284,7 @@ export class Battle {
 
     /** 一侧的三个选项卡(配图+中文释义, 直挂 page, 每题销毁重建):
      *  卡 180x220: 图 contain-fit 150 在上半(局部 +20), 中文在下方(局部 -78,
-     *  SHRINK 防长释义溢出); 下半屏的图/中文内容节点各自 angle=180 倒置,
+     *  SHRINK 防长释义溢出); 内容方向按该半屏 flip(线下正放/线上倒置 v83),
      *  按钮本体不旋转(触摸区轴对齐)。 */
     private renderOptions(side: 0 | 1, words: FlipWord[]): void {
         const ui = this.halves[side]!;
@@ -293,9 +292,9 @@ export class Battle {
             if (b.isValid) b.destroy();
         }
         ui.opts = [];
-        const top = side === 1;
-        const py = (y: number): number => top ? 320 + y : -320 - y;
-        const flip = top ? 0 : 180;
+        const below = side === 0;
+        const py = (y: number): number => below ? -320 - y : 320 + y;
+        const flip = below ? 0 : 180;
         const xs = [-240, 0, 240];
         words.forEach((w, i) => {
             const b = button(this.page!, 180, 220, '', C.card, C.ink,
@@ -401,7 +400,7 @@ export class Battle {
     private floatPlus(side: 0 | 1): void {
         const f = label('+1', 44, C.goldDark, true);
         f.setPosition(0, side === 0 ? -40 : 40, 0);
-        if (side === 0) f.angle = 180;   // 面对面: 玩家1(下侧)浮字倒置
+        if (side === 1) f.angle = 180;   // 面对面: 玩家2(线上)浮字倒置
         this.page!.addChild(f);
         floatUp(f, 0, 26);
         this.later(700, () => { if (f.isValid) f.destroy(); });
