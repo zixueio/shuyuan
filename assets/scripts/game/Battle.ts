@@ -29,8 +29,8 @@ import { loadLocal, audioUrl, sightImgUrl, afterLogin, getProgress, mgReport } f
 const PROG_KEY = 'flip_prog_v1';   // 与 FlipDemo.ts 同源
 const ROUNDS = 10;                 // 每局题数
 const ROUND_SEC = 5;               // 每题倒计时秒数
-const OPT_BOX = 160;               // 选项图 contain-fit 框边长
-const MG_VER_BATTLE = 79;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
+const OPT_BOX = 150;               // 选项图 contain-fit 框边长(选项卡 220 高上图下中文)
+const MG_VER_BATTLE = 80;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
 
 function shuffle(a: any[]): void {
     for (let i = a.length - 1; i > 0; i--) {
@@ -133,13 +133,14 @@ export class Battle {
         this.root.addChild(page);
     }
 
-    /** 一块半屏(640 高近似正方形): side 0=上半正放(玩家1), side 1=下半
-     *  整体 angle=180(玩家2 面对面)。局部 y+ = 该玩家视角的上方(远离中线)。 */
+    /** 一块半屏(640 高近似正方形): 玩家1(side 0)=线下半屏 angle=180,
+     *  玩家2(side 1)=线上半屏正放(v80 用户定版换位, 文字方向不变)。
+     *  局部 y+ = 该玩家视角的上方(远离中线)。 */
     private buildHalf(side: 0 | 1): HalfUI {
         const page = this.page!;
         const host = uiNode('half' + side);
-        host.setPosition(0, side === 0 ? 320 : -320, 0);
-        if (side === 1) host.angle = 180;   // 面对面: 下半屏倒置
+        host.setPosition(0, side === 0 ? -320 : 320, 0);
+        if (side === 0) host.angle = 180;   // 面对面: 玩家1 下半屏倒置
         page.addChild(host);
         const col = side === 0 ? C.math : C.en;
         const name = side === 0 ? '玩家1' : '玩家2';
@@ -276,7 +277,9 @@ export class Battle {
         }
     }
 
-    /** 一侧的三个图片选项(整容器挂 host, 每题销毁重建) */
+    /** 一侧的三个选项卡(配图+中文释义, 整容器挂 host, 每题销毁重建):
+     *  卡 180x220 @y -70: 图 contain-fit 150 在上半(局部 +20), 中文在下方
+     *  (局部 -78, SHRINK 防长释义溢出)。 */
     private renderOptions(side: 0 | 1, words: FlipWord[]): void {
         const ui = this.halves[side]!;
         for (const b of ui.opts) {
@@ -285,15 +288,21 @@ export class Battle {
         ui.opts = [];
         const xs = [-240, 0, 240];
         words.forEach((w, i) => {
-            const b = button(ui.host, 180, 180, '', C.card, C.ink,
+            const b = button(ui.host, 180, 220, '', C.card, C.ink,
                 () => this.onTap(side, b, w), 20);
-            b.setPosition(xs[i], -60, 0);
+            b.setPosition(xs[i], -70, 0);
             const imgN = uiNode('art');
             imgN.addComponent(UITransform).setContentSize(OPT_BOX, OPT_BOX);
+            imgN.setPosition(0, 20, 0);
             const sp = imgN.addComponent(Sprite);
             sp.sizeMode = Sprite.SizeMode.CUSTOM;
             b.addChild(imgN);
             this.loadBattleArt(sp, imgN, w.art);
+            const cn = label(w.cn, 26, C.ink, true);
+            cn.getComponent(Label)!.overflow = Label.Overflow.SHRINK;
+            cn.getComponent(UITransform)!.setContentSize(164, 44);
+            cn.setPosition(0, -78, 0);
+            b.addChild(cn);
             ui.opts.push(b);
         });
     }
@@ -308,7 +317,7 @@ export class Battle {
             else { this.p2 += 1; this.setScore(1); }
             this.paintBtn(btn, C.green, C.card);
             sfx('right');
-            burst(this.page!, new Vec3(0, side === 0 ? 60 : -60, 0),
+            burst(this.page!, new Vec3(0, side === 0 ? -60 : 60, 0),
                 [C.gold, C.green, side === 0 ? C.math : C.en], 14);
             this.floatPlus(side);
             this.revealCorrect();   // 对方一侧也亮出正确图(学习)
@@ -378,8 +387,8 @@ export class Battle {
 
     private floatPlus(side: 0 | 1): void {
         const f = label('+1', 44, C.goldDark, true);
-        f.setPosition(0, side === 0 ? 40 : -40, 0);
-        if (side === 1) f.angle = 180;   // 面对面: 下侧浮字倒置
+        f.setPosition(0, side === 0 ? -40 : 40, 0);
+        if (side === 0) f.angle = 180;   // 面对面: 玩家1(下侧)浮字倒置
         this.page!.addChild(f);
         floatUp(f, 0, 26);
         this.later(700, () => { if (f.isValid) f.destroy(); });
