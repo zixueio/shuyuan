@@ -1,6 +1,11 @@
 /**
  * 英语争霸 — 亲友对战(一部手机面对面双人, v84·1211)
  *
+ * v85(2026-12-11): 用户验收反馈「玩家 2 这几个字转过去给玩家 2 看,
+ * 中间用一个大的 emoji 的圆形结束表情, 不要用文字」——①玩家2 中线标识
+ * 整卡 angle=180(名字+分数转过去给对面玩家读; 纯展示节点旋转安全);
+ * ②红色文字结束钮改大号 🛑 停止表情(84px, 150x150 隐形命中区, 无文字),
+ * 点按=结束通晒战绩(战绩面板含 返回开始页 承接退出语义)。MG_VER 84→85。
  * 用户定版(v83→v84 布局重排): ①选词卡片放到最下面=每半屏最外端(各自玩家
  * 视角的屏幕底边); ②玩家 1/2 标识放到中线, 一左一右(玩家1 左/玩家2 右,
  * 屏幕正立方向); ③中间改红色「结束」按钮; ④按下通晒累计对战成绩——战绩
@@ -35,7 +40,7 @@ const REC_KEY = 'battle_record_v1';// 累计对战战绩存档
 const ROUNDS = 10;                 // 每局题数
 const ROUND_SEC = 5;               // 每题倒计时秒数
 const OPT_BOX = 150;               // 选项图 contain-fit 框边长(选项卡 220 高上图下中文)
-const MG_VER_BATTLE = 84;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
+const MG_VER_BATTLE = 85;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
 
 function shuffle(a: any[]): void {
     for (let i = a.length - 1; i > 0; i--) {
@@ -140,11 +145,13 @@ export class Battle {
         ver.setPosition(305, -620, 0);
         page.addChild(ver);
 
-        // 中线一排(v84): 玩家1 标识(左) | 红色结束钮(中) | 玩家2 标识(右)
-        const mkBadge = (side: 0 | 1, x: number): void => {
+        // 中线一排(v85): 玩家1 标识(左, 正立) | 大号🛑结束表情(中, 无文字) |
+        // 玩家2 标识(右, 整卡转 180° 给对面玩家看——纯展示节点旋转安全)
+        const mkBadge = (side: 0 | 1, x: number, flipped: boolean): void => {
             const badge = panel(200, 64, C.card, 16, true);
             badge.name = 'chip';
             badge.setPosition(x, 0, 0);
+            if (flipped) badge.angle = 180;   // 玩家2: 转过去给对面玩家读
             page.addChild(badge);
             const nm = label(side === 0 ? '玩家1' : '玩家2', 22,
                 side === 0 ? C.math : C.en, true);
@@ -158,10 +165,15 @@ export class Battle {
             ui.sLab = sc.getComponent(Label);
             this.halves[side] = ui;
         };
-        mkBadge(0, -185);
-        button(page, 150, 64, '结束', C.red, C.card, () => this.pressEnd(), 30)
-            .setPosition(0, 0, 0);
-        mkBadge(1, 185);
+        mkBadge(0, -185, false);
+        const endHit = uiNode('endbtn');
+        endHit.addComponent(UITransform).setContentSize(150, 150);
+        endHit.setPosition(0, 0, 0);
+        const endEm = label('🛑', 84, C.ink, true);
+        endHit.addChild(endEm);
+        endHit.on(Node.EventType.TOUCH_END, () => this.pressEnd());
+        page.addChild(endHit);
+        mkBadge(1, 185, true);
 
         this.halves[0] = Object.assign(this.halves[0] || { opts: [] } as HalfUI,
             this.buildHalf(0));
