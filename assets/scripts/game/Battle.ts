@@ -1,17 +1,20 @@
 /**
- * 英语争霸 — 亲友对战(一部手机面对面双人, v79·1211)
+ * 英语争霸 — 亲友对战(一部手机面对面双人, v84·1211)
  *
- * 用户定版(v78 验收反馈两处改版): ①分割线=把屏幕长方形横割成上下两个
- * 近似正方形, 下半屏整体旋转 180°——手机平放两人面对面, 各自半屏都是正的;
- * ②选项要有图, 且是前面学过的词的示意——同一个学过的词, 三张已学词配图
- * 三选一(一对二错, 两侧各自洗牌), 看词选图。
- * 规则不变: 5 秒倒计时先点对的一方得 1 分; 点错本题禁手对方可继续答;
- * 超时/双错两侧亮绿正确图后进下一题; 10 题结算胜负, 再来一局/回开始页。
- * 词池=已学词(有配图优先, 与主线同源 PROG_KEY; 登录后服务器进度只抬不降
- * 下一局生效)。配图走 /sight/imgfile 磁盘缓存链(cachedImageSrc 384px 变体
- * 与主线卡面同键——主线玩过的词全部缓存命中零下载), 加载链照搬 FlipCard
- * 成熟三级: 分包 flipart 先上屏→wx.createImage 直载(浏览器预览 loadRemote)
- * →占位圈兜底。
+ * 用户定版(v83→v84 布局重排): ①选词卡片放到最下面=每半屏最外端(各自玩家
+ * 视角的屏幕底边); ②玩家 1/2 标识放到中线, 一左一右(玩家1 左/玩家2 右,
+ * 屏幕正立方向); ③中间改红色「结束」按钮; ④按下通晒累计对战成绩——战绩
+ * 本地累计存档(battle_record_v1: 总场次/双方胜场/平局/累计比分/最近五局),
+ * 对局正常打完也自动记入; 结束面板给 再来一局/返回开始页。
+ * 规则不变: 位置=玩家1 线下/玩家2 线上; 文字方向=线下正放/线上倒置;
+ * 同一个学过的词三张「前面学过的词」配图+中文三选一(两侧各自洗牌),
+ * 5 秒倒计时先点对的一方得 1 分且只亮自己一侧, 点错本题禁手, 超时/双错
+ * 两侧亮绿正确卡后进下一题; 10 题结算胜负。
+ * 词池=已学词(有配图优先, PROG_KEY 与主线同源, 服务器进度只抬不降下一局
+ * 生效); 配图走 /sight/imgfile 磁盘缓存 384 变体与主线卡面同键, 加载链照搬
+ * FlipCard 三级(分包 flipart 先上屏→wx.createImage→浏览器 loadRemote→占位圈)。
+ * 触摸加固(v81 保留): 带触摸处理器的节点全部不旋转, 仅纯内容节点按各自
+ * flip 倒置, 摆位镜像到绝对坐标, 命中区轴对齐。
  * 主线零改动: 独立页面由 Boot 开始页二选一进入, 退出整体销毁回开始页。
  * 教训沿用: 普通类宿主只用 setTimeout/setInterval + alive 守卫(v73)。
  */
@@ -24,13 +27,15 @@ import {
 import { FlipWord } from './FlipCard';
 import { SIGHT_WORDS } from './WordData';
 import { cachedImageSrc, warmImage } from './Cache';
-import { loadLocal, audioUrl, sightImgUrl, afterLogin, getProgress, mgReport } from '../api/mgapi';
+import { loadLocal, saveLocal, audioUrl, sightImgUrl,
+         afterLogin, getProgress, mgReport } from '../api/mgapi';
 
 const PROG_KEY = 'flip_prog_v1';   // 与 FlipDemo.ts 同源
+const REC_KEY = 'battle_record_v1';// 累计对战战绩存档
 const ROUNDS = 10;                 // 每局题数
 const ROUND_SEC = 5;               // 每题倒计时秒数
 const OPT_BOX = 150;               // 选项图 contain-fit 框边长(选项卡 220 高上图下中文)
-const MG_VER_BATTLE = 83;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
+const MG_VER_BATTLE = 84;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
 
 function shuffle(a: any[]): void {
     for (let i = a.length - 1; i > 0; i--) {
@@ -39,9 +44,20 @@ function shuffle(a: any[]): void {
     }
 }
 
-/** 半屏 UI 句柄(上下两块结构同构, 下块各元素镜像摆位+内容单独倒置) */
+/** 累计对战战绩(本地存档) */
+interface BattleRecord {
+    games: number;   // 打完的总局数
+    p1w: number;     // 玩家1 胜场
+    p2w: number;     // 玩家2 胜场
+    draws: number;   // 平局场
+    p1sum: number;   // 玩家1 累计得分
+    p2sum: number;   // 玩家2 累计得分
+    last: { p1: number; p2: number }[];   // 最近五局比分
+}
+
+/** 半屏 UI 句柄(上下两块结构同构, 下块内容正放/上块倒置——v83) */
 interface HalfUI {
-    chip: Node | null;
+    chip: Node | null;      // 中线玩家标识卡(pulse 用)
     wordLab: Label | null;
     opts: Node[];
     cdLab: Label | null;
@@ -71,6 +87,7 @@ export class Battle {
     private ans: FlipWord | null = null;
 
     private halves: (HalfUI | null)[] = [null, null];
+    private resOv: Node | null = null;      // 结算覆盖层(结束按钮按下时要拆)
     private timers: any[] = [];
     private tick: any = null;
 
@@ -107,7 +124,7 @@ export class Battle {
         this.later(600, () => this.nextRound());
     }
 
-    /** 页面骨架: 背景 + 中线横割两个近似正方形(下半旋转 180 面对面) + 中缝退出 */
+    /** 页面骨架: 背景 + 中线横割 + 中线一排(玩家1标识|红色结束钮|玩家2标识) */
     private buildShell(): void {
         this.alive = true;
         const page = this.page = uiNode('battle');
@@ -119,53 +136,62 @@ export class Battle {
         dv.setPosition(0, 0, 0);
         page.addChild(dv);
 
-        // 中缝退出按钮(骑在线上, 两人都够得着)
-        button(page, 150, 54, '退出', C.btnSoft, C.ink, () => this.exit(), 26)
-            .setPosition(0, 0, 0);
-
         const ver = label('v' + MG_VER_BATTLE, 20, C.ink2, false);
         ver.setPosition(305, -620, 0);
         page.addChild(ver);
 
-        this.halves[0] = this.buildHalf(0);
-        this.halves[1] = this.buildHalf(1);
+        // 中线一排(v84): 玩家1 标识(左) | 红色结束钮(中) | 玩家2 标识(右)
+        const mkBadge = (side: 0 | 1, x: number): void => {
+            const badge = panel(200, 64, C.card, 16, true);
+            badge.name = 'chip';
+            badge.setPosition(x, 0, 0);
+            page.addChild(badge);
+            const nm = label(side === 0 ? '玩家1' : '玩家2', 22,
+                side === 0 ? C.math : C.en, true);
+            nm.setPosition(-48, 0, 0);
+            badge.addChild(nm);
+            const sc = label('0', 32, C.ink, true);
+            sc.setPosition(56, 0, 0);
+            badge.addChild(sc);
+            const ui = this.halves[side] || ({ opts: [] } as HalfUI);
+            ui.chip = badge;
+            ui.sLab = sc.getComponent(Label);
+            this.halves[side] = ui;
+        };
+        mkBadge(0, -185);
+        button(page, 150, 64, '结束', C.red, C.card, () => this.pressEnd(), 30)
+            .setPosition(0, 0, 0);
+        mkBadge(1, 185);
+
+        this.halves[0] = Object.assign(this.halves[0] || { opts: [] } as HalfUI,
+            this.buildHalf(0));
+        this.halves[1] = Object.assign(this.halves[1] || { opts: [] } as HalfUI,
+            this.buildHalf(1));
 
         this.root.addChild(page);
     }
 
-    /** 一块半屏(640 高近似正方形): 位置与文字方向解耦(v83 用户定版)——
-     *  位置维持 v80: 玩家1(side 0)=线下, 玩家2(side 1)=线上; 文字方向互换:
-     *  线下半屏(玩家1)内容正放(flip=0), 线上半屏(玩家2)内容倒置(flip=180)。
-     *  v81 触摸结构加固保留: 带触摸处理器的节点全部不旋转, 仅纯内容节点
-     *  单独 angle=180, 摆位镜像到绝对坐标, 命中区轴对齐。 */
-    private buildHalf(side: 0 | 1): HalfUI {
+    /** 一块半屏(640 高近似正方形): 位置与文字方向解耦(v83)——玩家1 线下
+     *  内容正放, 玩家2 线上倒置。v84 布局: 选词卡片挪到最外端(各自玩家视角
+     *  的屏幕底边), 词板靠中, 倒计时在词板与中线之间。v81 触摸加固保留:
+     *  带触摸处理器的节点全部不旋转, 仅纯内容节点单独倒置。 */
+    private buildHalf(side: 0 | 1): Partial<HalfUI> {
         const page = this.page!;
         const below = side === 0;           // 玩家1 线下(位置 v80 定版不动)
         const py = (y: number): number => below ? -320 - y : 320 + y;
-        const flip = below ? 0 : 180;       // v83: 文字方向互换(线下正放/线上倒置)
-        const col = side === 0 ? C.math : C.en;
-        const name = side === 0 ? '玩家1' : '玩家2';
-        const ui: HalfUI = { chip: null, wordLab: null, opts: [], cdLab: null,
-            roundLab: null, sLab: null };
+        const flip = below ? 0 : 180;       // v83: 文字方向(线下正放/线上倒置)
+        const ui: Partial<HalfUI> = {};
 
-        // 玩家卡(半屏远端居中): 无触摸处理器, 整卡随该半屏文字方向旋转
-        const chip = panel(240, 70, C.card, 16, true);
-        chip.name = 'chip';
-        chip.setPosition(0, py(272), 0);
-        chip.angle = flip;
-        page.addChild(chip);
-        const nm = label(name, 24, col, true);
-        nm.setPosition(-58, 0, 0);
-        chip.addChild(nm);
-        const sc = label('0', 38, C.ink, true);
-        sc.setPosition(70, 0, 0);
-        chip.addChild(sc);
-        ui.sLab = sc.getComponent(Label);
-        ui.chip = chip;
+        // 题号(靠中线上方小字)
+        const rl = label('', 22, C.ink2, false);
+        rl.setPosition(0, py(-270), 0);
+        rl.angle = flip;
+        page.addChild(rl);
+        ui.roundLab = rl.getComponent(Label);
 
-        // 词板: 学过的词大字(点板重听发音); 板不旋转, 字倒置
+        // 词板: 学过的词大字(点板重听发音); 板不旋转, 字随半屏方向
         const wp = panel(440, 150, C.card, 20, true);
-        wp.setPosition(0, py(140), 0);
+        wp.setPosition(0, py(-70), 0);
         page.addChild(wp);
         const wl = label('', 76, C.en, true);
         wl.angle = flip;
@@ -177,21 +203,14 @@ export class Battle {
             if (this.alive && this.ans) this.playWord(this.ans);
         });
 
-        // 三个选项卡槽位(每题重建, 见 renderOptions): 180x220 @x ±240/0
-
-        // 倒计时+题号(靠中线, 该玩家视角读数; 纯 label 直接倒置)
+        // 倒计时(词板与选词卡之间)
         const cd = label('', 56, C.green, true);
-        cd.setPosition(0, py(-225), 0);
+        cd.setPosition(0, py(-200), 0);
         cd.angle = flip;
         cd.getComponent(Label)!.overflow = Label.Overflow.SHRINK;
         cd.getComponent(UITransform)!.setContentSize(100, 80);
         page.addChild(cd);
         ui.cdLab = cd.getComponent(Label);
-        const rl = label('', 22, C.ink2, false);
-        rl.setPosition(0, py(-285), 0);
-        rl.angle = flip;
-        page.addChild(rl);
-        ui.roundLab = rl.getComponent(Label);
 
         return ui;
     }
@@ -283,9 +302,8 @@ export class Battle {
     }
 
     /** 一侧的三个选项卡(配图+中文释义, 直挂 page, 每题销毁重建):
-     *  卡 180x220: 图 contain-fit 150 在上半(局部 +20), 中文在下方(局部 -78,
-     *  SHRINK 防长释义溢出); 内容方向按该半屏 flip(线下正放/线上倒置 v83),
-     *  按钮本体不旋转(触摸区轴对齐)。 */
+     *  v84 卡挪到半屏最外端(各自玩家视角的屏幕底边) local +130; 卡 180x220
+     *  上图下中文, 内容随半屏方向, 按钮本体不旋转(触摸区轴对齐)。 */
     private renderOptions(side: 0 | 1, words: FlipWord[]): void {
         const ui = this.halves[side]!;
         for (const b of ui.opts) {
@@ -299,7 +317,7 @@ export class Battle {
         words.forEach((w, i) => {
             const b = button(this.page!, 180, 220, '', C.card, C.ink,
                 () => this.onTap(side, b, w), 20);
-            b.setPosition(xs[i], py(-70), 0);
+            b.setPosition(xs[i], py(130), 0);
             const imgN = uiNode('art');
             imgN.angle = flip;
             imgN.addComponent(UITransform).setContentSize(OPT_BOX, OPT_BOX);
@@ -321,8 +339,7 @@ export class Battle {
     private onTap(side: 0 | 1, btn: Node, w: FlipWord): void {
         if (!this.alive || this.phase !== 'play' || this.locked[side] || !this.ans) return;
         if (w.w === this.ans.w) {
-            // 谁先选出谁赢(v81): 只亮选定者自己一侧的卡, 对方侧不再连带点亮
-            // (v79 的两侧亮绿被用户看成「一个选了什么另一个也选什么」)
+            // 谁先选出谁赢: 只亮选定者自己一侧的卡(v81)
             this.phase = 'reveal';
             this.locked = [true, true];
             this.stopTick();
@@ -330,7 +347,7 @@ export class Battle {
             else { this.p2 += 1; this.setScore(1); }
             this.paintBtn(btn, C.green, C.card);
             sfx('right');
-            burst(this.page!, new Vec3(0, side === 0 ? -60 : 60, 0),
+            burst(this.page!, new Vec3(0, side === 0 ? -250 : 250, 0),
                 [C.gold, C.green, side === 0 ? C.math : C.en], 14);
             this.floatPlus(side);
             this.later(1100, () => this.nextRound());
@@ -399,7 +416,7 @@ export class Battle {
 
     private floatPlus(side: 0 | 1): void {
         const f = label('+1', 44, C.goldDark, true);
-        f.setPosition(0, side === 0 ? -40 : 40, 0);
+        f.setPosition(0, side === 0 ? -250 : 250, 0);
         if (side === 1) f.angle = 180;   // 面对面: 玩家2(线上)浮字倒置
         this.page!.addChild(f);
         floatUp(f, 0, 26);
@@ -503,10 +520,105 @@ export class Battle {
         imgN.addChild(q);
     }
 
-    /* ---------- 结算/退出 ---------- */
+    /* ---------- 战绩累计与结算/结束(v84) ---------- */
+
+    /** 读累计战绩(无/坏档给零档) */
+    private loadRecord(): BattleRecord {
+        const d = loadLocal(REC_KEY) as BattleRecord | null;
+        if (d && typeof d.games === 'number' && d.last) {
+            return { games: d.games || 0, p1w: d.p1w || 0, p2w: d.p2w || 0,
+                draws: d.draws || 0, p1sum: d.p1sum || 0, p2sum: d.p2sum || 0,
+                last: d.last || [] };
+        }
+        return { games: 0, p1w: 0, p2w: 0, draws: 0,
+            p1sum: 0, p2sum: 0, last: [] };
+    }
+
+    /** 一局打完自动记入累计战绩 */
+    private recordBattle(): void {
+        const r = this.loadRecord();
+        r.games += 1;
+        if (this.p1 > this.p2) r.p1w += 1;
+        else if (this.p2 > this.p1) r.p2w += 1;
+        else r.draws += 1;
+        r.p1sum += this.p1;
+        r.p2sum += this.p2;
+        r.last.push({p1: this.p1, p2: this.p2});
+        if (r.last.length > 5) r.last = r.last.slice(-5);
+        saveLocal(REC_KEY, r);
+    }
+
+    /** 红色结束钮(v84): 冻结当前局(不计成绩), 通晒累计对战成绩 */
+    private pressEnd(): void {
+        if (!this.alive) return;
+        this.clearTimers();          // 停倒计时+未决回调(当前局作废不记档)
+        this.phase = 'idle';
+        if (this.resOv && this.resOv.isValid) this.resOv.destroy();
+        this.resOv = null;
+        this.showRecordPanel();
+    }
+
+    /** 累计战绩通晒面板 */
+    private showRecordPanel(): void {
+        const r = this.loadRecord();
+        const ov = uiNode('brecord');
+        ov.addComponent(UITransform).setContentSize(900, 1500);
+        ov.addChild(fillRect(900, 1500, C.mask));
+        const card = panel(600, 700, C.card, 24, true);
+        ov.addChild(card);
+        const t = label('对战战绩', 42, C.ink, true);
+        t.setPosition(0, 300, 0);
+        card.addChild(t);
+        // 总场次 + 三色胜场行
+        const g = label('总场次 ' + r.games + ' 局', 30, C.ink, true);
+        g.setPosition(0, 228, 0);
+        card.addChild(g);
+        const rowY = 162;
+        const mk = (x: number, txt: string, col: Color): void => {
+            const l = label(txt, 27, col, true);
+            l.setPosition(x, rowY, 0);
+            card.addChild(l);
+        };
+        mk(-200, '玩家1 胜 ' + r.p1w + ' 场', C.math);
+        mk(0, '平局 ' + r.draws + ' 场', C.goldDark);
+        mk(200, '玩家2 胜 ' + r.p2w + ' 场', C.en);
+        // 累计比分
+        const sc = label('累计比分 ' + r.p1sum + ' : ' + r.p2sum, 46, C.ink, true);
+        sc.setPosition(0, 80, 0);
+        card.addChild(sc);
+        // 最近五局
+        const his = label('最近战绩', 24, C.ink2, true);
+        his.setPosition(0, 8, 0);
+        card.addChild(his);
+        if (r.last.length === 0) {
+            const e = label('还没打完过一局, 开一局吧!', 26, C.ink2, false);
+            e.setPosition(0, -46, 0);
+            card.addChild(e);
+        } else {
+            const start = Math.max(1, r.last.length <= 5
+                ? r.games - r.last.length + 1 : r.games - 4);
+            r.last.forEach((it, i) => {
+                const w = it.p1 > it.p2 ? '玩家1胜'
+                    : (it.p2 > it.p1 ? '玩家2胜' : '平局');
+                const l = label('第 ' + (start + i) + ' 局  '
+                    + it.p1 + ' : ' + it.p2 + '  ' + w, 25, C.ink, false);
+                l.setPosition(0, -60 - i * 44, 0);
+                card.addChild(l);
+            });
+        }
+        button(card, 250, 76, '🔁 再来一局', C.green, C.card,
+            () => { ov.destroy(); this.restartBattle(); }, 30)
+            .setPosition(-135, -290, 0);
+        button(card, 250, 76, '返回开始页', C.btnSoft, C.ink,
+            () => this.exit(), 30)
+            .setPosition(135, -290, 0);
+        this.page!.addChild(ov);
+        popIn(card, 0, 0.3);
+    }
 
     private endBattle(): void {
         this.phase = 'idle';
+        this.recordBattle();
         mgReport('battle', {phase: 'end', p1: this.p1, p2: this.p2, ver: MG_VER_BATTLE});
         const ov = uiNode('bresult');
         ov.addComponent(UITransform).setContentSize(900, 1500);
@@ -528,11 +640,13 @@ export class Battle {
         const sc = label(this.p1 + ' : ' + this.p2, 60, C.ink, true);
         sc.setPosition(0, 0, 0);
         card.addChild(sc);
-        button(card, 250, 76, '🔁 再来一局', C.green, C.card, () => this.restart(ov), 30)
+        button(card, 250, 76, '🔁 再来一局', C.green, C.card,
+            () => { ov.destroy(); this.restartBattle(); }, 30)
             .setPosition(-135, -195, 0);
         button(card, 250, 76, '返回开始页', C.btnSoft, C.ink, () => this.exit(), 30)
             .setPosition(135, -195, 0);
         this.page!.addChild(ov);
+        this.resOv = ov;
         popIn(card, 0, 0.3);
         if (!draw) {
             burst(this.page!, new Vec3(0, 0, 0), [C.gold, C.green, C.math, C.en], 18);
@@ -542,9 +656,11 @@ export class Battle {
         }
     }
 
-    private restart(ov: Node): void {
+    /** 重开一局: 清结算/战绩覆盖层与每题残留, 分数清零重新发题 */
+    private restartBattle(): void {
         this.clearTimers();
-        if (ov.isValid) ov.destroy();
+        if (this.resOv && this.resOv.isValid) this.resOv.destroy();
+        this.resOv = null;
         for (const s of [0, 1] as (0 | 1)[]) {
             const ui = this.halves[s];
             if (ui) {

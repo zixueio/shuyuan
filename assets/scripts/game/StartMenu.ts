@@ -64,7 +64,7 @@ export class StartMenu {
         vsDesc.setPosition(0, -148, 0);
         page.addChild(vsDesc);
 
-        const ver = label('v83', 20, C.ink2, false);
+        const ver = label('v84', 20, C.ink2, false);
         ver.setPosition(305, -605, 0);
         page.addChild(ver);
 
