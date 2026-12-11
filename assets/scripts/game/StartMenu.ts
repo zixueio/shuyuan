@@ -1,0 +1,84 @@
+/**
+ * 英语争霸 — 开始页面(v78·1211 亲友对战配套)
+ *
+ * 启动/对战退出的模式选择页, 两个入口:
+ *   ⏩ 开始闯关 -> 常规主线(FlipDemo, 零改动)
+ *   👥 亲友对战 -> 同屏对战(Battle: 一部手机中间划线, 左右各一名玩家,
+ *      同一个学过的词 + 三选一, 5 秒倒计时先答对得分)
+ * 从对战退出回本页; 常规闯关一去不回(主线内无返回入口, 与旧行为一致)。
+ * 进度只读本地存档(与 FlipDemo 同源 PROG_KEY 'flip_prog_v1'), 零网络零阻塞。
+ */
+import { Node, view } from 'cc';
+import {
+    C, uiNode, label, fillRect, skinSprite, button, popIn, floatUp,
+} from './Theme';
+import { loadLocal } from '../api/mgapi';
+
+const PROG_KEY = 'flip_prog_v1';   // 与 FlipDemo.ts 同源
+
+export class StartMenu {
+    private page: Node | null = null;
+
+    constructor(
+        private readonly root: Node,
+        private readonly onRegular: () => void,
+        private readonly onBattle: () => void,
+    ) {}
+
+    show(): void {
+        this.hide();
+        const page = this.page = uiNode('startmenu');
+        const bgf = fillRect(2000, 3000, C.bg);
+        page.addChild(bgf);
+        const vs = view.getVisibleSize();
+        const cov = Math.max(vs.width / 720, vs.height / 1280);
+        skinSprite(bgf, 'bg_main', Math.ceil(720 * cov), Math.ceil(1280 * cov));
+
+        const title = label('英 语 争 霸', 64, C.ink, true);
+        title.setPosition(0, 400, 0);
+        page.addChild(title);
+
+        const sub = label('翻卡学词 · 同屏对战', 28, C.ink2, false);
+        sub.setPosition(0, 330, 0);
+        page.addChild(sub);
+
+        // 进度行: 本地进度关 = 已学到的词位(对战出题池就是这些词)
+        const saved = loadLocal(PROG_KEY) as { level?: number } | null;
+        const lv = saved && typeof saved.level === 'number' && saved.level >= 1
+            ? Math.floor(saved.level) : 1;
+        const prog = label('已闯到第 ' + lv + ' 关 · 对战只用学过的词', 26, C.goldDark, true);
+        prog.setPosition(0, 268, 0);
+        page.addChild(prog);
+
+        const goBtn = button(page, 440, 110, '⏩ 开始闯关', C.green, C.card,
+            () => { this.hide(); this.onRegular(); }, 40);
+        goBtn.setPosition(0, 130, 0);
+        const goDesc = label('继续闯关收集词卡', 24, C.ink2, false);
+        goDesc.setPosition(0, 52, 0);
+        page.addChild(goDesc);
+
+        const vsBtn = button(page, 440, 110, '👥 亲友对战', C.en, C.card,
+            () => { this.hide(); this.onBattle(); }, 40);
+        vsBtn.setPosition(0, -70, 0);
+        const vsDesc = label('同一部手机 · 两人各占一边比反应', 24, C.ink2, false);
+        vsDesc.setPosition(0, -148, 0);
+        page.addChild(vsDesc);
+
+        const ver = label('v78', 20, C.ink2, false);
+        ver.setPosition(305, -605, 0);
+        page.addChild(ver);
+
+        popIn(title, 0, 0.3);
+        floatUp(goBtn, 0.1);
+        floatUp(vsBtn, 0.18);
+        floatUp(goDesc, 0.14);
+        floatUp(vsDesc, 0.22);
+
+        this.root.addChild(page);
+    }
+
+    hide(): void {
+        if (this.page && this.page.isValid) this.page.destroy();
+        this.page = null;
+    }
+}

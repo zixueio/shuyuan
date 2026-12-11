@@ -14,6 +14,8 @@ import {
 import { C, uiNode, label } from './game/Theme';
 import { Store } from './game/Store';
 import { FlipDemo } from './game/FlipDemo';
+import { StartMenu } from './game/StartMenu';
+import { Battle } from './game/Battle';
 import { Toast } from './game/Toast';
 import { mgReport } from './api/mgapi';
 
@@ -107,9 +109,19 @@ export class Boot extends Component {
                 mgReport('boot', {phase: 'store_init_fail',
                     msg: String((e && (e.message || e.stack)) || e).slice(0, 200)});
             });
-            // 临时: 英语争霸样卡确认宿主(用户确认卡面后换回 SightJump 正式玩法)
-            new FlipDemo(root).startInit();
-            mgReport('boot', {phase: 'flipdemo'});
+            // v78: 开始页二选一——常规闯关走 FlipDemo 主线(零改动), 亲友对战
+            // 走 Battle 同屏对战(退出回开始页)
+            const menu = new StartMenu(root,
+                () => {
+                    new FlipDemo(root).startInit();
+                    mgReport('boot', {phase: 'flipdemo'});
+                },
+                () => {
+                    new Battle(root, () => menu.show()).start();
+                    mgReport('boot', {phase: 'battle'});
+                });
+            menu.show();
+            mgReport('boot', {phase: 'menu'});
         } catch (e: any) {
             mgReport('boot', {phase: 'assemble_fail',
                 msg: String(e && (e.message || e.stack) || e).slice(0, 300)});
