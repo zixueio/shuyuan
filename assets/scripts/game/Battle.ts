@@ -1,35 +1,52 @@
 /**
- * 英语争霸 — 亲友对战(一部手机同屏双人, v78·1211)
+ * 英语争霸 — 亲友对战(一部手机面对面双人, v79·1211)
  *
- * 用户定版: 一部手机中间划线, 两侧各一名玩家; 每题双方同看一个「学过的词」
- * + 各自三个中文释义选项(一对一错错, 两侧各自洗牌), 5 秒倒计时, 谁先点对
- * 谁那边得 1 分; 点错的一方本题禁手, 对方可继续作答; 都不中/都错亮绿正确
- * 答案后进下一题; 10 题打完结算胜负, 可再来一局或回开始页。
- * 词源=已学词(本地进度 prog 内的词表前段, 与主线同源 PROG_KEY; 登录后服务
- * 器进度只抬不降, 下一局生效)。干扰项=已学词的中文释义, 不足 3 词从全表借。
+ * 用户定版(v78 验收反馈两处改版): ①分割线=把屏幕长方形横割成上下两个
+ * 近似正方形, 下半屏整体旋转 180°——手机平放两人面对面, 各自半屏都是正的;
+ * ②选项要有图, 且是前面学过的词的示意——同一个学过的词, 三张已学词配图
+ * 三选一(一对二错, 两侧各自洗牌), 看词选图。
+ * 规则不变: 5 秒倒计时先点对的一方得 1 分; 点错本题禁手对方可继续答;
+ * 超时/双错两侧亮绿正确图后进下一题; 10 题结算胜负, 再来一局/回开始页。
+ * 词池=已学词(有配图优先, 与主线同源 PROG_KEY; 登录后服务器进度只抬不降
+ * 下一局生效)。配图走 /sight/imgfile 磁盘缓存链(cachedImageSrc 384px 变体
+ * 与主线卡面同键——主线玩过的词全部缓存命中零下载), 加载链照搬 FlipCard
+ * 成熟三级: 分包 flipart 先上屏→wx.createImage 直载(浏览器预览 loadRemote)
+ * →占位圈兜底。
  * 主线零改动: 独立页面由 Boot 开始页二选一进入, 退出整体销毁回开始页。
- * 教训沿用: 普通类宿主只用 setTimeout/setInterval + alive 守卫(绝不用
- * Component 生命周期 API, v73 三连炸教训)。
+ * 教训沿用: 普通类宿主只用 setTimeout/setInterval + alive 守卫(v73)。
  */
-import { Node, Label, Color, UITransform, Graphics, Vec3 } from 'cc';
+import { Node, Label, Color, UITransform, Graphics, Vec3,
+         Sprite, SpriteFrame, Texture2D, ImageAsset, assetManager } from 'cc';
 import {
     C, uiNode, label, panel, fillRect, button, drawButtonShape,
-    burst, pulse, floatUp, sfx, loadAudio, popIn,
+    burst, pulse, floatUp, sfx, loadAudio, popIn, getCards,
 } from './Theme';
 import { FlipWord } from './FlipCard';
 import { SIGHT_WORDS } from './WordData';
-import { loadLocal, audioUrl, afterLogin, getProgress, mgReport } from '../api/mgapi';
+import { cachedImageSrc, warmImage } from './Cache';
+import { loadLocal, audioUrl, sightImgUrl, afterLogin, getProgress, mgReport } from '../api/mgapi';
 
 const PROG_KEY = 'flip_prog_v1';   // 与 FlipDemo.ts 同源
 const ROUNDS = 10;                 // 每局题数
 const ROUND_SEC = 5;               // 每题倒计时秒数
-const MG_VER_BATTLE = 78;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
+const OPT_BOX = 160;               // 选项图 contain-fit 框边长
+const MG_VER_BATTLE = 79;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
 
 function shuffle(a: any[]): void {
     for (let i = a.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         const t = a[i]; a[i] = a[j]; a[j] = t;
     }
+}
+
+/** 半屏 UI 句柄(上下两块结构同构, 下块整体 angle=180 面对面) */
+interface HalfUI {
+    host: Node;
+    wordLab: Label | null;
+    opts: Node[];
+    cdLab: Label | null;
+    roundLab: Label | null;
+    sLab: Label | null;
 }
 
 export class Battle {
@@ -39,7 +56,7 @@ export class Battle {
     private alive = false;
 
     private allWords: FlipWord[] = [];  // 1667 词全表
-    private pool: FlipWord[] = [];      // 已学词(答案池)
+    private pool: FlipWord[] = [];      // 已学词(答案池, 有配图优先)
     private order: FlipWord[] = [];     // 本局出题顺序(洗牌循环)
     private oi = 0;
     private lastW: string | null = null;
@@ -53,13 +70,7 @@ export class Battle {
     private cd = ROUND_SEC;
     private ans: FlipWord | null = null;
 
-    private sideN: (Node | null)[] = [null, null];   // 两侧每题整容器(换题整体销毁)
-    private opts: Node[][] = [[], []];               // 每侧选项按钮(亮答案重绘用)
-    private pc: (Node | null)[] = [null, null];      // 玩家卡(pulse 用)
-    private sLab: (Label | null)[] = [null, null];   // 分数 Label
-    private cdLab: Label | null = null;              // 倒计时
-    private roundLab: Label | null = null;           // 第 N/10 题
-
+    private halves: (HalfUI | null)[] = [null, null];
     private timers: any[] = [];
     private tick: any = null;
 
@@ -96,68 +107,97 @@ export class Battle {
         this.later(600, () => this.nextRound());
     }
 
-    /** 页面骨架: 背景/顶栏(玩家卡×2+倒计时)/中线/提示/退出 */
+    /** 页面骨架: 背景 + 中线横割两个近似正方形(下半旋转 180 面对面) + 中缝退出 */
     private buildShell(): void {
         this.alive = true;
         const page = this.page = uiNode('battle');
         page.addComponent(UITransform).setContentSize(900, 1500);
         page.addChild(fillRect(900, 1500, C.bg));
 
-        // 中间划线(半透明墨色, 竖贯对战区)
-        const dv = fillRect(5, 900, new Color(140, 122, 100, 120));
-        dv.setPosition(0, -15, 0);
+        // 中间划线(横贯, 半透明墨色)
+        const dv = fillRect(900, 5, new Color(140, 122, 100, 120));
+        dv.setPosition(0, 0, 0);
         page.addChild(dv);
-        const vs = label('VS', 34, C.goldDark, true);
-        vs.setPosition(0, 448, 0);
-        page.addChild(vs);
 
-        // 顶栏: 玩家卡 ×2 + 倒计时 + 局数
-        const mkCard = (side: 0 | 1, name: string, col: Color): Node => {
-            const card = panel(220, 92, C.card, 18, true);
-            card.setPosition(side === 0 ? -185 : 185, 560, 0);
-            page.addChild(card);
-            const nm = label(name, 24, col, true);
-            nm.setPosition(0, 22, 0);
-            card.addChild(nm);
-            const sc = label('0', 40, C.ink, true);
-            sc.setPosition(0, -14, 0);
-            card.addChild(sc);
-            this.sLab[side] = sc.getComponent(Label);
-            return card;
-        };
-        this.pc[0] = mkCard(0, '玩家1', C.math);
-        this.pc[1] = mkCard(1, '玩家2', C.en);
-
-        const cdN = label('5', 68, C.green, true);
-        cdN.setPosition(0, 560, 0);
-        cdN.getComponent(Label)!.overflow = Label.Overflow.SHRINK;
-        cdN.getComponent(UITransform)!.setContentSize(120, 96);
-        page.addChild(cdN);
-        this.cdLab = cdN.getComponent(Label);
-
-        const rl = label('', 26, C.ink2, false);
-        rl.setPosition(0, 490, 0);
-        page.addChild(rl);
-        this.roundLab = rl.getComponent(Label);
-
-        const hint = label('先点对的得 1 分 · 点错本题禁手', 24, C.ink2, false);
-        hint.setPosition(0, -235, 0);
-        page.addChild(hint);
-
-        button(page, 200, 64, '退出对战', C.btnSoft, C.ink, () => this.exit(), 26)
-            .setPosition(0, -540, 0);
+        // 中缝退出按钮(骑在线上, 两人都够得着)
+        button(page, 150, 54, '退出', C.btnSoft, C.ink, () => this.exit(), 26)
+            .setPosition(0, 0, 0);
 
         const ver = label('v' + MG_VER_BATTLE, 20, C.ink2, false);
-        ver.setPosition(305, -605, 0);
+        ver.setPosition(305, -620, 0);
         page.addChild(ver);
 
+        this.halves[0] = this.buildHalf(0);
+        this.halves[1] = this.buildHalf(1);
+
         this.root.addChild(page);
+    }
+
+    /** 一块半屏(640 高近似正方形): side 0=上半正放(玩家1), side 1=下半
+     *  整体 angle=180(玩家2 面对面)。局部 y+ = 该玩家视角的上方(远离中线)。 */
+    private buildHalf(side: 0 | 1): HalfUI {
+        const page = this.page!;
+        const host = uiNode('half' + side);
+        host.setPosition(0, side === 0 ? 320 : -320, 0);
+        if (side === 1) host.angle = 180;   // 面对面: 下半屏倒置
+        page.addChild(host);
+        const col = side === 0 ? C.math : C.en;
+        const name = side === 0 ? '玩家1' : '玩家2';
+        const ui: HalfUI = { host, wordLab: null, opts: [], cdLab: null,
+            roundLab: null, sLab: null };
+
+        // 玩家卡: 名字+分数(顶部居中)
+        const chip = panel(240, 70, C.card, 16, true);
+        chip.name = 'chip';
+        chip.setPosition(0, 272, 0);
+        host.addChild(chip);
+        const nm = label(name, 24, col, true);
+        nm.setPosition(-58, 0, 0);
+        chip.addChild(nm);
+        const sc = label('0', 38, C.ink, true);
+        sc.setPosition(70, 0, 0);
+        chip.addChild(sc);
+        ui.sLab = sc.getComponent(Label);
+
+        // 词板: 学过的词大字(点板重听发音)
+        const wp = panel(440, 150, C.card, 20, true);
+        wp.setPosition(0, 140, 0);
+        host.addChild(wp);
+        const wl = label('', 76, C.en, true);
+        wl.getComponent(Label)!.overflow = Label.Overflow.SHRINK;
+        wl.getComponent(UITransform)!.setContentSize(400, 110);
+        wp.addChild(wl);
+        ui.wordLab = wl.getComponent(Label);
+        wp.on(Node.EventType.TOUCH_END, () => {
+            if (this.alive && this.ans) this.playWord(this.ans);
+        });
+
+        // 三个图片选项槽位(每题重建按钮): 180x180 @ x -240/0/+240, y -60
+        // (槽位本体在 renderRound 重建, 这里只留空)
+
+        // 倒计时+题号(靠中线, 该玩家视角读数)
+        const cd = label('', 56, C.green, true);
+        cd.setPosition(0, -225, 0);
+        cd.getComponent(Label)!.overflow = Label.Overflow.SHRINK;
+        cd.getComponent(UITransform)!.setContentSize(100, 80);
+        host.addChild(cd);
+        ui.cdLab = cd.getComponent(Label);
+        const rl = label('', 22, C.ink2, false);
+        rl.setPosition(0, -285, 0);
+        host.addChild(rl);
+        ui.roundLab = rl.getComponent(Label);
+
+        return ui;
     }
 
     /* ---------- 对局流程 ---------- */
 
     private buildOrder(): void {
-        this.pool = this.allWords.slice(0, Math.max(1, Math.min(this.prog, this.allWords.length)));
+        // 有配图的词优先做答案(选项是图, 答案没图=没法答)
+        const artPool = this.allWords.slice(0, Math.max(1, Math.min(this.prog, this.allWords.length)))
+            .filter(w => !!w.art);
+        this.pool = artPool.length ? artPool
+            : this.allWords.slice(0, Math.max(1, Math.min(this.prog, this.allWords.length)));
         this.order = this.pool.slice();
         shuffle(this.order);
         this.oi = 0;
@@ -181,16 +221,19 @@ export class Battle {
         return w;
     }
 
-    /** 三个选项: 正确释义 + 两个干扰释义(先已学池后全表, 释义去重) */
-    private buildOptions(ans: FlipWord): string[] {
-        const opts: string[] = [ans.cn];
-        const seen = new Set<string>([ans.cn]);
+    /** 三个选项词: 正确词 + 两个有配图的其他已学词(词与图键都不同) */
+    private buildOptions(ans: FlipWord): FlipWord[] {
+        const opts: FlipWord[] = [ans];
+        const seenW = new Set<string>([ans.w]);
+        const seenArt = new Set<string>([ans.art]);
         const take = (src: FlipWord[]) => {
             const sh = src.slice();
             shuffle(sh);
             for (const w of sh) {
                 if (opts.length >= 3) break;
-                if (w.cn && !seen.has(w.cn)) { opts.push(w.cn); seen.add(w.cn); }
+                if (w.art && !seenW.has(w.w) && !seenArt.has(w.art)) {
+                    opts.push(w); seenW.add(w.w); seenArt.add(w.art);
+                }
             }
         };
         take(this.pool);
@@ -213,58 +256,51 @@ export class Battle {
         const r = base.slice(); shuffle(r);
         this.locked = [false, false];
         this.phase = 'play';
-        this.renderSide(0, l);
-        this.renderSide(1, r);
-        if (this.roundLab) {
-            this.roundLab.string = '第 ' + this.round + '/' + ROUNDS + ' 题';
+        for (const side of [0, 1] as (0 | 1)[]) {
+            const ui = this.halves[side]!;
+            if (ui.wordLab) ui.wordLab.string = this.ans.w;
+            this.renderOptions(side, side === 0 ? l : r);
+            if (ui.roundLab) {
+                ui.roundLab.string = '第 ' + this.round + '/' + ROUNDS + ' 题';
+            }
         }
         this.cd = ROUND_SEC;
         this.showCd();
         this.startCd();
         this.playWord(this.ans);
-        // 下一题发音预热(弱网到题即响)
+        // 下一题资源预热(发音+配图, 弱网到题即响/即显)
         const ni = this.oi < this.order.length ? this.order[this.oi] : null;
-        if (ni) loadAudio(audioUrl(ni.au), () => { /* 预热静默 */ });
+        if (ni) {
+            loadAudio(audioUrl(ni.au), () => { /* 预热静默 */ });
+            if (ni.art) warmImage(ni.art, 384);
+        }
     }
 
-    /** 一侧的题板 + 三个选项(整容器挂 sideN, 换题销毁重建) */
-    private renderSide(side: 0 | 1, order: string[]): void {
-        const dir = side === 0 ? -1 : 1;
-        const x = dir * 172;
-        if (this.sideN[side] && this.sideN[side]!.isValid) this.sideN[side]!.destroy();
-        const host = this.sideN[side] = uiNode('side' + side);
-        this.page!.addChild(host);
-
-        const wp = panel(310, 170, C.card, 20, true);
-        wp.setPosition(x, 330, 0);
-        host.addChild(wp);
-        const wl = label(this.ans!.w, 64, C.en, true);
-        wl.getComponent(Label)!.overflow = Label.Overflow.SHRINK;
-        wl.getComponent(UITransform)!.setContentSize(270, 110);
-        wp.addChild(wl);
-        // 点题板重听发音(两侧同词同音)
-        wp.on(Node.EventType.TOUCH_END, () => {
-            if (this.alive && this.ans) this.playWord(this.ans);
-        });
-
-        this.opts[side] = [];
-        const ys = [185, 45, -95];
-        order.forEach((txt, i) => {
-            const b = button(host, 310, 118, txt, C.btnSoft, C.ink,
-                () => this.onTap(side, b, txt), 30);
-            b.setPosition(x, ys[i], 0);
-            const t = b.children[0] && b.children[0].getComponent(Label);
-            if (t) {
-                t.overflow = Label.Overflow.SHRINK;
-                t.node.getComponent(UITransform)!.setContentSize(282, 98);
-            }
-            this.opts[side].push(b);
+    /** 一侧的三个图片选项(整容器挂 host, 每题销毁重建) */
+    private renderOptions(side: 0 | 1, words: FlipWord[]): void {
+        const ui = this.halves[side]!;
+        for (const b of ui.opts) {
+            if (b.isValid) b.destroy();
+        }
+        ui.opts = [];
+        const xs = [-240, 0, 240];
+        words.forEach((w, i) => {
+            const b = button(ui.host, 180, 180, '', C.card, C.ink,
+                () => this.onTap(side, b, w), 20);
+            b.setPosition(xs[i], -60, 0);
+            const imgN = uiNode('art');
+            imgN.addComponent(UITransform).setContentSize(OPT_BOX, OPT_BOX);
+            const sp = imgN.addComponent(Sprite);
+            sp.sizeMode = Sprite.SizeMode.CUSTOM;
+            b.addChild(imgN);
+            this.loadBattleArt(sp, imgN, w.art);
+            ui.opts.push(b);
         });
     }
 
-    private onTap(side: 0 | 1, btn: Node, txt: string): void {
+    private onTap(side: 0 | 1, btn: Node, w: FlipWord): void {
         if (!this.alive || this.phase !== 'play' || this.locked[side] || !this.ans) return;
-        if (txt === this.ans.cn) {
+        if (w.w === this.ans.w) {
             this.phase = 'reveal';
             this.locked = [true, true];
             this.stopTick();
@@ -272,11 +308,10 @@ export class Battle {
             else { this.p2 += 1; this.setScore(1); }
             this.paintBtn(btn, C.green, C.card);
             sfx('right');
-            const dir = side === 0 ? -1 : 1;
-            burst(this.page!, new Vec3(dir * 172, 330, 0),
+            burst(this.page!, new Vec3(0, side === 0 ? 60 : -60, 0),
                 [C.gold, C.green, side === 0 ? C.math : C.en], 14);
-            this.floatPlus(dir);
-            this.revealCorrect();   // 对方一侧也亮出正确答案(学习)
+            this.floatPlus(side);
+            this.revealCorrect();   // 对方一侧也亮出正确图(学习)
             this.later(1000, () => this.nextRound());
         } else {
             this.locked[side] = true;
@@ -301,7 +336,7 @@ export class Battle {
 
     /* ---------- 渲染小件 ---------- */
 
-    /** 重绘按钮配色(画对绿/画错红/亮答案绿) */
+    /** 重绘按钮配色(选对绿/选错红/亮答案绿) */
     private paintBtn(b: Node, bg: Color, fg: Color): void {
         const g = b.getComponent(Graphics);
         const ut = b.getComponent(UITransform);
@@ -310,35 +345,41 @@ export class Battle {
         if (t) t.color = fg;
     }
 
-    /** 两侧把正确答案选项点亮成绿色 */
+    /** 两侧把正确答案选项点亮成绿色(选项图节点带 __w=art 归一形标记) */
     private revealCorrect(): void {
         if (!this.ans) return;
         for (const side of [0, 1] as (0 | 1)[]) {
-            for (const b of this.opts[side]) {
-                const t = b.children[0] && b.children[0].getComponent(Label);
-                if (t && t.string === this.ans.cn) this.paintBtn(b, C.green, C.card);
+            for (const b of this.halves[side]!.opts) {
+                const hit = b.children.find(ch =>
+                    ch.name === 'art' && (ch as any).__w === this.ans!.art);
+                if (hit) this.paintBtn(b, C.green, C.card);
             }
         }
     }
 
     private showCd(): void {
-        if (!this.cdLab) return;
-        this.cdLab.string = String(Math.max(0, this.cd));
-        this.cdLab.color = this.cd >= 4 ? C.green : (this.cd >= 2 ? C.gold : C.red);
-        const n = this.cdLab.node;
-        if (n && n.isValid) pulse(n);
+        for (const side of [0, 1] as (0 | 1)[]) {
+            const lab = this.halves[side] && this.halves[side]!.cdLab;
+            if (!lab) continue;
+            lab.string = String(Math.max(0, this.cd));
+            lab.color = this.cd >= 4 ? C.green : (this.cd >= 2 ? C.gold : C.red);
+            const n = lab.node;
+            if (n && n.isValid) pulse(n);
+        }
     }
 
     private setScore(side: 0 | 1): void {
-        const lab = this.sLab[side];
-        if (lab) lab.string = String(side === 0 ? this.p1 : this.p2);
-        const card = this.pc[side];
-        if (card && card.isValid) pulse(card);
+        const ui = this.halves[side];
+        if (!ui) return;
+        if (ui.sLab) ui.sLab.string = String(side === 0 ? this.p1 : this.p2);
+        const chip = ui.host.children.find(ch => ch.name === 'chip');
+        if (chip && chip.isValid) pulse(chip);
     }
 
-    private floatPlus(dir: number): void {
+    private floatPlus(side: 0 | 1): void {
         const f = label('+1', 44, C.goldDark, true);
-        f.setPosition(dir * 172, 440, 0);
+        f.setPosition(0, side === 0 ? 40 : -40, 0);
+        if (side === 1) f.angle = 180;   // 面对面: 下侧浮字倒置
         this.page!.addChild(f);
         floatUp(f, 0, 26);
         this.later(700, () => { if (f.isValid) f.destroy(); });
@@ -352,6 +393,95 @@ export class Battle {
         });
     }
 
+    /* ---------- 配图加载(照搬 FlipCard 成熟链, 静默占位版) ---------- */
+
+    /** 三级链: 分包 flipart 先上屏(离线零等待)→wx.createImage 直载磁盘缓存
+     *  384 变体(与主线卡面同键, 主线玩过的词全命中)→浏览器 loadRemote→占位圈。 */
+    private loadBattleArt(sp: Sprite, imgN: Node, art: string): void {
+        (imgN as any).__w = art;   // revealCorrect 用(词键同 art 归一形)
+        if (!art) { this.drawPlaceholder(imgN); return; }
+        let settled = false;
+        // 分包 flipart 立即兜底上屏(与卡面同源, 离线也有图)
+        getCards((bundle: any) => {
+            if (!bundle || settled || !imgN.isValid) return;
+            bundle.load('flipart/' + art + '/spriteFrame', SpriteFrame,
+                (err: Error | null, sf: any) => {
+                    if (!err && sf && !settled && imgN.isValid
+                        && !sp.spriteFrame) {
+                        sp.spriteFrame = sf as SpriteFrame;
+                    }
+                });
+        });
+        const wxapi: any = (globalThis as any).wx;
+        const fitAndSet = (src: any, iw: number, ih: number): boolean => {
+            try {
+                const imageAsset = src instanceof ImageAsset ? src : new ImageAsset(src);
+                const tex = new Texture2D();
+                tex.image = imageAsset;
+                const sf = new SpriteFrame();
+                sf.texture = tex;
+                sp.spriteFrame = sf;
+                const s = Math.min(OPT_BOX / iw, OPT_BOX / ih);
+                imgN.getComponent(UITransform)!.setContentSize(
+                    Math.round(iw * s), Math.round(ih * s));
+                return true;
+            } catch (e) { return false; }
+        };
+        if (wxapi && typeof wxapi.createImage === 'function') {
+            const finishErr = () => {
+                if (settled) return;
+                settled = true;
+                this.drawPlaceholder(imgN);
+            };
+            const timer = setTimeout(finishErr, 12000);
+            const img = wxapi.createImage();
+            img.onload = () => {
+                if (settled || !imgN.isValid) return;
+                settled = true;
+                clearTimeout(timer);
+                if (!img.width || !img.height) { this.drawPlaceholder(imgN); return; }
+                if (!fitAndSet(img, img.width, img.height)) this.drawPlaceholder(imgN);
+            };
+            img.onerror = () => {
+                clearTimeout(timer);
+                finishErr();
+            };
+            cachedImageSrc(art, 384, (src) => {
+                if (!settled) img.src = src;
+            });
+            return;
+        }
+        // 浏览器预览(Creator 无 wx): loadRemote XHR 链
+        assetManager.loadRemote<ImageAsset>(sightImgUrl(art, 384), { extname: '.png' },
+            (err: Error | null, asset: ImageAsset) => {
+                if (settled || !imgN.isValid) return;
+                settled = true;
+                if (!err && asset && asset.width && asset.height) {
+                    if (!fitAndSet(asset, asset.width, asset.height)) {
+                        this.drawPlaceholder(imgN);
+                    }
+                    return;
+                }
+                this.drawPlaceholder(imgN);
+            });
+    }
+
+    /** 占位圈(缺图兜底, 静默不计数) */
+    private drawPlaceholder(imgN: Node): void {
+        if (!imgN.isValid) return;
+        const g = imgN.getComponent(Graphics) || imgN.addComponent(Graphics);
+        g.clear();
+        g.fillColor = C.band;
+        g.circle(0, 0, 40);
+        g.fill();
+        g.strokeColor = C.cardLine;
+        g.lineWidth = 3;
+        g.circle(0, 0, 40);
+        g.stroke();
+        const q = label('?', 44, C.ink2, true);
+        imgN.addChild(q);
+    }
+
     /* ---------- 结算/退出 ---------- */
 
     private endBattle(): void {
@@ -360,36 +490,31 @@ export class Battle {
         const ov = uiNode('bresult');
         ov.addComponent(UITransform).setContentSize(900, 1500);
         ov.addChild(fillRect(900, 1500, C.mask));
-        const card = panel(560, 560, C.card, 24, true);
+        const card = panel(560, 520, C.card, 24, true);
         ov.addChild(card);
-        const t = label('对战结束', 40, C.ink, true);
-        t.setPosition(0, 222, 0);
-        card.addChild(t);
         const draw = this.p1 === this.p2;
         const win = draw ? '平局!' : (this.p1 > this.p2 ? '玩家1 获胜!' : '玩家2 获胜!');
-        const wl = label(win, 52, draw ? C.goldDark : (this.p1 > this.p2 ? C.math : C.en), true);
-        wl.setPosition(0, 128, 0);
-        card.addChild(wl);
-        const sc = label(this.p1 + ' : ' + this.p2, 64, C.ink, true);
-        sc.setPosition(0, 26, 0);
+        const col = draw ? C.goldDark : (this.p1 > this.p2 ? C.math : C.en);
+        // 胜负横幅双朝向(面对面两人各自正读); 比分/按钮居中
+        const mkBanner = (y: number, flipped: boolean): void => {
+            const b = label(win, 46, col, true);
+            b.setPosition(0, y, 0);
+            if (flipped) b.angle = 180;
+            card.addChild(b);
+        };
+        mkBanner(150, false);
+        mkBanner(-150, true);
+        const sc = label(this.p1 + ' : ' + this.p2, 60, C.ink, true);
+        sc.setPosition(0, 0, 0);
         card.addChild(sc);
-        const s1 = label('玩家1', 24, C.math, false);
-        s1.setPosition(-120, -36, 0);
-        card.addChild(s1);
-        const s2 = label('玩家2', 24, C.en, false);
-        s2.setPosition(120, -36, 0);
-        card.addChild(s2);
         button(card, 250, 76, '🔁 再来一局', C.green, C.card, () => this.restart(ov), 30)
-            .setPosition(-135, -160, 0);
+            .setPosition(-135, -195, 0);
         button(card, 250, 76, '返回开始页', C.btnSoft, C.ink, () => this.exit(), 30)
-            .setPosition(135, -160, 0);
-        const hint = label('对战只用学过的词, 不影响闯关进度', 22, C.ink2, false);
-        hint.setPosition(0, -242, 0);
-        card.addChild(hint);
+            .setPosition(135, -195, 0);
         this.page!.addChild(ov);
         popIn(card, 0, 0.3);
         if (!draw) {
-            burst(this.page!, new Vec3(0, 150, 0), [C.gold, C.green, C.math, C.en], 18);
+            burst(this.page!, new Vec3(0, 0, 0), [C.gold, C.green, C.math, C.en], 18);
             sfx('clear');
         } else {
             sfx('coin');
@@ -400,16 +525,24 @@ export class Battle {
         this.clearTimers();
         if (ov.isValid) ov.destroy();
         for (const s of [0, 1] as (0 | 1)[]) {
-            if (this.sideN[s] && this.sideN[s]!.isValid) this.sideN[s]!.destroy();
-            this.sideN[s] = null;
-            this.opts[s] = [];
+            const ui = this.halves[s];
+            if (ui) {
+                for (const b of ui.opts) {
+                    if (b.isValid) b.destroy();
+                }
+                ui.opts = [];
+                if (ui.wordLab) ui.wordLab.string = '';
+                if (ui.roundLab) ui.roundLab.string = '';
+                if (ui.cdLab) ui.cdLab.string = '';
+            }
         }
         this.round = 0;
         this.p1 = 0;
         this.p2 = 0;
-        if (this.sLab[0]) this.sLab[0]!.string = '0';
-        if (this.sLab[1]) this.sLab[1]!.string = '0';
-        if (this.roundLab) this.roundLab.string = '';
+        for (const s of [0, 1] as (0 | 1)[]) {
+            const ui = this.halves[s];
+            if (ui && ui.sLab) ui.sLab.string = '0';
+        }
         this.buildOrder();
         this.later(400, () => this.nextRound());
     }

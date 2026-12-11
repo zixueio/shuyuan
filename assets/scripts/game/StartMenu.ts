@@ -60,11 +60,11 @@ export class StartMenu {
         const vsBtn = button(page, 440, 110, '👥 亲友对战', C.en, C.card,
             () => { this.hide(); this.onBattle(); }, 40);
         vsBtn.setPosition(0, -70, 0);
-        const vsDesc = label('同一部手机 · 两人各占一边比反应', 24, C.ink2, false);
+        const vsDesc = label('手机平放两人面对面 · 看词选图比反应', 24, C.ink2, false);
         vsDesc.setPosition(0, -148, 0);
         page.addChild(vsDesc);
 
-        const ver = label('v78', 20, C.ink2, false);
+        const ver = label('v79', 20, C.ink2, false);
         ver.setPosition(305, -605, 0);
         page.addChild(ver);
 
