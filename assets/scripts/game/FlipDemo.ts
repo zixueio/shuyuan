@@ -274,7 +274,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 116;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 117;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -2146,7 +2146,12 @@ export class FlipDemo {
     /** 全屏过关页(v105 定稿): 暖棕低透明遮罩透出游戏板 + 600x760 白卡
      *  (回归原版鼓励卡构图: 🏆/绿标题/英句(SHRINK)/中文+🔊重播(v72 贴合)/
      *  词汇金行 ✨词 义·… 点词发词音/点义发翻译音/双钮 解锁门 v70 原样)。
-     *  v98~v104 的副标题/统计条/词卡行按用户要求全部移除。 */
+     *  v98~v104 的副标题/统计条/词卡行按用户要求全部移除。
+     *  v117(2026-12-12): 用户「过关卡本关闯关词有时候比较长会超出页面」
+     *  ——词汇金行单行排布, 词窗 6 词时实宽 ~1400px 远超 600 卡面/720 屏;
+     *  改按 540 上限以「词 义·」词对为单位折行、每行居中(单行保持 y=-42
+     *  原构图, 行尾悬空「·」不渲染), 估宽 >1100 再降 20px 字号; 顺给中文
+     *  译文行补 540 限盒 SHRINK 同款防溢出。MG_VER 116→117。 */
     private showEncourageCard(w: FlipWord): void {
         this.hideEncourageCard();
         const ov = uiNode('enccard');
@@ -2174,10 +2179,13 @@ export class FlipDemo {
         (en.getComponent(Label) as Label).overflow = Label.Overflow.SHRINK;
         en.setPosition(0, 118, 0);
         card.addChild(en);
-        // 中文翻译 + 🔊 重播(v72 定版: 文字先居中, 喇叭渲染后按实宽钉末字右侧)
+        // 中文翻译(v72 定版文字居中; v117 补 540 限盒 SHRINK——超长译文缩号
+        // 折行兜底, 不再溢出卡面; v106 起喇叭已省去, 无实宽依赖)
         const cnStr = w.enc_cn || '';
         const cnFs = cnStr.length >= 16 ? 26 : cnStr.length >= 12 ? 30 : 34;
         const cn = label(cnStr, cnFs, C.ink, true);
+        cn.getComponent(UITransform)!.setContentSize(540, 84);
+        (cn.getComponent(Label) as Label).overflow = Label.Overflow.SHRINK;
         cn.setPosition(0, 28, 0);
         card.addChild(cn);
         // 点击句子发音(v106): 点英文句=英句音, 点中文翻译=中文句音;
@@ -2194,16 +2202,18 @@ export class FlipDemo {
                 try { c.play(); } catch (e2) { /* 忽略 */ }
             }
         }));
-        // 词汇金行(v105 照原版鼓励卡样式回归): ✨ + 逐词「词 义」对, 全行
-        // C.goldDark 居中一行; 通过点击文字触发: 点词=发该词发音, 点义=
-        // 发该词翻译句音(encZh); 行宽自适应缩号(>540 降 24px)
+        // 词汇金行(v105 照原版鼓励卡样式回归): ✨ + 逐词「词 义」对;
+        // 通过点击文字触发: 点词=发该词发音, 点义=发该词翻译句音(encZh);
+        // v117: 词多时单行实测超卡面甚至超屏——按 540 上限以「词 义·」
+        // 词对为单位折行、每行居中(单行仍保持 y=-42 原构图), 估宽特别大
+        // 再降一档字号
         const glFs = (() => {
             let est = 1.4 * 28;
             for (const wi of this.curWin) {
                 est += wi.w.length * 28 * 0.62 + (wi.cn || '').length * 28 + 28 * 1.2;
             }
             est += (this.curWin.length * 3 - 1) * 15;   // 段间隙防误触(v106a)
-            return est > 560 ? 24 : 28;
+            return est > 1100 ? 20 : est > 560 ? 24 : 28;
         })();
         const gsegs = [];
         const star = label('✨', glFs, C.goldDark, true);
@@ -2233,28 +2243,63 @@ export class FlipDemo {
             n.setPosition(0, -42, 0);
             card.addChild(n);
         }
-        // 首帧量宽后整行居中排布(pin 轮询, 全段就绪才定位)
+        // 首帧量宽后折行居中排布(pin 轮询, 全段就绪才定位): 词对不拆行,
+        // 行尾悬空「·」不渲染; 单行=y-42 原构图, 多行自 -14 起每行 -44
+        const gapOf = (gi: number) => gi === 0 ? 16 : (gi % 4 === 1 ? 16 : 14);
         const glay = (tries: number) => {
             setTimeout(() => {
                 if (!this.encOv) return;
-                let total = 0, ok = true;
-                for (let gi = 0; gi < gsegs.length; gi++) {
-                    const n = gsegs[gi];
-                    const w = n.getComponent(UITransform)!.contentSize.width;
-                    if (w <= 0) { ok = false; break; }
-                    total += w + (gi === 0 ? 16 : (gi % 4 === 1 ? 16 : 14));
-                }
-                if (!ok) {
+                const ws = gsegs.map(n => n.getComponent(UITransform)!.contentSize.width);
+                if (ws.some(x => x <= 0)) {
                     if (tries > 0) glay(tries - 1);
                     return;
                 }
-                let x = -total / 2;
-                for (let gi = 0; gi < gsegs.length; gi++) {
-                    const n = gsegs[gi];
-                    const w = n.getComponent(UITransform)!.contentSize.width;
-                    n.setPosition(x + w / 2, -42, 0);
-                    const gap = gi === 0 ? 16 : (gi % 4 === 1 ? 16 : 14);
-                    x += w + gap;
+                const P = this.curWin.length;
+                const chunks: number[][] = [[0]];
+                for (let p = 0; p < P; p++) {
+                    const ck = [1 + 3 * p, 2 + 3 * p];
+                    if (3 + 3 * p < gsegs.length) ck.push(3 + 3 * p);
+                    chunks.push(ck);
+                }
+                const lines: number[][] = [];
+                let cur: number[] = [];
+                let curW = 0;
+                for (const ck of chunks) {
+                    let ckW = 0;
+                    for (let k = 0; k < ck.length; k++) {
+                        ckW += ws[ck[k]] + (k > 0 ? gapOf(ck[k - 1]) : 0);
+                    }
+                    if (cur.length && curW + gapOf(cur[cur.length - 1]) + ckW > 540) {
+                        const last = cur[cur.length - 1];
+                        if (last > 0 && last % 4 === 3) {   // 行尾悬空「·」收掉
+                            curW -= ws[last] + gapOf(cur[cur.length - 2]);
+                            cur.pop();
+                        }
+                        lines.push(cur);
+                        cur = [];
+                        curW = 0;
+                    }
+                    for (let k = 0; k < ck.length; k++) {
+                        curW += ws[ck[k]] + (k > 0 ? gapOf(ck[k - 1])
+                            : (cur.length ? gapOf(cur[cur.length - 1]) : 0));
+                    }
+                    for (const gi of ck) cur.push(gi);
+                }
+                if (cur.length) lines.push(cur);
+                const y0 = lines.length === 1 ? -42 : -14;
+                const dy = lines.length === 1 ? 0 : -44;
+                for (let li = 0; li < lines.length; li++) {
+                    const ln = lines[li];
+                    let lw = 0;
+                    for (let k = 0; k < ln.length; k++) {
+                        lw += ws[ln[k]] + (k > 0 ? gapOf(ln[k - 1]) : 0);
+                    }
+                    let x = -lw / 2;
+                    for (let k = 0; k < ln.length; k++) {
+                        if (k > 0) x += gapOf(ln[k - 1]);
+                        gsegs[ln[k]].setPosition(x + ws[ln[k]] / 2, y0 + li * dy, 0);
+                        x += ws[ln[k]];
+                    }
                 }
             }, 50);
         };
