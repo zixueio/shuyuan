@@ -273,7 +273,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 107;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 108;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -387,7 +387,6 @@ export class FlipDemo {
     private nwGoLab: Label | null = null;   // v44 按钮文案 Label(解锁换字换色)
     private nwGoReady = false;              // v44 中文朗读播完才 true, 开始按钮放行
     private nwGoTimer: any = null;          // v44 解锁定时(时长+余量; 关卡切换即清)
-    private ldbBtn: Node | null = null;     // v45 顶部状态栏「好友排行」入口
     private lb: Node | null = null;         // v45 排行榜覆盖层(非 null=展示中)
     private lbPage = 1;                     // v45 排行榜当前页(翻页重画保持)
     private lbData: any[] = [];             // v45 排行榜数据(rank 升序)
@@ -412,7 +411,6 @@ export class FlipDemo {
 
     private coll: Node | null = null;       // v38 词卡收集册覆盖层(非 null=展示中)
     private collPage = 1;                   // 收集册当前页(1 起, 翻页重画保持)
-    private collBtn: Node | null = null;    // v38 左下角「词卡收集」入口
     private scores: { [w: string]: number } = {}; // v38 词积分表
     private curWin: FlipWord[] = [];        // v41 当前关词窗(进度列表数据源)
     private progList: Node | null = null;   // v41 底部本关词学习进度列表
@@ -489,20 +487,8 @@ export class FlipDemo {
         this.pickBtn.setPosition(-255, 575, 0);
         this.pickBtn.active = this.prog >= 2;
 
-        // v43 词卡收集入口: 挪到右上角状态栏(原左下角压着「下一关」像报错
-        // 气泡易误触), 文案带已收张数(词表就绪后刷新)
-        this.collBtn = button(
-            this.root, 210, 56, this.collLabel(), C.btnSoft, C.ink,
-            () => this.showCollection(), 26,
-        );
-        this.collBtn.setPosition(245, 575, 0);
-
-        // v45 好友排行入口: 顶部状态栏中位(与左右两钮错开, 互不叠压)
-        this.ldbBtn = button(
-            this.root, 170, 56, '好友排行', C.btnSoft, C.ink,
-            () => this.openLeaderboard(), 26,
-        );
-        this.ldbBtn.setPosition(-15, 575, 0);
+        // v108: 好友排行/词卡收集两入口按钮撤除(页面整洁), 入口迁移到
+        // 过关卡图标——点 🏆=好友排行, 点词汇金行 ✨=我的单词卡
 
         // v60 版本角标(常驻右下角): 群里多版预览码并存, 误扫旧版排查三轮
         // 才靠 mglog ver 定位——画面直显版本后「扫的哪版」一眼闭环
@@ -1372,12 +1358,8 @@ export class FlipDemo {
         return '词卡收集 ' + this.collected().length;
     }
 
-    /** 刷新收集按钮张数(按钮存在且活着才动) */
+    /** 刷新收集按钮张数(v108 按钮已撤, 入口迁移过关卡 ✨; 空实现保调用点) */
     private refreshCollBtn(): void {
-        if (this.collBtn && this.collBtn.isValid && this.collBtn.children[0]) {
-            const l = this.collBtn.children[0].getComponent(Label);
-            if (l) l.string = this.collLabel();
-        }
     }
 
     /** 拆收集册(幂等) */
@@ -2142,6 +2124,8 @@ export class FlipDemo {
         const icon = label('🏆', 60, C.gold, true);
         icon.setPosition(0, 296, 0);
         card.addChild(icon);
+        // v108 点 🏆 进好友排行(游戏页按钮已撤, 入口迁移至此)
+        icon.on(Node.EventType.TOUCH_END, () => this.openLeaderboard());
         const t = label(this.revMode ? '复习完成！' : '第 ' + this.level + ' 关完成！',
             44, C.green, true);
         t.setPosition(0, 222, 0);
@@ -2184,7 +2168,9 @@ export class FlipDemo {
             return est > 560 ? 24 : 28;
         })();
         const gsegs = [];
-        gsegs.push(label('✨', glFs, C.goldDark, true));
+        const star = label('✨', glFs, C.goldDark, true);
+        star.on(Node.EventType.TOUCH_END, () => this.showCollection());   // v108 点 ✨ 进我的单词卡
+        gsegs.push(star);
         for (const wi of this.curWin) {
             const gl1 = label(wi.w, glFs, C.goldDark, true);
             gl1.on(Node.EventType.TOUCH_END, () => loadAudio(audioUrl(wi.au), (c) => {
