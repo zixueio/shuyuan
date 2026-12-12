@@ -273,7 +273,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 102;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 103;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -2174,33 +2174,29 @@ export class FlipDemo {
         // 按压反馈; 节标题贴近词行——「本关闯关词离单词过远」修掉)
         const secLab = label(this.revMode ? '本次复习词' : '本次闯关词', 30, C.ink, true);
         secLab.getComponent(UITransform)!.anchorX = 0;
-        secLab.setPosition(-240, 20, 0);
+        secLab.setPosition(-240, -30, 0);
         card.addChild(secLab);
         const ws = this.curWin;
         const BORDER = new Color(234, 214, 168, 255);   // #EAD6A8 柔金细描边
         const THICK = new Color(226, 201, 149, 255);    // #E2C995 拟物底边
-        const SHADOW = new Color(122, 88, 45, 26);      // 暖棕轻投影
         const rowW = 250, rowH = 76;
-        const y0 = -58, rowGap = 96;
+        const y0 = -113, rowGap = 96;
         for (let i = 0; i < ws.length; i++) {
             const cx = ws.length === 1 ? 0 : (i % 2 === 0 ? -135 : 135);
             const cy = y0 - i * rowGap;
             const chip = uiNode('wrow');
             chip.addComponent(UITransform).setContentSize(rowW, rowH);
             const cg = chip.addComponent(Graphics);
-            const hw = rowW / 2, hh = rowH / 2, r = 34;
-            cg.fillColor = SHADOW;
-            cg.roundRect(-hw, -hh - 6, rowW, rowH, r + 2);
-            cg.fill();
-            cg.fillColor = THICK;
-            cg.roundRect(-hw, -hh - 3, rowW, rowH, r);
+            const hw = rowW / 2, hh = rowH / 2, r = 24;   // 圆角 24=drawButtonShape 同款
+            cg.fillColor = THICK;                          // 厚度底层下凸 6=按钮同款几何
+            cg.roundRect(-hw, -hh - 6, rowW, rowH, r);
             cg.fill();
             cg.fillColor = new Color(255, 253, 248, 255);
             cg.roundRect(-hw, -hh, rowW, rowH, r);
             cg.fill();
             cg.strokeColor = BORDER;
-            cg.lineWidth = 5;
-            cg.roundRect(-hw + 2.5, -hh + 2.5, rowW - 5, rowH - 5, r - 2);
+            cg.lineWidth = 2.5;
+            cg.roundRect(-hw, -hh, rowW, rowH, r);
             cg.stroke();
             chip.setPosition(cx, cy, 0);
             card.addChild(chip);
