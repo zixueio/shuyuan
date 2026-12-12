@@ -46,7 +46,7 @@ const REC_KEY = 'battle_record_v1';// 累计对战战绩存档
 const ROUNDS = 10;                 // 每局题数
 const ROUND_SEC = 5;               // 每题倒计时秒数
 const OPT_BOX = 150;               // 选项图 contain-fit 框边长(选项卡 220 高上图下中文)
-const MG_VER_BATTLE = 114;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
+const MG_VER_BATTLE = 115;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
 
 function shuffle(a: any[]): void {
     for (let i = a.length - 1; i > 0; i--) {
@@ -104,11 +104,14 @@ export class Battle {
     private tick: any = null;
 
     private extPool: FlipWord[] | null = null;  // v110 外部传入词池(过关卡 ⚔️ 入口=本关之前的词汇)
+    private onNext: (() => void) | null = null;  // v115 「挑战下一关」回调(回主线直接进下一关)
 
-    constructor(root: Node, onExit: () => void, poolWords?: FlipWord[]) {
+    constructor(root: Node, onExit: () => void, poolWords?: FlipWord[],
+                onNext?: () => void) {
         this.root = root;
         this.onExit = onExit;
         this.extPool = poolWords && poolWords.length ? poolWords : null;
+        this.onNext = onNext || null;
     }
 
     /** Boot/开始页调: 词表展平 + 本地进度出池 + 建页 + 开局 */
@@ -651,8 +654,8 @@ export class Battle {
                 this.restartBattle();
             }, 26)
             .setPosition(-128, -195, 0);
-        button(card, 240, 72, '返回开始页', C.btnSoft, C.ink,
-            () => this.exit(), 26)
+        button(card, 240, 72, '▶ 挑战下一关', C.btnSoft, C.ink,
+            () => this.next(), 26)
             .setPosition(128, -195, 0);
     }
 
@@ -703,7 +706,6 @@ export class Battle {
             const vl = label(String(v), 64, zc, true);
             vl.setPosition(0, -14, 0);
             holder.addChild(vl);
-            if (side === 1) holder.angle = 180;
             return holder;
         };
         zone(-1, '玩家1', this.p1, C.math);
@@ -715,8 +717,15 @@ export class Battle {
                 this.restartBattle();
             }, 26)
             .setPosition(-128, -160, 0);
-        button(card, 240, 72, '返回开始页', C.btnSoft, C.ink, () => this.exit(), 26)
+        button(card, 240, 72, '▶ 挑战下一关', C.btnSoft, C.ink, () => this.next(), 26)
             .setPosition(128, -160, 0);
+    }
+
+    /** v115 挑战下一关: 回主线并直接进下一关(原「返回开始页」在开始页
+     *  下线后会让玩家卡住) */
+    private next(): void {
+        this.clearTimers();
+        if (this.onNext) this.onNext();
     }
 
     /** 重开一局: 清结算/战绩覆盖层与每题残留, 分数清零重新发题 */
