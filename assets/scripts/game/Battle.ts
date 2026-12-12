@@ -46,7 +46,7 @@ const REC_KEY = 'battle_record_v1';// 累计对战战绩存档
 const ROUNDS = 10;                 // 每局题数
 const ROUND_SEC = 5;               // 每题倒计时秒数
 const OPT_BOX = 150;               // 选项图 contain-fit 框边长(选项卡 220 高上图下中文)
-const MG_VER_BATTLE = 118;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
+const MG_VER_BATTLE = 119;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
 
 function shuffle(a: any[]): void {
     for (let i = a.length - 1; i > 0; i--) {
@@ -722,9 +722,13 @@ export class Battle {
             .setPosition(128, -160, 0);
     }
 
-    /** v116 挑战下一关: 完整拆对战层(主页/结算/战绩/收集册+清计时器)
-     *  再 onNext 回主线进下一关——v115 只清计时器, 结算遮罩/对战页残留
-     *  压在新关卡上, 单词进度条挡住按钮卡死(用户实证) */
+    /** v119 挑战下一关: 完整拆对战层(主页/结算/战绩+清计时器)再 onNext
+     *  回主线进下一关——v115 只清计时器时结算遮罩/对战页残留压在新关卡上
+     *  拦截触摸(用户实证); v117a 曾在此调 this.hideCollection()(方法定义在
+     *  FlipDemo, Battle 类没有), 点按钮在 onNext 前必抛 undefined is not a
+     *  function: 异常逃出 try→wx.onError 钉 ERR [object Object] 且 advance
+     *  永不执行(mglog 12-12 四次 err 铁证), v119 删除, 收集册属 FlipDemo
+     *  且对战期间不可能展开, 无需拆 */
     private next(): void {
         this.alive = false;
         this.clearTimers();
@@ -734,7 +738,6 @@ export class Battle {
         this.resOv = null;
         if (this.recOv && this.recOv.isValid) this.recOv.destroy();
         this.recOv = null;
-        this.hideCollection();
         if (this.onNext) {
             try { this.onNext(); } catch (e) { this.showErr(e); }
         }

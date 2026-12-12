@@ -121,14 +121,34 @@ export class Boot extends Component {
         ut.setContentSize(view.getVisibleSize());
     }
 
+    /** v119 对象型异常安全展开: iOS 真机 onError 收到的是对象(直接 String
+     *  只剩 [object Object] 黑盒)——优先 message/stack, 再 JSON.stringify,
+     *  最后 String 兜底(循环引用) */
+    private static errDetail(e: any): string {
+        if (e == null) return String(e);
+        if (typeof e === 'string') return e;
+        if (e.message || e.stack) {
+            return String(e.message || '') +
+                (e.stack ? ' | ' + String(e.stack) : '');
+        }
+        try {
+            const j = JSON.stringify(e);
+            if (j && j !== '{}') return j;
+        } catch (_) { /* 循环引用走 String 兜底 */ }
+        return String(e);
+    }
+
     /** 全局错误诊断: wx.onError + onUnhandledRejection -> 红字钉屏 */
     private installErrDiagnostics(root: Node): void {
         const wxx: any = typeof wx !== 'undefined' ? wx : null;
         if (!wxx) return;
         if (typeof wxx.onError === 'function') {
             wxx.onError((msg: any) => {
-                mgReport('err', {msg: String(msg).slice(0, 600)});
-                this.showFatal(root, String(msg));
+                // v119 iOS 真机 onError 给对象载荷(直接 String 只剩
+                // [object Object] 黑盒)——errDetail 展开真实内容
+                const m = Boot.errDetail(msg);
+                mgReport('err', {msg: m.slice(0, 600)});
+                this.showFatal(root, m);
             });
         }
         if (typeof wxx.onUnhandledRejection === 'function') {
@@ -137,7 +157,7 @@ export class Boot extends Component {
                 // v118 未处理拒绝不再整屏钉死(请求类对象拒绝 String 后屏显
                 // 「ERROR object」无诊断价值且打断游戏)——上报服务器留痕,
                 // 轻提示一次; 真异常仍走 onError 钉屏
-                mgReport('rej', {msg: String(reason && (reason.message || reason.stack) || reason).slice(0, 600)});
+                mgReport('rej', {msg: Boot.errDetail(reason).slice(0, 600)});
                 try {
                     const t = label('网络请求失败, 稍后重试', 26, C.ink2, false);
                     t.setPosition(0, 480, 0);
