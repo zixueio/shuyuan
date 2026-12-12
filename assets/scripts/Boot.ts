@@ -14,8 +14,6 @@ import {
 import { C, uiNode, label } from './game/Theme';
 import { Store } from './game/Store';
 import { FlipDemo } from './game/FlipDemo';
-import { StartMenu } from './game/StartMenu';
-import { Battle } from './game/Battle';
 import { Toast } from './game/Toast';
 import { mgReport } from './api/mgapi';
 
@@ -109,19 +107,11 @@ export class Boot extends Component {
                 mgReport('boot', {phase: 'store_init_fail',
                     msg: String((e && (e.message || e.stack)) || e).slice(0, 200)});
             });
-            // v96: 开始页回归(v95 曾下线), 设计照抄鼓励卡页面母语
-            // (600x760 奶油白卡+绿标题+软/绿双钮), 两入口进主线或对战
-            const menu = new StartMenu(root,
-                () => {
-                    new FlipDemo(root).startInit();
-                    mgReport('boot', {phase: 'flipdemo'});
-                },
-                () => {
-                    new Battle(root, () => menu.show()).start();
-                    mgReport('boot', {phase: 'battle'});
-                });
-            menu.show();
-            mgReport('boot', {phase: 'menu'});
+            // v97: 开始页再撤(用户定稿不要开始页), 启动直落 FlipDemo
+            // 主线; 过关卡照用户截图核对(绿钮图标 ▶️ 对齐), 对战入口
+            // 逻辑仍待用户后续定
+            new FlipDemo(root).startInit();
+            mgReport('boot', {phase: 'flipdemo'});
         } catch (e: any) {
             mgReport('boot', {phase: 'assemble_fail',
                 msg: String(e && (e.message || e.stack) || e).slice(0, 300)});
