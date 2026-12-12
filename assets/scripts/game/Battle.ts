@@ -1,6 +1,12 @@
 /**
  * 英语争霸 — 亲友对战(一部手机面对面双人, v84·1211)
  *
+ * v121(2026-12-12): 用户定版「对战成绩一个是给玩家一看的, 文字方向要和玩家
+ * 一玩的都一样, 一个是给玩家二看的要和玩家二视角都一样」——战绩卡/结算卡
+ * 整卡单一朝向: 玩家1 的卡(下半屏侧)全卡正立, 玩家2 的卡(上半屏侧)整卡
+ * 180°, 每张卡里所有文字(标题/总场次/双方成绩/最近战绩/按钮)都在持卡人
+ * 视角正立可读; 拆 v118/v120 卡内分区混排(左正右倒对谁都有一半是倒的,
+ * v86 整卡镜像先例: 按钮放翻转卡内真机可点)。MG_VER_BATTLE 120→121。
  * v120(2026-12-12): 用户「玩家二的对战成绩需要调转方向, 与玩家二看字的方向
  * 一致」——战绩卡(buildRecordCard)与结算卡同款补分区朝向: 左区=玩家1(卡内
  * 正立)/右区=玩家2(区内再转 180°), 各自的胜场+累计比分都在自己视角正立可读;
@@ -52,7 +58,7 @@ const REC_KEY = 'battle_record_v1';// 累计对战战绩存档
 const ROUNDS = 10;                 // 每局题数
 const ROUND_SEC = 5;               // 每题倒计时秒数
 const OPT_BOX = 150;               // 选项图 contain-fit 框边长(选项卡 220 高上图下中文)
-const MG_VER_BATTLE = 120;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
+const MG_VER_BATTLE = 121;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
 
 function shuffle(a: any[]): void {
     for (let i = a.length - 1; i > 0; i--) {
@@ -600,28 +606,27 @@ export class Battle {
         this.showRecordPanel();
     }
 
-    /** 累计战绩通晒面板(v86 双朝向镜像卡): 上下两张同构卡, 下卡整卡倒置,
-     *  按钮两卡各一份(功能相同, 面对面谁够到谁点)。 */
+    /** 累计战绩通晒面板(v121 整卡单一朝向): 上下两张同构卡, 上卡=玩家2 的
+     *  (整卡 180°)/下卡=玩家1 的(正立), 按钮两卡各一份(谁读自己那张谁点)。 */
     private showRecordPanel(): void {
         const r = this.loadRecord();
         const ov = uiNode('brecord');
         ov.addComponent(UITransform).setContentSize(900, 1500);
         ov.addChild(fillRect(900, 1500, C.mask));
-        this.buildRecordCard(ov, 270, false, r);
-        this.buildRecordCard(ov, -270, true, r);
+        this.buildRecordCard(ov, 270, true, r);
+        this.buildRecordCard(ov, -270, false, r);
         this.page!.addChild(ov);
         this.recOv = ov;
     }
 
     /** 一张战绩卡(内容: 标题/总场次/双方成绩区/最近三局/双按钮)。
-     *  v120 双方成绩各自朝向(与结算卡 v118 zone 同款): 左区=玩家1(卡内正立),
-     *  右区=玩家2(区内再转 180° 朝向对面玩家)——自己的胜场/累计比分都在
-     *  自己视角正立可读; 共享内容维持 v116 同侧正读。 */
+     *  v121 整卡单一朝向: flipped 卡整卡 180°, 卡内全部内容(含对方成绩区)
+     *  随卡同向——持卡人读整卡都正立, 拆 v120 左正右倒的分区混排。 */
     private buildRecordCard(ov: Node, y: number, flipped: boolean,
                             r: BattleRecord): void {
         const card = panel(560, 500, C.card, 24, true);
         card.setPosition(0, y, 0);
-        // v116 用户定稿: 两人同侧看屏, 两卡文字方向一致(去 180 倒置)
+        if (flipped) card.angle = 180;   // 玩家2 卡: 整卡朝向对面(v86 先例)
         ov.addChild(card);
         popIn(card, flipped ? 0.08 : 0, 0.3);
         const t = label('对战战绩', 36, C.ink, true);
@@ -645,7 +650,7 @@ export class Battle {
             const sl = label('累计 ' + s + ' 分', 32, C.ink, true);
             sl.setPosition(0, -38, 0);
             holder.addChild(sl);
-            if (side === 1) holder.angle = 180;   // 玩家2 区朝向对面(结算卡同款)
+            // v121 区不再单独转向: 整卡已按持卡人朝向, 区随卡同向
         };
         zone(-1, '玩家1', r.p1w, r.p1sum);
         zone(1, '玩家2', r.p2w, r.p2sum);
@@ -680,8 +685,8 @@ export class Battle {
             .setPosition(128, -206, 0);
     }
 
-    /** 打满 10 题结算(v86 双朝向镜像卡): 胜负横幅+比分+双按钮上下两张,
-     *  面对面两人各自正读各自操作。 */
+    /** 打满 10 题结算(v121 整卡单一朝向): 胜负横幅+比分+双按钮上下两张,
+     *  上卡=玩家2 的(整卡 180°)/下卡=玩家1 的(正立), 各自正读各自操作。 */
     private endBattle(): void {
         this.phase = 'idle';
         this.recordBattle();
@@ -689,8 +694,8 @@ export class Battle {
         const ov = uiNode('bresult');
         ov.addComponent(UITransform).setContentSize(900, 1500);
         ov.addChild(fillRect(900, 1500, C.mask));
-        this.buildResultCard(ov, 270, false);
-        this.buildResultCard(ov, -270, true);
+        this.buildResultCard(ov, 270, true);
+        this.buildResultCard(ov, -270, false);
         this.page!.addChild(ov);
         this.resOv = ov;
         if (this.p1 !== this.p2) {
@@ -701,21 +706,21 @@ export class Battle {
         }
     }
 
-    /** 一张结算卡(内容: 胜负横幅/比分/双方名/双按钮) */
+    /** 一张结算卡(内容: 胜负横幅/比分/双方名/双按钮)。
+     *  v121 整卡单一朝向: flipped 卡整卡 180°, 拆 v118 左正右倒分区混排。 */
     private buildResultCard(ov: Node, y: number, flipped: boolean): void {
         const draw = this.p1 === this.p2;
         const win = draw ? '平局!' : (this.p1 > this.p2 ? '玩家1 获胜!' : '玩家2 获胜!');
         const col = draw ? C.goldDark : (this.p1 > this.p2 ? C.math : C.en);
         const card = panel(560, 460, C.card, 24, true);
         card.setPosition(0, y, 0);
-        // v116 用户定稿: 两人同侧看屏, 两卡文字方向一致(去 180 倒置)
+        if (flipped) card.angle = 180;   // 玩家2 卡: 整卡朝向对面(v86 先例)
         ov.addChild(card);
         popIn(card, flipped ? 0.08 : 0, 0.3);
         const b = label(win, 44, col, true);
         b.setPosition(0, 175, 0);
         card.addChild(b);
-        // v113 双方成绩各自朝向: 左区=玩家1(卡内正立), 右区=玩家2(区内
-        // 再转 180° 朝向对面玩家)——镜像卡无论谁读, 自己的分数都正立
+        // v121 区不再单独转向: 整卡已按持卡人朝向, 双方比分区随卡同向
         const zone = (side: number, who: string, v: number, zc: Color) => {
             const holder = uiNode('rz');
             holder.addComponent(UITransform).setContentSize(250, 150);
@@ -727,7 +732,6 @@ export class Battle {
             const vl = label(String(v), 64, zc, true);
             vl.setPosition(0, -14, 0);
             holder.addChild(vl);
-            if (side === 1) holder.angle = 180;   // v118 玩家2 区朝向对面
             return holder;
         };
         zone(-1, '玩家1', this.p1, C.math);
