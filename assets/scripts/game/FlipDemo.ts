@@ -273,7 +273,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 99;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 100;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -2169,38 +2169,53 @@ export class FlipDemo {
         pinSpk(10);
         cn.on(Node.EventType.TOUCH_END, () => this.playEncAudio(w));
         spk.on(Node.EventType.TOUCH_END, () => this.playEncAudio(w));
-        // 本关词行(v100 照用户 CSS 规范: #FFFDF8 底+#E9D3A3 金边 4px+
-        // 大圆角 30+暖影, 一行一词全宽, 词 40px 橙粗+义 34px 深随词实宽
-        // 跟排(间距 46)+🔊 40px 右缘; 点按整行重听词音)
+        // 本关词行(v101 用户定稿): 大小与「再玩一次」钮完全一致(250x76,
+        // ±135 同列位); 边框=奶油色软金边非硬线条——#E9D3A3 厚底圈(填充
+        // 大圆角)+内侧白卡留 6px 金边+极浅白高光描边+暖灰柔影; 词 26px 橙
+        // 粗(>8 字符 20)+义 20px 深随词实宽跟排(间距 12)+🔊 24px 右缘;
+        // 点按整行重听词音; ≤3 词 1~2 行
         const secLab = label(this.revMode ? '本次复习词' : '本次闯关词', 30, C.ink, true);
         secLab.getComponent(UITransform)!.anchorX = 0;
         secLab.setPosition(-240, 8, 0);
         card.addChild(secLab);
         const ws = this.curWin;
-        const CHIP_BORDER = new Color(233, 211, 163, 255);
         for (let i = 0; i < ws.length; i++) {
-            const cy = -70 - i * 116;
-            const chip = panel(540, 100, new Color(255, 253, 248, 255), 30, true);
-            chip.setPosition(0, cy, 0);
+            const row = Math.floor(i / 2);
+            const cx = ws.length === 1 ? 0 : (i % 2 === 0 ? -135 : 135);
+            const cy = -152 - row * 78;
+            const chip = uiNode('wrow');
+            chip.addComponent(UITransform).setContentSize(250, 76);
+            const cg = chip.addComponent(Graphics);
+            // 暖灰柔影( panel shadow 同款, 向下偏移 6 )
+            cg.fillColor = new Color(70, 50, 30, 36);
+            cg.roundRect(-125, -44, 250, 76, 34);
+            cg.fill();
+            // 奶油金厚边框底层(#E9D3A3)
+            cg.fillColor = new Color(233, 211, 163, 255);
+            cg.roundRect(-125, -38, 250, 76, 34);
+            cg.fill();
+            // 内侧白卡(四周留 6px 金边)
+            cg.fillColor = new Color(255, 253, 248, 255);
+            cg.roundRect(-119, -32, 238, 64, 28);
+            cg.fill();
+            // 内侧极浅白色高光描边
+            cg.strokeColor = new Color(255, 255, 255, 90);
+            cg.lineWidth = 2;
+            cg.roundRect(-116, -29, 232, 58, 26);
+            cg.stroke();
+            chip.setPosition(cx, cy, 0);
             card.addChild(chip);
-            const cg = chip.getComponent(Graphics);
-            if (cg) {
-                cg.strokeColor = CHIP_BORDER;
-                cg.lineWidth = 4;
-                cg.roundRect(-270, -50, 540, 100, 30);
-                cg.stroke();
-            }
-            const wFs = ws[i].w.length > 6 ? 32 : 40;
+            const wFs = ws[i].w.length > 8 ? 20 : 26;
             const wl = label(ws[i].w, wFs, C.en, true);
             wl.getComponent(UITransform)!.anchorX = 0;
-            wl.setPosition(-235, 0, 0);
+            wl.setPosition(-105, 0, 0);
             chip.addChild(wl);
-            const cl = label(ws[i].cn || '', 34, C.ink, true);
+            const cl = label(ws[i].cn || '', 20, C.ink, true);
             cl.getComponent(UITransform)!.anchorX = 0;
-            cl.setPosition(-20, 0, 0);
+            cl.setPosition(-30, 0, 0);
             chip.addChild(cl);
-            const sp2 = label('🔊', 40, C.ink, false);
-            sp2.setPosition(235, 0, 0);
+            const sp2 = label('🔊', 24, C.ink, false);
+            sp2.setPosition(95, 0, 0);
             chip.addChild(sp2);
             const wi = ws[i];
             const play = () => loadAudio(audioUrl(wi.au), (c) => {
@@ -2211,13 +2226,13 @@ export class FlipDemo {
             });
             chip.on(Node.EventType.TOUCH_END, play);
             sp2.on(Node.EventType.TOUCH_END, play);
-            // v100: 义随词实宽跟排(pin 轮询量词 Label 首帧实宽, 间距 46)
+            // 义随词实宽跟排(pin 轮询量词 Label 首帧实宽, 间距 12)
             const pinCn = (tries: number) => {
                 setTimeout(() => {
                     if (!wl.isValid || !cl.isValid || !this.encOv) return;
                     const tw = wl.getComponent(UITransform)!.contentSize.width;
                     if (tw > 0) {
-                        cl.setPosition(-235 + tw + 46, 0, 0);
+                        cl.setPosition(-105 + tw + 12, 0, 0);
                     } else if (tries > 0) {
                         pinCn(tries - 1);
                     }
