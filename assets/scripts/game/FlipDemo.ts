@@ -273,7 +273,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 101;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 102;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -2169,62 +2169,53 @@ export class FlipDemo {
         pinSpk(10);
         cn.on(Node.EventType.TOUCH_END, () => this.playEncAudio(w));
         spk.on(Node.EventType.TOUCH_END, () => this.playEncAudio(w));
-        // 本关词行(v102 照用户视觉规范精修): 双列错落(列内纵排, 两列顶部
-        // 对齐), 列宽 258/列距 24; 卡 #FFFDF8+#EAD6A8 柔金描边 5px(非厚塑
-        // 料圈)+#E2C995 底部拟物厚度+暖棕轻投影(122,88,45,26 下移 8); 词
-        // 52px 橙粗(5~7 字 44/更长 38)+义 38px 深随词实宽跟排(间距 20)+
-        // 🔊 54px 右缘(热区 85, 按压喇叭缩 0.92/卡下沉 3); 点按重听词音
+        // 本关词行(v103 用户定稿: 大小回到与「再玩一次」钮完全一致 250x76,
+        // 字体喇叭回小尺寸; 保留 v102 的柔金细边框/拟物底边/暖棕轻投影/
+        // 按压反馈; 节标题贴近词行——「本关闯关词离单词过远」修掉)
         const secLab = label(this.revMode ? '本次复习词' : '本次闯关词', 30, C.ink, true);
         secLab.getComponent(UITransform)!.anchorX = 0;
-        secLab.setPosition(-240, 8, 0);
+        secLab.setPosition(-240, 20, 0);
         card.addChild(secLab);
         const ws = this.curWin;
-        const BORDER = new Color(234, 214, 168, 255);   // #EAD6A8 柔金
+        const BORDER = new Color(234, 214, 168, 255);   // #EAD6A8 柔金细描边
         const THICK = new Color(226, 201, 149, 255);    // #E2C995 拟物底边
         const SHADOW = new Color(122, 88, 45, 26);      // 暖棕轻投影
-        const colW = 258, colGap = 24, cardH = 111;
-        const colX = colW / 2 + colGap / 2;
-        const y0 = -152;
+        const rowW = 250, rowH = 76;
+        const y0 = -58, rowGap = 96;
         for (let i = 0; i < ws.length; i++) {
-            const col = i % 2;
-            const row = Math.floor(i / 2);
-            const cx = col === 0 ? -colX : colX;
-            const cy = y0 - row * (cardH + colGap);
+            const cx = ws.length === 1 ? 0 : (i % 2 === 0 ? -135 : 135);
+            const cy = y0 - i * rowGap;
             const chip = uiNode('wrow');
-            chip.addComponent(UITransform).setContentSize(colW, cardH);
+            chip.addComponent(UITransform).setContentSize(rowW, rowH);
             const cg = chip.addComponent(Graphics);
-            const hw = colW / 2, hh = cardH / 2, r = 38;
+            const hw = rowW / 2, hh = rowH / 2, r = 34;
             cg.fillColor = SHADOW;
-            cg.roundRect(-hw, -hh - 8, colW, cardH, r);
+            cg.roundRect(-hw, -hh - 6, rowW, rowH, r + 2);
             cg.fill();
             cg.fillColor = THICK;
-            cg.roundRect(-hw, -hh - 3, colW, cardH, r);
+            cg.roundRect(-hw, -hh - 3, rowW, rowH, r);
             cg.fill();
             cg.fillColor = new Color(255, 253, 248, 255);
-            cg.roundRect(-hw, -hh, colW, cardH, r);
+            cg.roundRect(-hw, -hh, rowW, rowH, r);
             cg.fill();
             cg.strokeColor = BORDER;
             cg.lineWidth = 5;
-            cg.roundRect(-hw + 2.5, -hh + 2.5, colW - 5, cardH - 5, r - 2);
+            cg.roundRect(-hw + 2.5, -hh + 2.5, rowW - 5, rowH - 5, r - 2);
             cg.stroke();
             chip.setPosition(cx, cy, 0);
             card.addChild(chip);
-            const L = ws[i].w.length;
-            const wFs = L <= 4 ? 52 : (L <= 7 ? 44 : 38);
+            const wFs = ws[i].w.length > 8 ? 20 : 26;
             const wl = label(ws[i].w, wFs, new Color(196, 119, 69, 255), true);
             wl.getComponent(UITransform)!.anchorX = 0;
-            wl.setPosition(-hw + 33, 0, 0);
+            wl.setPosition(-105, 0, 0);
             chip.addChild(wl);
-            const cl = label(ws[i].cn || '', 38, new Color(74, 53, 38, 255), true);
+            const cl = label(ws[i].cn || '', 20, C.ink, true);
             cl.getComponent(UITransform)!.anchorX = 0;
-            cl.setPosition(-40, 0, 0);
+            cl.setPosition(-30, 0, 0);
             chip.addChild(cl);
-            const sp2 = label('🔊', 54, C.ink, false);
-            sp2.setPosition(hw - 51, 0, 0);
+            const sp2 = label('🔊', 24, C.ink, false);
+            sp2.setPosition(95, 0, 0);
             chip.addChild(sp2);
-            const hot = panel(85, 85, new Color(0, 0, 0, 0), 42);
-            hot.setPosition(hw - 51, 0, 0);
-            chip.addChild(hot);
             const wi = ws[i];
             const play = () => loadAudio(audioUrl(wi.au), (c) => {
                 if (!c) return;
@@ -2232,24 +2223,26 @@ export class FlipDemo {
                     try { c.play(); } catch (e2) { /* 忽略 */ }
                 }
             });
-            // 按压反馈: 卡下沉 3 + 喇叭缩 0.92(v102 规范)
-            chip.on(Node.EventType.TOUCH_START, () => {
-                chip.setPosition(cx, cy - 3, 0);
+            // 🔊 热区(视觉 24px, 热区覆盖整行右半也含整行点按)
+            const hot = panel(rowW, rowH, new Color(0, 0, 0, 0), r);
+            chip.addChild(hot);
+            hot.on(Node.EventType.TOUCH_START, () => {
+                chip.setPosition(cx, cy - 2, 0);
                 sp2.setScale(0.92, 0.92, 1);
             });
-            const up = () => {
+            const upHandler = () => {
                 chip.setPosition(cx, cy, 0);
                 sp2.setScale(1, 1, 1);
             };
-            hot.on(Node.EventType.TOUCH_END, () => { up(); play(); });
-            hot.on(Node.EventType.TOUCH_CANCEL, up);
-            // 义随词实宽跟排(pin 轮询量词 Label 首帧实宽, 间距 20)
+            hot.on(Node.EventType.TOUCH_END, () => { upHandler(); play(); });
+            hot.on(Node.EventType.TOUCH_CANCEL, upHandler);
+            // 义随词实宽跟排(pin 轮询量词 Label 首帧实宽, 间距 12)
             const pinCn = (tries: number) => {
                 setTimeout(() => {
                     if (!wl.isValid || !cl.isValid || !this.encOv) return;
                     const tw = wl.getComponent(UITransform)!.contentSize.width;
                     if (tw > 0) {
-                        cl.setPosition(-hw + 33 + tw + 20, 0, 0);
+                        cl.setPosition(-105 + tw + 12, 0, 0);
                     } else if (tries > 0) {
                         pinCn(tries - 1);
                     }
