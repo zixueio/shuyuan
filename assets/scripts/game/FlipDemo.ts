@@ -255,7 +255,8 @@
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip } from 'cc';
 import { C, uiNode, label, burst, button, getCards, sfx,
-         panel, fillRect, loadAudio, drawButtonShape, pulse } from './Theme';
+         panel, fillRect, loadAudio, drawButtonShape, pulse,
+         popIn, floatUp } from './Theme';
 import { FlipCard, FlipWord } from './FlipCard';
 import { cachedImageSrc, warmImage, cacheStats, setImgEpoch } from './Cache';
 import { SIGHT_WORDS } from './WordData';
@@ -272,7 +273,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 95;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 96;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -405,6 +406,7 @@ export class FlipDemo {
     private encGoLab: Label | null = null;  // v65 按钮文案 Label(解锁换字换色)
     private encGoReady = false;             // v65 中文翻译播完才 true, 下一关放行
     private encGoTimer: any = null;         // v65 解锁定时(时长+余量; 拆卡即清)
+    private wrongCnt = 0;                   // v98 本关错配次数(过关页正确率统计)
     private revMode = false;                // v66 当前关是艾宾浩斯复习关(不推进进度)
     private revDlg: Node | null = null;     // v66 每日复习双选项覆盖层(非 null=展示中)
 
@@ -505,7 +507,7 @@ export class FlipDemo {
         // v60 版本角标(常驻右下角): 群里多版预览码并存, 误扫旧版排查三轮
         // 才靠 mglog ver 定位——画面直显版本后「扫的哪版」一眼闭环
         const verLab = label('v' + MG_VER, 20, C.ink2, false);
-        verLab.setPosition(305, -605, 0);
+        verLab.setPosition(250, -605, 0);
         this.root.addChild(verLab);
 
     }
@@ -770,6 +772,7 @@ export class FlipDemo {
         this.first = null;
         this.busy = false;
         this.done.clear();
+        this.wrongCnt = 0;
         this.banner.active = false;
         this.again.active = false;
         this.next.active = false;
@@ -923,6 +926,7 @@ export class FlipDemo {
             }
         } else {
             sfx('wrong');   // 配对失败音
+            this.wrongCnt += 1;   // v98 过关页正确率统计
             this.busy = true;
             setTimeout(() => {
                 // v34: 等待期可经选关层换关销毁卡片——节点已毁直接免回翻
@@ -958,6 +962,7 @@ export class FlipDemo {
         this.first = null;
         this.busy = false;
         this.done.clear();
+        this.wrongCnt = 0;
         this.banner.active = false;
         this.again.active = false;
         this.next.active = false;
@@ -2111,42 +2116,48 @@ export class FlipDemo {
      *  进下关)」两钮, ±135 y=-310 与关前新词卡完全同几何; 重播=中文解释行
      *  右侧 🔊 图标(不重锁); 末关无下一关: 只留 🔁 再玩一次居中。
      *  卡弹出成功时底部横幅双钮隐藏(v70), 页面只留一套按钮。 */
+    /** 全屏过关页(v98 照用户豆包 AI 设计稿重做, 替代旧 600x760 浮卡):
+     *  遮罩米黄整页 + 600x950 白卡 = 🏆/绿标题/副标题/英句(SHRINK)/
+     *  中文+🔊重播(v72 贴合原样)/三格统计条(词数|正确=配对数/含错总尝试|
+     *  正确率)/本关词 chips(词+义+🔊 点按重听词音)/双钮(解锁门 v70 原样:
+     *  听完再走灰锁→中文播完重绘绿底「玩下一关 ⏩」白字)。 */
     private showEncourageCard(w: FlipWord): void {
         this.hideEncourageCard();
         const ov = uiNode('enccard');
         ov.addComponent(UITransform).setContentSize(720, 1280);
-        const mask = fillRect(720, 1280, C.mask);
-        // 空监听让 hit test 命中最顶层遮罩, 下层卡区收不到任何触摸
-        mask.on(Node.EventType.TOUCH_END, () => { /* 拦截 */ });
-        ov.addChild(mask);
-        const card = panel(600, 760, C.card, 28);
+        const bgf = fillRect(720, 1280, C.bg);
+        // 空监听让 hit test 命中最顶层整页, 下层游戏板收不到任何触摸
+        bgf.on(Node.EventType.TOUCH_END, () => { /* 拦截 */ });
+        ov.addChild(bgf);
+        const card = panel(600, 950, C.card, 28);
         ov.addChild(card);
+        popIn(card, 0, 0.25);
+        const icon = label('🏆', 60, C.gold, true);
+        icon.setPosition(0, 408, 0);
+        card.addChild(icon);
         const t = label(this.revMode ? '复习完成！' : '第 ' + this.level + ' 关完成！',
             44, C.green, true);
-        t.setPosition(0, 310, 0);
+        t.setPosition(0, 334, 0);
         card.addChild(t);
+        const sub = label('本次' + (this.revMode ? '复习' : '闯关') + '已完成，继续保持！',
+            26, C.ink, false);
+        sub.setPosition(0, 268, 0);
+        card.addChild(sub);
         // 英文专属句大字(SHRINK 限盒自动缩号折行, 长句不溢出 600 宽)
         const en = label(w.enc || '', 42, C.en, true);
-        en.getComponent(UITransform)!.setContentSize(520, 220);
+        en.getComponent(UITransform)!.setContentSize(520, 130);
         (en.getComponent(Label) as Label).overflow = Label.Overflow.SHRINK;
-        en.setPosition(0, 130, 0);
+        en.setPosition(0, 184, 0);
         card.addChild(en);
-        // 中文翻译 + 重播入口(v72 定版: 译文文字先居中——自然宽 Label 锚点
-        // 居中即文字正中; 🔊 作为子节点在渲染后按译文实宽钉到末字右侧,
-        // 零空格零间隙; 长译文缩号防溢出; 点译文或喇叭重播不重锁, gate=
-        // false 同旧「再听一遍」语义; 全卡只此一个喇叭图标)
+        // 中文翻译 + 🔊 重播(v72 定版: 文字先居中, 喇叭渲染后按实宽钉末字右侧)
         const cnStr = w.enc_cn || '';
         const cnFs = cnStr.length >= 16 ? 26 : cnStr.length >= 12 ? 30 : 34;
         const cn = label(cnStr, cnFs, C.ink, true);
-        cn.setPosition(0, -20, 0);
+        cn.setPosition(0, 96, 0);
         card.addChild(cn);
         const spk = label('🔊', cnFs, C.ink, true);
         spk.setPosition(0, 0, 0);
         cn.addChild(spk);
-        // 渲染完成后按译文实际宽度把喇叭贴到末字右侧(tw/2=文字右缘,
-        // +字号的 0.6 倍≈喇叭字形半宽, 视觉零间隙)。v73 教训: FlipDemo
-        // 是普通类不是 Component, 没有 scheduleOnce(异常被 try/catch 吞掉
-        // =鼓励卡整卡消失), 改 setTimeout 轮询等 Label 首帧量出实宽
         const pinSpk = (tries: number) => {
             setTimeout(() => {
                 if (!cn.isValid || !spk.isValid || !this.encOv) return;
@@ -2154,28 +2165,81 @@ export class FlipDemo {
                 if (tw > 0) {
                     spk.setPosition(tw / 2 + cnFs * 0.6, 0);
                 } else if (tries > 0) {
-                    pinSpk(tries - 1);   // Label 未完成布局, 50ms 后再量
+                    pinSpk(tries - 1);
                 }
             }, 50);
         };
         pinSpk(10);
         cn.on(Node.EventType.TOUCH_END, () => this.playEncAudio(w));
         spk.on(Node.EventType.TOUCH_END, () => this.playEncAudio(w));
-        // 新词徽标行(点题: 这句夸的是哪个词); v66 复习关改「复习词」
-        const nw = label((this.revMode ? '✨ 复习词 ' : '✨ 本关新词 ')
-            + w.w + ' · ' + w.cn, 28, C.goldDark, true);
-        nw.setPosition(0, -110, 0);
-        card.addChild(nw);
-        // v70 用户定版: 只留「🔁 再玩一次 | 听完再走(→下一关 ▶)」两钮, 几何
-        // 与关前新词卡完全同款(250x76/号30, ±135, y=-310); 再听功能改中文
-        // 解释行右侧 🔊 图标(见上); 末关无下一关: 只留再玩一次居中
+        // 三格统计条(设计稿): 词数 | 正确=配对数/含错总尝试 | 正确率
+        const statBg = panel(540, 92, new Color(247, 238, 215, 255), 20);
+        statBg.setPosition(0, 12, 0);
+        card.addChild(statBg);
+        const att = this.total + this.wrongCnt;
+        const pct = att > 0 ? Math.round(this.total / att * 100) : 100;
+        const cols = [
+            { x: -180, lab: this.revMode ? '本次复习' : '本次闯关',
+              val: this.total + ' 个词', vc: C.green },
+            { x: 0, lab: '正确', val: this.total + ' / ' + att, vc: C.green },
+            { x: 180, lab: '正确率', val: pct + '%', vc: C.goldDark },
+        ];
+        for (const c of cols) {
+            const l1 = label(c.lab, 20, C.ink2, false);
+            l1.setPosition(c.x, 22, 0);
+            card.addChild(l1);
+            const l2 = label(c.val, 28, c.vc, true);
+            l2.setPosition(c.x, -14, 0);
+            card.addChild(l2);
+        }
+        // 本关词 chips(设计稿): 白底暖边圆角, 点按重听词音; ≤3 词 1~2 行
+        const secLab = label(this.revMode ? '本次复习词' : '本次闯关词', 26, C.ink, true);
+        secLab.getComponent(UITransform)!.anchorX = 0;
+        secLab.setPosition(-240, -72, 0);
+        card.addChild(secLab);
+        const ws = this.curWin;
+        for (let i = 0; i < ws.length; i++) {
+            const row = Math.floor(i / 2);
+            const cx = ws.length === 1 ? 0 : (i % 2 === 0 ? -137 : 137);
+            const cy = -136 - row * 78;
+            const chip = panel(250, 64, C.card, 18);
+            chip.setPosition(cx, cy, 0);
+            card.addChild(chip);
+            const cg = chip.getComponent(Graphics);
+            if (cg) {
+                cg.strokeColor = C.btnSoft;
+                cg.lineWidth = 2;
+                cg.roundRect(-125, -32, 250, 64, 18);
+                cg.stroke();
+            }
+            const wFs = ws[i].w.length > 7 ? 16 : 20;
+            const wl = label(ws[i].w, wFs, C.en, true);
+            wl.getComponent(UITransform)!.anchorX = 0;
+            wl.setPosition(-105, 0, 0);
+            chip.addChild(wl);
+            const cl = label(ws[i].cn || '', 16, C.ink2, false);
+            cl.getComponent(UITransform)!.anchorX = 0;
+            cl.setPosition(-28, 0, 0);
+            chip.addChild(cl);
+            const sp2 = label('🔊', 20, C.ink, false);
+            sp2.setPosition(92, 0, 0);
+            chip.addChild(sp2);
+            const wi = ws[i];
+            const play = () => loadAudio(audioUrl(wi.au), (c) => {
+                if (!c) return;
+                try { c.playOneShot(1); } catch (e) {
+                    try { c.play(); } catch (e2) { /* 忽略 */ }
+                }
+            });
+            chip.on(Node.EventType.TOUCH_END, play);
+            sp2.on(Node.EventType.TOUCH_END, play);
+        }
+        // 双钮(鼓励卡同款几何 ±135): 解锁门 v70 原样
         const last = this.level >= MAX_LEVEL;
         const ag = button(card, 250, 76, '🔁 再玩一次', C.btnSoft, C.ink,
             () => { this.hideEncourageCard(); this.reset(); }, 30);
-        ag.setPosition(last ? 0 : -135, -310, 0);
+        ag.setPosition(last ? 0 : -135, -420, 0);
         if (!last) {
-            // 灰锁「听完再走」: 中文翻译播完(releaseEncGo)才重绘绿底换字放行;
-            // 未解锁点按只 Toast 提示, 不进下一关
             const go = button(card, 250, 76, '听完再走', C.btnSoft, C.ink2,
                 () => {
                     if (!this.encGoReady) {
@@ -2185,13 +2249,13 @@ export class FlipDemo {
                     this.hideEncourageCard();
                     this.advance();
                 }, 30);
-            go.setPosition(135, -310, 0);
+            go.setPosition(135, -420, 0);
             this.encGo = go;
             this.encGoLab = go.children[0] ? go.children[0].getComponent(Label) : null;
         }
         this.encOv = ov;
         this.root.addChild(ov);
-        this.playEncAudio(w, true);   // 首播: 中文播完解锁下一关
+        this.playEncAudio(w, true);
     }
 }
 
