@@ -1,6 +1,12 @@
 /**
  * 英语争霸 — 亲友对战(一部手机面对面双人, v84·1211)
  *
+ * v120(2026-12-12): 用户「玩家二的对战成绩需要调转方向, 与玩家二看字的方向
+ * 一致」——战绩卡(buildRecordCard)与结算卡同款补分区朝向: 左区=玩家1(卡内
+ * 正立)/右区=玩家2(区内再转 180°), 各自的胜场+累计比分都在自己视角正立可读;
+ * 原混排的「玩家1胜 a · 玩家2胜 b · 平 c」与「p1sum : p2sum」两行拆除, 平局
+ * 计数并入「总场次 N 局」行; 共享内容(标题/总场次/最近战绩/按钮)维持 v116
+ * 同侧正读不动; 结算卡 v118 分区零回退。MG_VER_BATTLE 119→120。
  * v86(2026-12-11): 用户「比赛成绩看怎么弄让两个方向的人都方便看到」——
  * 打满 10 题的结算卡与红色结束钮的战绩通晒面板都改成双朝向镜像卡:
  * 上下两张同构卡(560 宽, 中心 ±270), 下卡整卡 angle=180, 面对面两人
@@ -46,7 +52,7 @@ const REC_KEY = 'battle_record_v1';// 累计对战战绩存档
 const ROUNDS = 10;                 // 每局题数
 const ROUND_SEC = 5;               // 每题倒计时秒数
 const OPT_BOX = 150;               // 选项图 contain-fit 框边长(选项卡 220 高上图下中文)
-const MG_VER_BATTLE = 119;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
+const MG_VER_BATTLE = 120;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
 
 function shuffle(a: any[]): void {
     for (let i = a.length - 1; i > 0; i--) {
@@ -607,33 +613,48 @@ export class Battle {
         this.recOv = ov;
     }
 
-    /** 一张战绩卡(内容: 标题/总场次/胜场行/累计比分/最近三局/双按钮) */
+    /** 一张战绩卡(内容: 标题/总场次/双方成绩区/最近三局/双按钮)。
+     *  v120 双方成绩各自朝向(与结算卡 v118 zone 同款): 左区=玩家1(卡内正立),
+     *  右区=玩家2(区内再转 180° 朝向对面玩家)——自己的胜场/累计比分都在
+     *  自己视角正立可读; 共享内容维持 v116 同侧正读。 */
     private buildRecordCard(ov: Node, y: number, flipped: boolean,
                             r: BattleRecord): void {
-        const card = panel(560, 480, C.card, 24, true);
+        const card = panel(560, 500, C.card, 24, true);
         card.setPosition(0, y, 0);
         // v116 用户定稿: 两人同侧看屏, 两卡文字方向一致(去 180 倒置)
         ov.addChild(card);
         popIn(card, flipped ? 0.08 : 0, 0.3);
         const t = label('对战战绩', 36, C.ink, true);
-        t.setPosition(0, 195, 0);
+        t.setPosition(0, 210, 0);
         card.addChild(t);
-        const g = label('总场次 ' + r.games + ' 局', 28, C.ink, true);
-        g.setPosition(0, 125, 0);
+        const g = label('总场次 ' + r.games + ' 局'
+            + (r.draws ? ' · 平 ' + r.draws + ' 局' : ''), 28, C.ink, true);
+        g.setPosition(0, 150, 0);
         card.addChild(g);
-        const wr = label('玩家1胜 ' + r.p1w + ' · 玩家2胜 ' + r.p2w
-            + ' · 平 ' + r.draws, 23, C.ink2, false);
-        wr.setPosition(0, 70, 0);
-        card.addChild(wr);
-        const sc = label(r.p1sum + ' : ' + r.p2sum, 46, C.ink, true);
-        sc.setPosition(0, 8, 0);
-        card.addChild(sc);
+        const zone = (side: number, who: string, w: number, s: number): void => {
+            const holder = uiNode('rz');
+            holder.addComponent(UITransform).setContentSize(250, 150);
+            holder.setPosition(side * 133, 55, 0);
+            card.addChild(holder);
+            const nl = label(who, 24, C.ink2, false);
+            nl.setPosition(0, 52, 0);
+            holder.addChild(nl);
+            const wl = label('胜 ' + w + ' 局', 26, side === 0 ? C.math : C.en, true);
+            wl.setPosition(0, 8, 0);
+            holder.addChild(wl);
+            const sl = label('累计 ' + s + ' 分', 32, C.ink, true);
+            sl.setPosition(0, -38, 0);
+            holder.addChild(sl);
+            if (side === 1) holder.angle = 180;   // 玩家2 区朝向对面(结算卡同款)
+        };
+        zone(-1, '玩家1', r.p1w, r.p1sum);
+        zone(1, '玩家2', r.p2w, r.p2sum);
         const his = label('最近战绩', 20, C.ink2, true);
-        his.setPosition(0, -42, 0);
+        his.setPosition(0, -58, 0);
         card.addChild(his);
         if (r.last.length === 0) {
             const e = label('还没打完过一局', 24, C.ink2, false);
-            e.setPosition(0, -92, 0);
+            e.setPosition(0, -96, 0);
             card.addChild(e);
         } else {
             const start = Math.max(1, r.games - r.last.length + 1);
@@ -643,7 +664,7 @@ export class Battle {
                     : (it.p2 > it.p1 ? '玩家2胜' : '平局');
                 const l = label('第 ' + (start + i) + ' 局 ' + it.p1 + ':'
                     + it.p2 + ' ' + w, 22, C.ink, false);
-                l.setPosition(0, -80 - i * 34, 0);
+                l.setPosition(0, -96 - i * 30, 0);
                 card.addChild(l);
             });
         }
@@ -653,10 +674,10 @@ export class Battle {
                 this.recOv = null;
                 this.restartBattle();
             }, 26)
-            .setPosition(-128, -195, 0);
+            .setPosition(-128, -206, 0);
         button(card, 240, 72, '▶ 挑战下一关', C.btnSoft, C.ink,
             () => this.next(), 26)
-            .setPosition(128, -195, 0);
+            .setPosition(128, -206, 0);
     }
 
     /** 打满 10 题结算(v86 双朝向镜像卡): 胜负横幅+比分+双按钮上下两张,
