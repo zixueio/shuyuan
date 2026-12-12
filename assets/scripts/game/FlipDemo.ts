@@ -266,13 +266,13 @@ import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
 import { Toast } from './Toast';
 
 const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 真实进度关(v34 起与屏上关分离)}
-const MAX_LEVEL = 1667;            // 1667 词全表(220 sight + 95 Dolch名词 + 646 A1 + 706 A2)
+export const MAX_LEVEL = 1667;            // 1667 词全表(220 sight + 95 Dolch名词 + 646 A1 + 706 A2)
 const WINDOW = 3;                  // 每词保留 3 关(服务器未配置时的默认每关词数)
 const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关词数, order 卡片顺序}
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 90;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 91;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */

@@ -16,6 +16,7 @@ import {
     UIOpacity, tween, Sprite, SpriteFrame, Texture2D, assetManager, AudioClip,
     HorizontalTextAlignment, VerticalTextAlignment, resources, Rect,
 } from 'cc';
+import { loadLocal, saveLocal } from '../api/mgapi';
 
 export const C = {
     bg: new Color(246, 239, 226, 255),      // 米黄纸色
@@ -401,7 +402,25 @@ export function getCards(cb: (bundle: any) => void): void {
 /** 内置音效(click/coin/right/wrong), 加载结果缓存。
  *  resources 包在微信构建里被剔除(round8 启动卡死教训), 直走 cards 分包
  *  同名录副本(sfx/<name>), 经 getCards 单例; 失败记 null 不再重复请求。 */
+// 音效开关(v93 规范: 持久化, 只闸音效不闸词音等学习内容音频)
+let _soundOn: boolean | null = null;
+const SOUND_KEY = 'mg_sound_v1';
+
+export function soundOn(): boolean {
+    if (_soundOn === null) {
+        const v = loadLocal(SOUND_KEY) as { on?: boolean } | null;
+        _soundOn = v === null || v === undefined ? true : !!v.on;
+    }
+    return _soundOn;
+}
+
+export function setSoundOn(on: boolean): void {
+    _soundOn = on;
+    saveLocal(SOUND_KEY, { on: on });
+}
+
 export function sfx(name: string): void {
+    if (!soundOn()) return;
     const hit = _clips[name];
     if (hit !== undefined) {
         if (hit) { try { hit.play(); } catch (e) { /* ignore */ } }
