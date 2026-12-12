@@ -46,7 +46,7 @@ const REC_KEY = 'battle_record_v1';// 累计对战战绩存档
 const ROUNDS = 10;                 // 每局题数
 const ROUND_SEC = 5;               // 每题倒计时秒数
 const OPT_BOX = 150;               // 选项图 contain-fit 框边长(选项卡 220 高上图下中文)
-const MG_VER_BATTLE = 117;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
+const MG_VER_BATTLE = 118;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
 
 function shuffle(a: any[]): void {
     for (let i = a.length - 1; i > 0; i--) {
@@ -706,6 +706,7 @@ export class Battle {
             const vl = label(String(v), 64, zc, true);
             vl.setPosition(0, -14, 0);
             holder.addChild(vl);
+            if (side === 1) holder.angle = 180;   // v118 玩家2 区朝向对面
             return holder;
         };
         zone(-1, '玩家1', this.p1, C.math);
@@ -734,7 +735,9 @@ export class Battle {
         if (this.recOv && this.recOv.isValid) this.recOv.destroy();
         this.recOv = null;
         this.hideCollection();
-        if (this.onNext) this.onNext();
+        if (this.onNext) {
+            try { this.onNext(); } catch (e) { this.showErr(e); }
+        }
     }
 
     /** 重开一局: 清结算/战绩覆盖层与每题残留, 分数清零重新发题 */
@@ -768,6 +771,19 @@ export class Battle {
     }
 
     /** 退出对战: 清定时器/毁页/回开始页 */
+    /** v118 错误诊断: 对象型异常 String 后是 [object Object] 无信息,
+     *  JSON.stringify 展开真实内容, 红字直显+服务器留痕 */
+    showErr(e: unknown): void {
+        const msg = e instanceof Error ? e.message
+            : JSON.stringify(e) || String(e);
+        mgReport('battle', {phase: 'err', msg: String(msg).slice(0, 400)});
+        try {
+            const l = label('ERR ' + String(msg).slice(0, 80), 28, C.red, true);
+            l.setPosition(0, -420, 0);
+            this.page!.addChild(l);
+        } catch (_) { /* 页面已拆则忽略 */ }
+    }
+
     private exit(): void {
         this.alive = false;
         this.clearTimers();

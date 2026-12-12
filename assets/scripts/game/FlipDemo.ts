@@ -2306,11 +2306,12 @@ export class FlipDemo {
                     ? this.allWords.slice(0, startIdx)
                     : this.allWords.slice(0, Math.max(1, this.level - 1));
                 this.hideEncourageCard();
-                new Battle(this.root, () => this.hideEncourageCard(),
+                const b = new Battle(this.root, () => this.hideEncourageCard(),
                     before, () => {
                         this.hideEncourageCard();
                         this.advance();
-                    }).start();
+                    });
+                try { b.start(); } catch (e) { b.showErr(e); }
             });
         }
         if (score === 3) {

@@ -134,10 +134,16 @@ export class Boot extends Component {
         if (typeof wxx.onUnhandledRejection === 'function') {
             wxx.onUnhandledRejection((r: any) => {
                 const reason = r && r.reason ? r.reason : r;
+                // v118 未处理拒绝不再整屏钉死(请求类对象拒绝 String 后屏显
+                // 「ERROR object」无诊断价值且打断游戏)——上报服务器留痕,
+                // 轻提示一次; 真异常仍走 onError 钉屏
                 mgReport('rej', {msg: String(reason && (reason.message || reason.stack) || reason).slice(0, 600)});
-                this.showFatal(root,
-                    (reason && (reason.message || reason.stack))
-                    || String(reason));
+                try {
+                    const t = label('网络请求失败, 稍后重试', 26, C.ink2, false);
+                    t.setPosition(0, 480, 0);
+                    root.addChild(t);
+                    setTimeout(() => { if (t.isValid) t.destroy(); }, 2000);
+                } catch (e) { /* 忽略 */ }
             });
         }
     }
