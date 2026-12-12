@@ -274,7 +274,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 110;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 111;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -854,7 +854,7 @@ export class FlipDemo {
             burst(this.root, new Vec3(mx, my, 0), [C.gold, C.green, C.en], 14);
             if (this.done.size >= this.total) {
                 // v109 音效分级: 3 分=号角+铜钱叠加 / 2 分=号角 / 1 分=答对音
-                const cScore = this.flipCnt <= 6 ? 3 : (this.flipCnt === 7 ? 2 : 1);
+                const cScore = this.flipCnt <= 6 ? 3 : (this.flipCnt <= 8 ? 2 : 1);
                 if (cScore === 3) {
                     sfx('clear');
                     setTimeout(() => sfx('coin'), 380);
@@ -2254,11 +2254,11 @@ export class FlipDemo {
             this.encGo = go;
             this.encGoLab = go.children[0] ? go.children[0].getComponent(Label) : null;
         }
-        // v109 奖励分级(看得见听得着): 3 分=得分行变大变金+两轮五点撒花
-        // (24 粒)+铜钱雨 5 枚+号角铜钱音 / 2 分=普通得分行+三点撒花(16 粒)
-        // +号角 / 1 分=普通得分行+无撒花+答对音; 特效宿主=encOv, 拆卡自动停
+        // v110b 奖励分级(看得见听得着): 6 次=3 分=得分行变大变金+两轮五点撒花
+        // (24 粒)+铜钱雨 5 枚+号角铜钱音 / 7~8 次=2 分=普通得分行+三点撒花
+        // (16 粒)+号角 / 9 次及以上=1 分=普通得分行+无撒花+答对音
         const flips = this.flipCnt;
-        const score = flips <= 6 ? 3 : (flips === 7 ? 2 : 1);
+        const score = flips <= 6 ? 3 : (flips <= 8 ? 2 : 1);
         const scoreLab = score === 3
             ? label('翻卡 ' + flips + ' 次 · 得 ' + score + ' 分！', 32, C.goldDark, true)
             : label('翻卡 ' + flips + ' 次 · 得 ' + score + ' 分', 26, C.ink2, false);
