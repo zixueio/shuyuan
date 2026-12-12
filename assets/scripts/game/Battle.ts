@@ -46,7 +46,7 @@ const REC_KEY = 'battle_record_v1';// 累计对战战绩存档
 const ROUNDS = 10;                 // 每局题数
 const ROUND_SEC = 5;               // 每题倒计时秒数
 const OPT_BOX = 150;               // 选项图 contain-fit 框边长(选项卡 220 高上图下中文)
-const MG_VER_BATTLE = 116;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
+const MG_VER_BATTLE = 117;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
 
 function shuffle(a: any[]): void {
     for (let i = a.length - 1; i > 0; i--) {
@@ -721,10 +721,19 @@ export class Battle {
             .setPosition(128, -160, 0);
     }
 
-    /** v115 挑战下一关: 回主线并直接进下一关(原「返回开始页」在开始页
-     *  下线后会让玩家卡住) */
+    /** v116 挑战下一关: 完整拆对战层(主页/结算/战绩/收集册+清计时器)
+     *  再 onNext 回主线进下一关——v115 只清计时器, 结算遮罩/对战页残留
+     *  压在新关卡上, 单词进度条挡住按钮卡死(用户实证) */
     private next(): void {
+        this.alive = false;
         this.clearTimers();
+        if (this.page && this.page.isValid) this.page.destroy();
+        this.page = null;
+        if (this.resOv && this.resOv.isValid) this.resOv.destroy();
+        this.resOv = null;
+        if (this.recOv && this.recOv.isValid) this.recOv.destroy();
+        this.recOv = null;
+        this.hideCollection();
         if (this.onNext) this.onNext();
     }
 
