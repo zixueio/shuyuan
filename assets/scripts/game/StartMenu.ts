@@ -34,55 +34,61 @@ export class StartMenu {
         const cov = Math.max(vs.width / 720, vs.height / 1280);
         skinSprite(bgf, 'bg_main', Math.ceil(720 * cov), Math.ceil(1280 * cov));
 
-        // 图标+双语标题(v90): 🏆 奖杯图标 + 主标题 + 英文副标题 + 中文标签副题
+        // 图标+双语标题(v92 层级收紧: 标题组整体下移, 间距与 v90 同拍)
         const icon = label('🏆', 60, C.gold, true);
-        icon.setPosition(0, 478, 0);
+        icon.setPosition(0, 470, 0);
         page.addChild(icon);
 
         const title = label('英 语 争 霸', 64, C.ink, true);
-        title.setPosition(0, 398, 0);
+        title.setPosition(0, 390, 0);
         page.addChild(title);
 
         const enSub = label('English Battle', 30, C.goldDark, true);
-        enSub.setPosition(0, 330, 0);
+        enSub.setPosition(0, 322, 0);
         page.addChild(enSub);
 
         // 中文副题做成圆角小标签(capsule pill)
         const tag = panel(340, 56, C.band, 28);
-        tag.setPosition(0, 264, 0);
+        tag.setPosition(0, 258, 0);
         page.addChild(tag);
         const sub = label('翻卡学词 · 同屏对战', 24, C.ink2, false);
-        sub.setPosition(0, 264, 0);
+        sub.setPosition(0, 258, 0);
         page.addChild(sub);
 
-        // 进度行: 本地进度关 = 已学到的词位(对战出题池就是这些词)
+        // 进度卡片(v92): 进度行装进圆角白卡, 不再悬在按钮边缘
+        // (卡片底 y=144 与按钮顶 y=119 净距 25px); 本地进度关=已学到的词位(对战出题池)
         const saved = loadLocal(PROG_KEY) as { level?: number } | null;
         const lv = saved && typeof saved.level === 'number' && saved.level >= 1
             ? Math.floor(saved.level) : 1;
+        const progCard = panel(520, 76, C.card, 24, true);
+        progCard.setPosition(0, 182, 0);
+        page.addChild(progCard);
         const prog = label('已闯到第 ' + lv + ' 关 · 对战只用学过的词', 26, C.goldDark, true);
-        prog.setPosition(0, 198, 0);
+        prog.setPosition(0, 182, 0);
         page.addChild(prog);
 
+        // 按钮簇整体下移(v92): 填充下半屏留白, 上下入口间距拉开
         const goBtn = button(page, 440, 110, '⏩ 开始闯关', C.green, C.card,
             () => { this.hide(); this.onRegular(); }, 40);
-        goBtn.setPosition(0, 130, 0);
+        goBtn.setPosition(0, 64, 0);
         const goDesc = label('继续闯关收集词卡', 24, C.ink2, false);
-        goDesc.setPosition(0, 52, 0);
+        goDesc.setPosition(0, -16, 0);
         page.addChild(goDesc);
 
         const vsBtn = button(page, 440, 110, '👥 亲友对战', C.en, C.card,
             () => { this.hide(); this.onBattle(); }, 40);
-        vsBtn.setPosition(0, -70, 0);
+        vsBtn.setPosition(0, -136, 0);
         const vsDesc = label('手机平放两人面对面 · 看词选图比反应', 24, C.ink2, false);
-        vsDesc.setPosition(0, -148, 0);
+        vsDesc.setPosition(0, -200, 0);
         page.addChild(vsDesc);
 
-        const ver = label('v89', 20, C.ink2, false);
+        const ver = label('v90', 20, C.ink2, false);
         ver.setPosition(305, -605, 0);
         page.addChild(ver);
 
         popIn(icon, 0, 0.3);
         popIn(title, 0.05, 0.3);
+        floatUp(progCard, 0.12);
         floatUp(goBtn, 0.1);
         floatUp(vsBtn, 0.18);
         floatUp(goDesc, 0.14);
