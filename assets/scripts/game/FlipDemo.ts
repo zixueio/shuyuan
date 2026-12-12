@@ -406,6 +406,7 @@ export class FlipDemo {
     private encGoReady = false;             // v65 中文翻译播完才 true, 下一关放行
     private encGoTimer: any = null;         // v65 解锁定时(时长+余量; 拆卡即清)
     private wrongCnt = 0;                   // v98 本关错配次数(过关页正确率统计)
+    private flipCnt = 0;                    // v108a 本关翻卡次数(每次翻面+1, 过关计分)
     private revMode = false;                // v66 当前关是艾宾浩斯复习关(不推进进度)
     private revDlg: Node | null = null;     // v66 每日复习双选项覆盖层(非 null=展示中)
 
@@ -759,6 +760,7 @@ export class FlipDemo {
         this.busy = false;
         this.done.clear();
         this.wrongCnt = 0;
+        this.flipCnt = 0;
         this.banner.active = false;
         this.again.active = false;
         this.next.active = false;
@@ -827,6 +829,7 @@ export class FlipDemo {
 
     /** 一张卡翻到正面: 两张齐 -> 同词配对上锁 / 异词 900ms 回翻 */
     private onFront(c: FlipCard): void {
+        this.flipCnt += 1;   // v108a 翻一次卡算一次(过关计分)
         if (this.busy) { c.resetBack(); return; }
         if (this.first === c) return;
         if (!this.first) { this.first = c; return; }
@@ -949,6 +952,7 @@ export class FlipDemo {
         this.busy = false;
         this.done.clear();
         this.wrongCnt = 0;
+        this.flipCnt = 0;
         this.banner.active = false;
         this.again.active = false;
         this.next.active = false;
@@ -2239,6 +2243,27 @@ export class FlipDemo {
             go.setPosition(135, -270, 0);
             this.encGo = go;
             this.encGoLab = go.children[0] ? go.children[0].getComponent(Label) : null;
+        }
+        // v108a 计分+分级撒花: 翻卡 6 次=3 分(三连大撒花) / 7 次=2 分(双爆)
+        // / 8 次及以上=1 分(单爆小撒); 爆点落在卡面(encOv 宿主), 拆卡自动停
+        const flips = this.flipCnt;
+        const score = flips <= 6 ? 3 : (flips === 7 ? 2 : 1);
+        const scoreLab = label('翻卡 ' + flips + ' 次 · 得 ' + score + ' 分',
+            26, C.ink2, false);
+        scoreLab.setPosition(0, -100, 0);
+        card.addChild(scoreLab);
+        const cSpots = score === 3
+            ? [[-220, 280], [220, 280], [-220, -260], [220, -260], [0, 60]]
+            : (score === 2 ? [[-220, 280], [220, 280], [0, -260]] : [[0, 280]]);
+        const cParts = score === 3 ? 24 : (score === 2 ? 16 : 10);
+        for (let ci = 0; ci < cSpots.length; ci++) {
+            const sx = cSpots[ci][0], sy = cSpots[ci][1];
+            setTimeout(() => {
+                if (this.encOv && this.encOv.isValid) {
+                    burst(this.encOv, new Vec3(sx, sy, 0),
+                        [C.gold, C.green, C.en], cParts);
+                }
+            }, 250 + ci * 150);
         }
         this.encOv = ov;
         this.root.addChild(ov);
