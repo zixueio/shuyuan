@@ -274,7 +274,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 113;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 114;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -682,6 +682,11 @@ export class FlipDemo {
             return getProgress().then((p: any) => {
                 const mc = p && typeof p.max_cleared === 'number'
                     ? Math.floor(p.max_cleared) : 0;
+                // v114 过关即备份: 本地进度高于服务器(离线通关未及上报)时
+                // 登录瞬间补传, 服务器 GREATEST 只进不退
+                if (this.prog > mc) {
+                    saveProgress(this.prog).catch(() => { /* 离线静默 */ });
+                }
                 const want = mc + 1;
                 if (want > this.prog && want <= MAX_LEVEL) {
                     const onProg = this.level === this.prog;

@@ -46,7 +46,7 @@ const REC_KEY = 'battle_record_v1';// 累计对战战绩存档
 const ROUNDS = 10;                 // 每局题数
 const ROUND_SEC = 5;               // 每题倒计时秒数
 const OPT_BOX = 150;               // 选项图 contain-fit 框边长(选项卡 220 高上图下中文)
-const MG_VER_BATTLE = 113;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
+const MG_VER_BATTLE = 114;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
 
 function shuffle(a: any[]): void {
     for (let i = a.length - 1; i > 0; i--) {
@@ -690,12 +690,24 @@ export class Battle {
         const b = label(win, 44, col, true);
         b.setPosition(0, 175, 0);
         card.addChild(b);
-        const sc = label(this.p1 + ' : ' + this.p2, 56, C.ink, true);
-        sc.setPosition(0, 80, 0);
-        card.addChild(sc);
-        const nm = label('玩家1        玩家2', 22, C.ink2, false);
-        nm.setPosition(0, 28, 0);
-        card.addChild(nm);
+        // v113 双方成绩各自朝向: 左区=玩家1(卡内正立), 右区=玩家2(区内
+        // 再转 180° 朝向对面玩家)——镜像卡无论谁读, 自己的分数都正立
+        const zone = (side: number, who: string, v: number, zc: Color) => {
+            const holder = uiNode('rz');
+            holder.addComponent(UITransform).setContentSize(250, 150);
+            holder.setPosition(side * 133, 60, 0);
+            card.addChild(holder);
+            const nl = label(who, 24, C.ink2, false);
+            nl.setPosition(0, 52, 0);
+            holder.addChild(nl);
+            const vl = label(String(v), 64, zc, true);
+            vl.setPosition(0, -14, 0);
+            holder.addChild(vl);
+            if (side === 1) holder.angle = 180;
+            return holder;
+        };
+        zone(-1, '玩家1', this.p1, C.math);
+        zone(1, '玩家2', this.p2, C.en);
         button(card, 240, 72, '🔁 再来一局', C.green, C.card,
             () => {
                 if (ov.isValid) ov.destroy();
