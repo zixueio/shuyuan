@@ -46,7 +46,7 @@ const REC_KEY = 'battle_record_v1';// 累计对战战绩存档
 const ROUNDS = 10;                 // 每局题数
 const ROUND_SEC = 5;               // 每题倒计时秒数
 const OPT_BOX = 150;               // 选项图 contain-fit 框边长(选项卡 220 高上图下中文)
-const MG_VER_BATTLE = 115;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
+const MG_VER_BATTLE = 116;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
 
 function shuffle(a: any[]): void {
     for (let i = a.length - 1; i > 0; i--) {
@@ -612,7 +612,7 @@ export class Battle {
                             r: BattleRecord): void {
         const card = panel(560, 480, C.card, 24, true);
         card.setPosition(0, y, 0);
-        if (flipped) card.angle = 180;
+        // v116 用户定稿: 两人同侧看屏, 两卡文字方向一致(去 180 倒置)
         ov.addChild(card);
         popIn(card, flipped ? 0.08 : 0, 0.3);
         const t = label('对战战绩', 36, C.ink, true);
@@ -687,7 +687,7 @@ export class Battle {
         const col = draw ? C.goldDark : (this.p1 > this.p2 ? C.math : C.en);
         const card = panel(560, 460, C.card, 24, true);
         card.setPosition(0, y, 0);
-        if (flipped) card.angle = 180;
+        // v116 用户定稿: 两人同侧看屏, 两卡文字方向一致(去 180 倒置)
         ov.addChild(card);
         popIn(card, flipped ? 0.08 : 0, 0.3);
         const b = label(win, 44, col, true);
