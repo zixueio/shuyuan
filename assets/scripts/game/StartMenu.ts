@@ -10,7 +10,7 @@
  */
 import { Node, view } from 'cc';
 import {
-    C, uiNode, label, fillRect, skinSprite, button, popIn, floatUp,
+    C, uiNode, label, panel, fillRect, skinSprite, button, popIn, floatUp,
 } from './Theme';
 import { loadLocal } from '../api/mgapi';
 
@@ -77,7 +77,7 @@ export class StartMenu {
         vsDesc.setPosition(0, -148, 0);
         page.addChild(vsDesc);
 
-        const ver = label('v88', 20, C.ink2, false);
+        const ver = label('v89', 20, C.ink2, false);
         ver.setPosition(305, -605, 0);
         page.addChild(ver);
 
