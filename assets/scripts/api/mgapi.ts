@@ -233,6 +233,12 @@ export function flipScore(scores: {[w: string]: number}): Promise<any> {
     return authReq('POST', '/mgapi/flip/score', {scores: scores});
 }
 
+/** 拉取服务器单词积分 map(v1.0.0.380): {ok, scores, points, words}——
+ *  本地缓存被清后启动拉取合并, 词卡积分不再随缓存丢失 */
+export function getFlipScore(): Promise<any> {
+    return authReq('GET', '/mgapi/flip/score', undefined);
+}
+
 /** 我的邀请码(终身一枚, 无则服务端生成): {ok, invite_code} */
 export function myInvite(): Promise<any> {
     return authReq('GET', '/mgapi/me/invite', undefined);

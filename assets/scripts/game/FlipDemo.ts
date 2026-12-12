@@ -262,7 +262,7 @@ import { Battle } from './Battle';
 import { cachedImageSrc, warmImage, cacheStats, setImgEpoch } from './Cache';
 import { SIGHT_WORDS } from './WordData';
 import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
-         audioUrl, audioUrlZh, audioZhFile, sightImgUrl, encUrl, encZhUrl, flipScore, myInvite,
+         audioUrl, audioUrlZh, audioZhFile, sightImgUrl, encUrl, encZhUrl, flipScore, getFlipScore, myInvite,
          afterLogin, friendsAdd, friendsLeaderboard, saveProfile,
          reviewPlan, reviewDone } from '../api/mgapi';
 import { Toast } from './Toast';
@@ -274,7 +274,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 112;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 113;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -659,7 +659,26 @@ export class FlipDemo {
         // 设备开屏瞬间无 token, 立即发 401 空枪静默死掉, 服务器进度永远抬不上
         // (实证: 库里 44 关, 13:07 开屏仍从 1 开始, 登录比开屏晚 1 秒)
         afterLogin().then(() => {
-            this.uploadScores();   // v45 本地积分全量上报(老玩家本地分迁移服务器)
+            // v112a 服务器积分回传合并: 本地缓存被清(删小游戏/清缓存)后
+            // 从服务器拉回词卡积分, 逐词取最大合并(单调只进不退), 词卡
+            // 收集册与积分不再随缓存丢失; 合并后再全量上报
+            getFlipScore().then((r: any) => {
+                if (r && r.scores && typeof r.scores === 'object') {
+                    let changed = false;
+                    for (const w2 of Object.keys(r.scores as Record<string, number>)) {
+                        const nv = Number(r.scores[w2]) || 0;
+                        if (nv > (this.scores[w2] || 0)) {
+                            this.scores[w2] = nv;
+                            changed = true;
+                        }
+                    }
+                    if (changed) {
+                        saveLocal(SCORE_KEY, this.scores);
+                        this.rebuildProgList();
+                    }
+                }
+            }).catch(() => { /* 离线静默 */ });
+            this.uploadScores();   // v45 本地积分全量上报(合并后=双向 max 单调)
             return getProgress().then((p: any) => {
                 const mc = p && typeof p.max_cleared === 'number'
                     ? Math.floor(p.max_cleared) : 0;
