@@ -256,7 +256,7 @@ import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip } from 'cc';
 import { C, uiNode, label, burst, button, getCards, sfx,
          panel, fillRect, loadAudio, drawButtonShape, pulse,
-         popIn, floatUp } from './Theme';
+         popIn, floatUp, coinFly } from './Theme';
 import { FlipCard, FlipWord } from './FlipCard';
 import { cachedImageSrc, warmImage, cacheStats, setImgEpoch } from './Cache';
 import { SIGHT_WORDS } from './WordData';
@@ -273,7 +273,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 108;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 109;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -852,7 +852,16 @@ export class FlipDemo {
             const my = (a.node.position.y + b.node.position.y) / 2 * this.zoom;
             burst(this.root, new Vec3(mx, my, 0), [C.gold, C.green, C.en], 14);
             if (this.done.size >= this.total) {
-                sfx('clear');   // 过关号角(上行琶音): 最后一对配成时替代 right, 不叠双音
+                // v109 音效分级: 3 分=号角+铜钱叠加 / 2 分=号角 / 1 分=答对音
+                const cScore = this.flipCnt <= 6 ? 3 : (this.flipCnt === 7 ? 2 : 1);
+                if (cScore === 3) {
+                    sfx('clear');
+                    setTimeout(() => sfx('coin'), 380);
+                } else if (cScore === 2) {
+                    sfx('clear');
+                } else {
+                    sfx('right');
+                }
                 // v32 通关上报: level=已通关关号, fire-and-forget,
                 // 服务端 GREATEST 单调只进不退, 离线静默。
                 // v34: 报 prog 而非屏上关——回玩旧关不再回退服务器进度
@@ -2244,27 +2253,53 @@ export class FlipDemo {
             this.encGo = go;
             this.encGoLab = go.children[0] ? go.children[0].getComponent(Label) : null;
         }
-        // v108a 计分+分级撒花: 翻卡 6 次=3 分(三连大撒花) / 7 次=2 分(双爆)
-        // / 8 次及以上=1 分(单爆小撒); 爆点落在卡面(encOv 宿主), 拆卡自动停
+        // v109 奖励分级(看得见听得着): 3 分=得分行变大变金+两轮五点撒花
+        // (24 粒)+铜钱雨 5 枚+号角铜钱音 / 2 分=普通得分行+三点撒花(16 粒)
+        // +号角 / 1 分=普通得分行+无撒花+答对音; 特效宿主=encOv, 拆卡自动停
         const flips = this.flipCnt;
         const score = flips <= 6 ? 3 : (flips === 7 ? 2 : 1);
-        const scoreLab = label('翻卡 ' + flips + ' 次 · 得 ' + score + ' 分',
-            26, C.ink2, false);
+        const scoreLab = score === 3
+            ? label('翻卡 ' + flips + ' 次 · 得 ' + score + ' 分！', 32, C.goldDark, true)
+            : label('翻卡 ' + flips + ' 次 · 得 ' + score + ' 分', 26, C.ink2, false);
         scoreLab.setPosition(0, -100, 0);
         card.addChild(scoreLab);
-        const cSpots = score === 3
-            ? [[-220, 280], [220, 280], [-220, -260], [220, -260], [0, 60]]
-            : (score === 2 ? [[-220, 280], [220, 280], [0, -260]] : [[0, 280]]);
-        const cParts = score === 3 ? 24 : (score === 2 ? 16 : 10);
-        for (let ci = 0; ci < cSpots.length; ci++) {
-            const sx = cSpots[ci][0], sy = cSpots[ci][1];
-            setTimeout(() => {
-                if (this.encOv && this.encOv.isValid) {
-                    burst(this.encOv, new Vec3(sx, sy, 0),
-                        [C.gold, C.green, C.en], cParts);
+        if (score === 3) {
+            const waves = [
+                [[-220, 280], [220, 280], [-220, -260], [220, -260], [0, 60]],
+                [[-180, 60], [180, -180], [0, 300], [-240, -120], [240, 20]],
+            ];
+            for (let wv = 0; wv < waves.length; wv++) {
+                for (let ci = 0; ci < waves[wv].length; ci++) {
+                    const sx = waves[wv][ci][0], sy = waves[wv][ci][1];
+                    setTimeout(() => {
+                        if (this.encOv && this.encOv.isValid) {
+                            burst(this.encOv, new Vec3(sx, sy, 0),
+                                [C.gold, C.green, C.en], 24);
+                        }
+                    }, 250 + wv * 900 + ci * 120);
                 }
-            }, 250 + ci * 150);
+            }
+            for (let ci = 0; ci < 5; ci++) {
+                setTimeout(() => {
+                    if (this.encOv && this.encOv.isValid) {
+                        coinFly(this.encOv, new Vec3(-240 + ci * 120, 380, 0),
+                            new Vec3(0, -100, 0), 1);
+                    }
+                }, 300 + ci * 260);
+            }
+        } else if (score === 2) {
+            const spots = [[-220, 280], [220, 280], [0, -260]];
+            for (let ci = 0; ci < spots.length; ci++) {
+                const sx = spots[ci][0], sy = spots[ci][1];
+                setTimeout(() => {
+                    if (this.encOv && this.encOv.isValid) {
+                        burst(this.encOv, new Vec3(sx, sy, 0),
+                            [C.gold, C.green, C.en], 16);
+                    }
+                }, 250 + ci * 150);
+            }
         }
+        // 1 分: 无撒花, 只得分行+答对音
         this.encOv = ov;
         this.root.addChild(ov);
         this.playEncAudio(w, true);
