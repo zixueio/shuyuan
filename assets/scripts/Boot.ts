@@ -14,6 +14,8 @@ import {
 import { C, uiNode, label } from './game/Theme';
 import { Store } from './game/Store';
 import { FlipDemo } from './game/FlipDemo';
+import { StartMenu } from './game/StartMenu';
+import { Battle } from './game/Battle';
 import { Toast } from './game/Toast';
 import { mgReport } from './api/mgapi';
 
@@ -107,11 +109,19 @@ export class Boot extends Component {
                 mgReport('boot', {phase: 'store_init_fail',
                     msg: String((e && (e.message || e.stack)) || e).slice(0, 200)});
             });
-            // v95: 开始页下线(用户定「首页去了吧, 太丑了; 进对战页考虑其他
-            // 逻辑」), 启动直落 FlipDemo 主线; Battle.ts 保留暂无入口,
-            // 对战入口等用户定新逻辑再接
-            new FlipDemo(root).startInit();
-            mgReport('boot', {phase: 'flipdemo'});
+            // v96: 开始页回归(v95 曾下线), 设计照抄鼓励卡页面母语
+            // (600x760 奶油白卡+绿标题+软/绿双钮), 两入口进主线或对战
+            const menu = new StartMenu(root,
+                () => {
+                    new FlipDemo(root).startInit();
+                    mgReport('boot', {phase: 'flipdemo'});
+                },
+                () => {
+                    new Battle(root, () => menu.show()).start();
+                    mgReport('boot', {phase: 'battle'});
+                });
+            menu.show();
+            mgReport('boot', {phase: 'menu'});
         } catch (e: any) {
             mgReport('boot', {phase: 'assemble_fail',
                 msg: String(e && (e.message || e.stack) || e).slice(0, 300)});
