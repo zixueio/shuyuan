@@ -274,7 +274,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 118;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 119;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -2155,7 +2155,7 @@ export class FlipDemo {
      *  进下关)」两钮, ±135 y=-310 与关前新词卡完全同几何; 重播=中文解释行
      *  右侧 🔊 图标(不重锁); 末关无下一关: 只留 🔁 再玩一次居中。
      *  卡弹出成功时底部横幅双钮隐藏(v70), 页面只留一套按钮。 */
-    /** 全屏过关页(v105 定稿): 暖棕低透明遮罩透出游戏板 + 600x760 白卡
+    /** 全屏过关页(v105 定稿, v119 加高 840): 暖棕低透明遮罩透出游戏板 + 600x840 白卡
      *  (回归原版鼓励卡构图: 🏆/绿标题/英句(SHRINK)/中文+🔊重播(v72 贴合)/
      *  词汇金行 ✨词 义·… 点词发词音/点义发翻译音/双钮 解锁门 v70 原样)。
      *  v98~v104 的副标题/统计条/词卡行按用户要求全部移除。
@@ -2163,7 +2163,14 @@ export class FlipDemo {
      *  ——词汇金行单行排布, 词窗 6 词时实宽 ~1400px 远超 600 卡面/720 屏;
      *  改按 540 上限以「词 义·」词对为单位折行、每行居中(单行保持 y=-42
      *  原构图, 行尾悬空「·」不渲染), 估宽 >1100 再降 20px 字号; 顺给中文
-     *  译文行补 540 限盒 SHRINK 同款防溢出。MG_VER 116→117。 */
+     *  译文行补 540 限盒 SHRINK 同款防溢出。MG_VER 116→117。
+     *  v119(2026-12-13): 用户「鼓励句子英文、翻译以及下面的闯关词有上下
+     *  挨着很近的情况」——英句盒(520x130@y118)与译文盒(540x84@y28)边缘
+     *  重叠 17px, 多行金行首行 y=-14 恰好贴死译文盒底, 下延还撞得分行
+     *  (y=-100)与 ⚔(y=-165); 卡加高 760→840(中心 y 20→-10), 中段整排
+     *  拉开: 英句 520x120@146/译文 540x70@30/金行单行 -44 多行 -38 起
+     *  步进 -44/得分行 -190/⚔ -262/双钮 -335(金币 coinFly 终点同步
+     *  -200), 盒边间隙全部 ≥15px。MG_VER 118→119。 */
     private showEncourageCard(w: FlipWord): void {
         this.hideEncourageCard();
         const ov = uiNode('enccard');
@@ -2172,33 +2179,34 @@ export class FlipDemo {
         // 空监听让 hit test 命中最顶层整页, 下层游戏板收不到任何触摸
         bgf.on(Node.EventType.TOUCH_END, () => { /* 拦截 */ });
         ov.addChild(bgf);
-        const card = panel(600, 760, C.card, 28);
-        card.setPosition(0, 20, 0);
+        const card = panel(600, 840, C.card, 28);
+        card.setPosition(0, -10, 0);
         ov.addChild(card);
         popIn(card, 0, 0.25);
         const icon = label('🏆', 60, C.gold, true);
-        icon.setPosition(0, 296, 0);
+        icon.setPosition(0, 320, 0);
         card.addChild(icon);
         // v108 点 🏆 进好友排行(游戏页按钮已撤, 入口迁移至此)
         icon.on(Node.EventType.TOUCH_END, () => this.openLeaderboard());
         const t = label(this.revMode ? '复习完成！' : '第 ' + this.level + ' 关完成！',
             44, C.green, true);
-        t.setPosition(0, 222, 0);
+        t.setPosition(0, 252, 0);
         card.addChild(t);
-        // 英文专属句大字(SHRINK 限盒自动缩号折行, 长句不溢出 600 宽)
+        // 英文专属句大字(SHRINK 限盒自动缩号折行, 长句不溢出 600 宽;
+        // v119 盒 130→120 且 y 上移, 与译文盒留出 ≥20px 边距不再重叠)
         const en = label(w.enc || '', 42, C.en, true);
-        en.getComponent(UITransform)!.setContentSize(520, 130);
+        en.getComponent(UITransform)!.setContentSize(520, 120);
         (en.getComponent(Label) as Label).overflow = Label.Overflow.SHRINK;
-        en.setPosition(0, 118, 0);
+        en.setPosition(0, 146, 0);
         card.addChild(en);
         // 中文翻译(v72 定版文字居中; v117 补 540 限盒 SHRINK——超长译文缩号
         // 折行兜底, 不再溢出卡面; v106 起喇叭已省去, 无实宽依赖)
         const cnStr = w.enc_cn || '';
         const cnFs = cnStr.length >= 16 ? 26 : cnStr.length >= 12 ? 30 : 34;
         const cn = label(cnStr, cnFs, C.ink, true);
-        cn.getComponent(UITransform)!.setContentSize(540, 84);
+        cn.getComponent(UITransform)!.setContentSize(540, 70);
         (cn.getComponent(Label) as Label).overflow = Label.Overflow.SHRINK;
-        cn.setPosition(0, 28, 0);
+        cn.setPosition(0, 30, 0);
         card.addChild(cn);
         // 点击句子发音(v106): 点英文句=英句音, 点中文翻译=中文句音;
         // 🔊 喇叭按用户要求省去(v72 贴合逻辑随之退役)
@@ -2298,7 +2306,7 @@ export class FlipDemo {
                     for (const gi of ck) cur.push(gi);
                 }
                 if (cur.length) lines.push(cur);
-                const y0 = lines.length === 1 ? -42 : -14;
+                const y0 = lines.length === 1 ? -44 : -38;
                 const dy = lines.length === 1 ? 0 : -44;
                 for (let li = 0; li < lines.length; li++) {
                     const ln = lines[li];
@@ -2320,7 +2328,7 @@ export class FlipDemo {
         const last = this.level >= MAX_LEVEL;
         const ag = button(card, 250, 76, '🔁 再玩一次', C.btnSoft, C.ink,
             () => { this.hideEncourageCard(); this.reset(); }, 30);
-        ag.setPosition(last ? 0 : -135, -270, 0);
+        ag.setPosition(last ? 0 : -135, -335, 0);
         if (!last) {
             const go = button(card, 250, 76, '听完再走', C.btnSoft, C.ink2,
                 () => {
@@ -2331,7 +2339,7 @@ export class FlipDemo {
                     this.hideEncourageCard();
                     this.advance();
                 }, 30);
-            go.setPosition(135, -270, 0);
+            go.setPosition(135, -335, 0);
             this.encGo = go;
             this.encGoLab = go.children[0] ? go.children[0].getComponent(Label) : null;
         }
@@ -2343,7 +2351,7 @@ export class FlipDemo {
         const scoreLab = score === 3
             ? label('翻卡 ' + flips + ' 次 · 得 ' + score + ' 分！', 32, C.goldDark, true)
             : label('翻卡 ' + flips + ' 次 · 得 ' + score + ' 分', 26, C.ink2, false);
-        scoreLab.setPosition(0, -100, 0);
+        scoreLab.setPosition(0, -190, 0);
         card.addChild(scoreLab);
         // v110 翻 8 次牌及以内完成: 闯关词下显示 ⚔ 双剑交叉(裸码位防 VS16
         // 豆腐), 点击用「本关之前的词汇」进入对战(拆鼓励卡, 返回回主线)
@@ -2352,7 +2360,7 @@ export class FlipDemo {
             // 无底板无边框、touch 只挂符号本身不扩热区), 点击用「本关之前
             // 的词汇」进对战, 对战内「挑战下一关」回主线直接进下一关
             const sv = label('⚔', glFs, C.ink, false);
-            sv.setPosition(0, -165, 0);
+            sv.setPosition(0, -262, 0);
             card.addChild(sv);
             sv.on(Node.EventType.TOUCH_END, () => {
                 const startIdx = this.allWords.indexOf(this.curWin[0]);
@@ -2388,7 +2396,7 @@ export class FlipDemo {
                 setTimeout(() => {
                     if (this.encOv && this.encOv.isValid) {
                         coinFly(this.encOv, new Vec3(-240 + ci * 120, 380, 0),
-                            new Vec3(0, -100, 0), 1);
+                            new Vec3(0, -200, 0), 1);
                     }
                 }, 300 + ci * 260);
             }
