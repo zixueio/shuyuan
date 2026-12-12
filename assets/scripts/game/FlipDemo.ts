@@ -273,7 +273,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 97;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 98;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -2173,56 +2173,84 @@ export class FlipDemo {
         pinSpk(10);
         cn.on(Node.EventType.TOUCH_END, () => this.playEncAudio(w));
         spk.on(Node.EventType.TOUCH_END, () => this.playEncAudio(w));
-        // 三格统计条(设计稿): 词数 | 正确=配对数/含错总尝试 | 正确率
-        const statBg = panel(540, 92, new Color(247, 238, 215, 255), 20);
-        statBg.setPosition(0, 12, 0);
+        // 三格统计条(设计稿裁样精修 v99a: 深色大标签+大值; 词列值=大绿数字
+        // +小深单位混排, 量宽后整体居中): 词数 | 正确=配对数/含错总尝试 | 正确率
+        const statBg = panel(540, 120, new Color(247, 238, 215, 255), 24);
+        statBg.setPosition(0, 8, 0);
         card.addChild(statBg);
         const att = this.total + this.wrongCnt;
         const pct = att > 0 ? Math.round(this.total / att * 100) : 100;
-        const cols = [
-            { x: -180, lab: this.revMode ? '本次复习' : '本次闯关',
-              val: this.total + ' 个词', vc: C.green },
-            { x: 0, lab: '正确', val: this.total + ' / ' + att, vc: C.green },
-            { x: 180, lab: '正确率', val: pct + '%', vc: C.goldDark },
+        const labY = 30, valY = -24;
+        const labs = [
+            { x: -180, lab: this.revMode ? '本次复习' : '本次闯关' },
+            { x: 0, lab: '正确' },
+            { x: 180, lab: '正确率' },
         ];
-        for (const c of cols) {
-            const l1 = label(c.lab, 20, C.ink2, false);
-            l1.setPosition(c.x, 22, 0);
+        for (const c of labs) {
+            const l1 = label(c.lab, 26, C.ink, false);
+            l1.setPosition(c.x, labY, 0);
             card.addChild(l1);
-            const l2 = label(c.val, 28, c.vc, true);
-            l2.setPosition(c.x, -14, 0);
-            card.addChild(l2);
         }
-        // 本关词 chips(设计稿): 白底暖边圆角, 点按重听词音; ≤3 词 1~2 行
-        const secLab = label(this.revMode ? '本次复习词' : '本次闯关词', 26, C.ink, true);
+        const v2 = label(this.total + ' / ' + att, 32, C.green, true);
+        v2.setPosition(0, valY, 0);
+        card.addChild(v2);
+        const v3 = label(pct + '%', 32, C.goldDark, true);
+        v3.setPosition(180, valY, 0);
+        card.addChild(v3);
+        const v1n = label(String(this.total), 34, C.green, true);
+        v1n.setPosition(-180, valY, 0);
+        card.addChild(v1n);
+        const v1u = label(' 个词', 22, C.ink, false);
+        v1u.getComponent(UITransform)!.anchorX = 0;
+        v1u.setPosition(-180, valY, 0);
+        card.addChild(v1u);
+        const pin1 = (tries: number) => {
+            setTimeout(() => {
+                if (!v1n.isValid || !v1u.isValid || !this.encOv) return;
+                const nw = v1n.getComponent(UITransform)!.contentSize.width;
+                const uw = v1u.getComponent(UITransform)!.contentSize.width;
+                if (nw > 0 && uw > 0) {
+                    const cx = -180 - (nw + 6 + uw) / 2;
+                    v1n.setPosition(cx + nw / 2, valY, 0);
+                    v1u.setPosition(cx + nw + 6, valY, 0);
+                } else if (tries > 0) {
+                    pin1(tries - 1);
+                }
+            }, 50);
+        };
+        pin1(10);
+        // 本关词 chips(设计稿裁样精修 v99a: 白底金边圆角+柔影, 词橙大/义深
+        // 随词实宽跟排/🔊大贴右缘; 点按重听词音; ≤3 词 1~2 行)
+        const secLab = label(this.revMode ? '本次复习词' : '本次闯关词', 30, C.ink, true);
         secLab.getComponent(UITransform)!.anchorX = 0;
-        secLab.setPosition(-240, -72, 0);
+        secLab.setPosition(-240, -84, 0);
         card.addChild(secLab);
         const ws = this.curWin;
+        const CHIP_BORDER = new Color(230, 200, 130, 255);
         for (let i = 0; i < ws.length; i++) {
             const row = Math.floor(i / 2);
             const cx = ws.length === 1 ? 0 : (i % 2 === 0 ? -137 : 137);
-            const cy = -136 - row * 78;
-            const chip = panel(250, 64, C.card, 18);
+            const cy = -152 - row * 78;
+            const chip = panel(250, 64, C.card, 18, true);
             chip.setPosition(cx, cy, 0);
             card.addChild(chip);
             const cg = chip.getComponent(Graphics);
             if (cg) {
-                cg.strokeColor = C.btnSoft;
-                cg.lineWidth = 2;
+                cg.strokeColor = CHIP_BORDER;
+                cg.lineWidth = 3;
                 cg.roundRect(-125, -32, 250, 64, 18);
                 cg.stroke();
             }
-            const wFs = ws[i].w.length > 7 ? 16 : 20;
+            const wFs = ws[i].w.length > 7 ? 17 : 24;
             const wl = label(ws[i].w, wFs, C.en, true);
             wl.getComponent(UITransform)!.anchorX = 0;
-            wl.setPosition(-105, 0, 0);
+            wl.setPosition(-110, 0, 0);
             chip.addChild(wl);
-            const cl = label(ws[i].cn || '', 16, C.ink2, false);
+            const cl = label(ws[i].cn || '', 20, C.ink, false);
             cl.getComponent(UITransform)!.anchorX = 0;
-            cl.setPosition(-28, 0, 0);
+            cl.setPosition(-20, 0, 0);
             chip.addChild(cl);
-            const sp2 = label('🔊', 20, C.ink, false);
+            const sp2 = label('🔊', 26, C.ink, false);
             sp2.setPosition(92, 0, 0);
             chip.addChild(sp2);
             const wi = ws[i];
@@ -2234,6 +2262,19 @@ export class FlipDemo {
             });
             chip.on(Node.EventType.TOUCH_END, play);
             sp2.on(Node.EventType.TOUCH_END, play);
+            // v99a: 义随词实宽跟排(pin 轮询量词 Label 首帧实宽)
+            const pinCn = (tries: number) => {
+                setTimeout(() => {
+                    if (!wl.isValid || !cl.isValid || !this.encOv) return;
+                    const tw = wl.getComponent(UITransform)!.contentSize.width;
+                    if (tw > 0) {
+                        cl.setPosition(-110 + tw + 14, 0, 0);
+                    } else if (tries > 0) {
+                        pinCn(tries - 1);
+                    }
+                }, 50);
+            };
+            pinCn(10);
         }
         // 双钮(鼓励卡同款几何 ±135): 解锁门 v70 原样
         const last = this.level >= MAX_LEVEL;
