@@ -273,7 +273,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 103;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 104;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -2116,11 +2116,10 @@ export class FlipDemo {
      *  进下关)」两钮, ±135 y=-310 与关前新词卡完全同几何; 重播=中文解释行
      *  右侧 🔊 图标(不重锁); 末关无下一关: 只留 🔁 再玩一次居中。
      *  卡弹出成功时底部横幅双钮隐藏(v70), 页面只留一套按钮。 */
-    /** 全屏过关页(v98 照用户豆包 AI 设计稿重做, 替代旧 600x760 浮卡):
-     *  遮罩米黄整页 + 600x950 白卡 = 🏆/绿标题/副标题/英句(SHRINK)/
-     *  中文+🔊重播(v72 贴合原样)/三格统计条(词数|正确=配对数/含错总尝试|
-     *  正确率)/本关词 chips(词+义+🔊 点按重听词音)/双钮(解锁门 v70 原样:
-     *  听完再走灰锁→中文播完重绘绿底「玩下一关 ⏩」白字)。 */
+    /** 全屏过关页(v105 定稿): 暖棕低透明遮罩透出游戏板 + 600x760 白卡
+     *  (回归原版鼓励卡构图: 🏆/绿标题/英句(SHRINK)/中文+🔊重播(v72 贴合)/
+     *  词汇金行 ✨词 义·… 点词发词音/点义发翻译音/双钮 解锁门 v70 原样)。
+     *  v98~v104 的副标题/统计条/词卡行按用户要求全部移除。 */
     private showEncourageCard(w: FlipWord): void {
         this.hideEncourageCard();
         const ov = uiNode('enccard');
@@ -2129,28 +2128,28 @@ export class FlipDemo {
         // 空监听让 hit test 命中最顶层整页, 下层游戏板收不到任何触摸
         bgf.on(Node.EventType.TOUCH_END, () => { /* 拦截 */ });
         ov.addChild(bgf);
-        const card = panel(600, 950, C.card, 28);
-        card.setPosition(0, -10, 0);
+        const card = panel(600, 760, C.card, 28);
+        card.setPosition(0, 20, 0);
         ov.addChild(card);
         popIn(card, 0, 0.25);
         const icon = label('🏆', 60, C.gold, true);
-        icon.setPosition(0, 408, 0);
+        icon.setPosition(0, 296, 0);
         card.addChild(icon);
         const t = label(this.revMode ? '复习完成！' : '第 ' + this.level + ' 关完成！',
             44, C.green, true);
-        t.setPosition(0, 334, 0);
+        t.setPosition(0, 222, 0);
         card.addChild(t);
         // 英文专属句大字(SHRINK 限盒自动缩号折行, 长句不溢出 600 宽)
         const en = label(w.enc || '', 42, C.en, true);
         en.getComponent(UITransform)!.setContentSize(520, 130);
         (en.getComponent(Label) as Label).overflow = Label.Overflow.SHRINK;
-        en.setPosition(0, 184, 0);
+        en.setPosition(0, 118, 0);
         card.addChild(en);
         // 中文翻译 + 🔊 重播(v72 定版: 文字先居中, 喇叭渲染后按实宽钉末字右侧)
         const cnStr = w.enc_cn || '';
         const cnFs = cnStr.length >= 16 ? 26 : cnStr.length >= 12 ? 30 : 34;
         const cn = label(cnStr, cnFs, C.ink, true);
-        cn.setPosition(0, 96, 0);
+        cn.setPosition(0, 28, 0);
         card.addChild(cn);
         const spk = label('🔊', cnFs, C.ink, true);
         spk.setPosition(0, 0, 0);
@@ -2169,88 +2168,70 @@ export class FlipDemo {
         pinSpk(10);
         cn.on(Node.EventType.TOUCH_END, () => this.playEncAudio(w));
         spk.on(Node.EventType.TOUCH_END, () => this.playEncAudio(w));
-        // 本关词行(v103 用户定稿: 大小回到与「再玩一次」钮完全一致 250x76,
-        // 字体喇叭回小尺寸; 保留 v102 的柔金细边框/拟物底边/暖棕轻投影/
-        // 按压反馈; 节标题贴近词行——「本关闯关词离单词过远」修掉)
-        const secLab = label(this.revMode ? '本次复习词' : '本次闯关词', 30, C.ink, true);
-        secLab.getComponent(UITransform)!.anchorX = 0;
-        secLab.setPosition(-240, -30, 0);
-        card.addChild(secLab);
-        const ws = this.curWin;
-        const BORDER = new Color(234, 214, 168, 255);   // #EAD6A8 柔金细描边
-        const THICK = new Color(226, 201, 149, 255);    // #E2C995 拟物底边
-        const rowW = 250, rowH = 76;
-        const y0 = -113, rowGap = 96;
-        for (let i = 0; i < ws.length; i++) {
-            const cx = ws.length === 1 ? 0 : (i % 2 === 0 ? -135 : 135);
-            const cy = y0 - i * rowGap;
-            const chip = uiNode('wrow');
-            chip.addComponent(UITransform).setContentSize(rowW, rowH);
-            const cg = chip.addComponent(Graphics);
-            const hw = rowW / 2, hh = rowH / 2, r = 24;   // 圆角 24=drawButtonShape 同款
-            cg.fillColor = THICK;                          // 厚度底层下凸 6=按钮同款几何
-            cg.roundRect(-hw, -hh - 6, rowW, rowH, r);
-            cg.fill();
-            cg.fillColor = new Color(255, 253, 248, 255);
-            cg.roundRect(-hw, -hh, rowW, rowH, r);
-            cg.fill();
-            cg.strokeColor = BORDER;
-            cg.lineWidth = 2.5;
-            cg.roundRect(-hw, -hh, rowW, rowH, r);
-            cg.stroke();
-            chip.setPosition(cx, cy, 0);
-            card.addChild(chip);
-            const wFs = ws[i].w.length > 8 ? 20 : 26;
-            const wl = label(ws[i].w, wFs, new Color(196, 119, 69, 255), true);
-            wl.getComponent(UITransform)!.anchorX = 0;
-            wl.setPosition(-105, 0, 0);
-            chip.addChild(wl);
-            const cl = label(ws[i].cn || '', 20, C.ink, true);
-            cl.getComponent(UITransform)!.anchorX = 0;
-            cl.setPosition(-30, 0, 0);
-            chip.addChild(cl);
-            const sp2 = label('🔊', 24, C.ink, false);
-            sp2.setPosition(95, 0, 0);
-            chip.addChild(sp2);
-            const wi = ws[i];
-            const play = () => loadAudio(audioUrl(wi.au), (c) => {
+        // 词汇金行(v105 照原版鼓励卡样式回归): ✨ + 逐词「词 义」对, 全行
+        // C.goldDark 居中一行; 通过点击文字触发: 点词=发该词发音, 点义=
+        // 发该词翻译句音(encZh); 行宽自适应缩号(>540 降 24px)
+        const glFs = (() => {
+            let est = 1.4 * 28;
+            for (const wi of this.curWin) {
+                est += wi.w.length * 28 * 0.62 + (wi.cn || '').length * 28 + 28 * 1.2;
+            }
+            return est > 540 ? 24 : 28;
+        })();
+        const gsegs = [];
+        gsegs.push(label('✨', glFs, C.goldDark, true));
+        for (const wi of this.curWin) {
+            const gl1 = label(wi.w, glFs, C.goldDark, true);
+            gl1.on(Node.EventType.TOUCH_END, () => loadAudio(audioUrl(wi.au), (c) => {
                 if (!c) return;
                 try { c.playOneShot(1); } catch (e) {
                     try { c.play(); } catch (e2) { /* 忽略 */ }
                 }
-            });
-            // 🔊 热区(视觉 24px, 热区覆盖整行右半也含整行点按)
-            const hot = panel(rowW, rowH, new Color(0, 0, 0, 0), r);
-            chip.addChild(hot);
-            hot.on(Node.EventType.TOUCH_START, () => {
-                chip.setPosition(cx, cy - 2, 0);
-                sp2.setScale(0.92, 0.92, 1);
-            });
-            const upHandler = () => {
-                chip.setPosition(cx, cy, 0);
-                sp2.setScale(1, 1, 1);
-            };
-            hot.on(Node.EventType.TOUCH_END, () => { upHandler(); play(); });
-            hot.on(Node.EventType.TOUCH_CANCEL, upHandler);
-            // 义随词实宽跟排(pin 轮询量词 Label 首帧实宽, 间距 12)
-            const pinCn = (tries: number) => {
-                setTimeout(() => {
-                    if (!wl.isValid || !cl.isValid || !this.encOv) return;
-                    const tw = wl.getComponent(UITransform)!.contentSize.width;
-                    if (tw > 0) {
-                        cl.setPosition(-105 + tw + 12, 0, 0);
-                    } else if (tries > 0) {
-                        pinCn(tries - 1);
-                    }
-                }, 50);
-            };
-            pinCn(10);
+            }));
+            gsegs.push(gl1);
+            const gl2 = label(wi.cn || '', glFs, C.goldDark, true);
+            gl2.on(Node.EventType.TOUCH_END, () => loadAudio(encZhUrl(wi.art), (c) => {
+                if (!c) return;
+                try { c.playOneShot(1); } catch (e) {
+                    try { c.play(); } catch (e2) { /* 忽略 */ }
+                }
+            }));
+            gsegs.push(gl2);
+            gsegs.push(label(' · ', glFs, C.goldDark, true));
         }
+        gsegs.pop();
+        for (const n of gsegs) {
+            n.setPosition(0, -42, 0);
+            card.addChild(n);
+        }
+        // 首帧量宽后整行居中排布(pin 轮询, 全段就绪才定位)
+        const glay = (tries: number) => {
+            setTimeout(() => {
+                if (!this.encOv) return;
+                let total = 0, ok = true;
+                for (const n of gsegs) {
+                    const w = n.getComponent(UITransform)!.contentSize.width;
+                    if (w <= 0) { ok = false; break; }
+                    total += w;
+                }
+                if (!ok) {
+                    if (tries > 0) glay(tries - 1);
+                    return;
+                }
+                let x = -total / 2;
+                for (const n of gsegs) {
+                    const w = n.getComponent(UITransform)!.contentSize.width;
+                    n.setPosition(x + w / 2, -42, 0);
+                    x += w;
+                }
+            }, 50);
+        };
+        glay(10);
         // 双钮(鼓励卡同款几何 ±135): 解锁门 v70 原样
         const last = this.level >= MAX_LEVEL;
         const ag = button(card, 250, 76, '🔁 再玩一次', C.btnSoft, C.ink,
             () => { this.hideEncourageCard(); this.reset(); }, 30);
-        ag.setPosition(last ? 0 : -135, -420, 0);
+        ag.setPosition(last ? 0 : -135, -270, 0);
         if (!last) {
             const go = button(card, 250, 76, '听完再走', C.btnSoft, C.ink2,
                 () => {
@@ -2261,7 +2242,7 @@ export class FlipDemo {
                     this.hideEncourageCard();
                     this.advance();
                 }, 30);
-            go.setPosition(135, -420, 0);
+            go.setPosition(135, -270, 0);
             this.encGo = go;
             this.encGoLab = go.children[0] ? go.children[0].getComponent(Label) : null;
         }
