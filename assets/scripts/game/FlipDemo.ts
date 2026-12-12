@@ -274,7 +274,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 115;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 116;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -2291,16 +2291,13 @@ export class FlipDemo {
         // v110 翻 8 次牌及以内完成: 闯关词下显示 ⚔ 双剑交叉(裸码位防 VS16
         // 豆腐), 点击用「本关之前的词汇」进入对战(拆鼓励卡, 返回回主线)
         if (flips <= 8) {
-            // v115 按用户定稿回退为单一表情按钮(不需要其他元素): ⚔ 56px
-            // 居中+整卡宽热区保底点按, 点击用「本关之前的词汇」进对战,
-            // 对战内「挑战下一关」回主线直接进下一关
-            const sv = label('⚔', 56, C.ink, false);
+            // v116 按用户定稿收口: ⚔ 与金行 ✨ 同款裸符号(同字号 glFs、
+            // 无底板无边框、touch 只挂符号本身不扩热区), 点击用「本关之前
+            // 的词汇」进对战, 对战内「挑战下一关」回主线直接进下一关
+            const sv = label('⚔', glFs, C.ink, false);
             sv.setPosition(0, -165, 0);
             card.addChild(sv);
-            const hot = panel(540, 100, new Color(0, 0, 0, 0), 30);
-            hot.setPosition(0, -165, 0);
-            card.addChild(hot);
-            hot.on(Node.EventType.TOUCH_END, () => {
+            sv.on(Node.EventType.TOUCH_END, () => {
                 const startIdx = this.allWords.indexOf(this.curWin[0]);
                 const before = startIdx > 0
                     ? this.allWords.slice(0, startIdx)
