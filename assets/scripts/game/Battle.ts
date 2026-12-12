@@ -46,7 +46,7 @@ const REC_KEY = 'battle_record_v1';// 累计对战战绩存档
 const ROUNDS = 10;                 // 每局题数
 const ROUND_SEC = 5;               // 每题倒计时秒数
 const OPT_BOX = 150;               // 选项图 contain-fit 框边长(选项卡 220 高上图下中文)
-const MG_VER_BATTLE = 109;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
+const MG_VER_BATTLE = 110;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
 
 function shuffle(a: any[]): void {
     for (let i = a.length - 1; i > 0; i--) {
@@ -103,9 +103,12 @@ export class Battle {
     private timers: any[] = [];
     private tick: any = null;
 
-    constructor(root: Node, onExit: () => void) {
+    private extPool: FlipWord[] | null = null;  // v110 外部传入词池(过关卡 ⚔️ 入口=本关之前的词汇)
+
+    constructor(root: Node, onExit: () => void, poolWords?: FlipWord[]) {
         this.root = root;
         this.onExit = onExit;
+        this.extPool = poolWords && poolWords.length ? poolWords : null;
     }
 
     /** Boot/开始页调: 词表展平 + 本地进度出池 + 建页 + 开局 */
@@ -237,6 +240,15 @@ export class Battle {
     /* ---------- 对局流程 ---------- */
 
     private buildOrder(): void {
+        // v110 外部传入词池优先(过关卡 ⚔️ 入口=本关之前的词汇); 有配图优先同款
+        if (this.extPool && this.extPool.length) {
+            const art = this.extPool.filter(w => !!w.art);
+            this.pool = art.length ? art : this.extPool.slice();
+            this.order = this.pool.slice();
+            shuffle(this.order);
+            this.oi = 0;
+            return;
+        }
         // 有配图的词优先做答案(选项是图, 答案没图=没法答)
         const artPool = this.allWords.slice(0, Math.max(1, Math.min(this.prog, this.allWords.length)))
             .filter(w => !!w.art);
