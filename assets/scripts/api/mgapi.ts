@@ -292,6 +292,11 @@ export function audioUrlZh(art: string): string {
     return BASE_URL + '/atlas/audio/zh/cn-' + art.toLowerCase() + '.mp3';
 }
 
+/** atlas zh 目录音频文件直链(预生成引导音等, 名含扩展名) */
+export function audioZhFile(name: string): string {
+    return BASE_URL + '/atlas/audio/zh/' + name;
+}
+
 /** v65 过关专属鼓励句朗读直链: /atlas/audio/enc/enc-<art>.mp3(英文句,
  *  服务器 edge-tts 预生成, atlas_audio variant 白名单放行 "enc")。
  *  v77: 句子重造后音频文件换内容不换名, ?v=76 突破 Cocos loadRemote

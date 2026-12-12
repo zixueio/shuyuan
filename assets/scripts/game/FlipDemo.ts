@@ -261,7 +261,7 @@ import { FlipCard, FlipWord } from './FlipCard';
 import { cachedImageSrc, warmImage, cacheStats, setImgEpoch } from './Cache';
 import { SIGHT_WORDS } from './WordData';
 import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
-         audioUrl, audioUrlZh, sightImgUrl, encUrl, encZhUrl, flipScore, myInvite,
+         audioUrl, audioUrlZh, audioZhFile, sightImgUrl, encUrl, encZhUrl, flipScore, myInvite,
          afterLogin, friendsAdd, friendsLeaderboard, saveProfile,
          reviewPlan, reviewDone } from '../api/mgapi';
 import { Toast } from './Toast';
@@ -273,7 +273,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 105;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 107;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -1411,6 +1411,13 @@ export class FlipDemo {
             const tip2 = label('去关卡里刷词吧!', 26, C.ink2);
             tip2.setPosition(0, 70, 0);
             card.addChild(tip2);
+            // v107a 进入空态自动朗读引导(预生成 zh 引导音, 与 /chars/tts 同音色)
+            loadAudio(audioZhFile('guide-collect.mp3'), (gc) => {
+                if (!gc) return;
+                try { gc.playOneShot(1); } catch (e) {
+                    try { gc.play(); } catch (e2) { /* 忽略 */ }
+                }
+            });
         } else {
             const start = (this.collPage - 1) * PER;
             for (let k = 0; k < PER && start + k < got.length; k++) {
@@ -2173,7 +2180,8 @@ export class FlipDemo {
             for (const wi of this.curWin) {
                 est += wi.w.length * 28 * 0.62 + (wi.cn || '').length * 28 + 28 * 1.2;
             }
-            return est > 540 ? 24 : 28;
+            est += (this.curWin.length * 3 - 1) * 15;   // 段间隙防误触(v106a)
+            return est > 560 ? 24 : 28;
         })();
         const gsegs = [];
         gsegs.push(label('✨', glFs, C.goldDark, true));
@@ -2206,20 +2214,23 @@ export class FlipDemo {
             setTimeout(() => {
                 if (!this.encOv) return;
                 let total = 0, ok = true;
-                for (const n of gsegs) {
+                for (let gi = 0; gi < gsegs.length; gi++) {
+                    const n = gsegs[gi];
                     const w = n.getComponent(UITransform)!.contentSize.width;
                     if (w <= 0) { ok = false; break; }
-                    total += w;
+                    total += w + (gi === 0 ? 16 : (gi % 4 === 1 ? 16 : 14));
                 }
                 if (!ok) {
                     if (tries > 0) glay(tries - 1);
                     return;
                 }
                 let x = -total / 2;
-                for (const n of gsegs) {
+                for (let gi = 0; gi < gsegs.length; gi++) {
+                    const n = gsegs[gi];
                     const w = n.getComponent(UITransform)!.contentSize.width;
                     n.setPosition(x + w / 2, -42, 0);
-                    x += w;
+                    const gap = gi === 0 ? 16 : (gi % 4 === 1 ? 16 : 14);
+                    x += w + gap;
                 }
             }, 50);
         };
