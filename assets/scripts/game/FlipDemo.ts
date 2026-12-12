@@ -273,7 +273,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 104;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 105;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -2151,23 +2151,20 @@ export class FlipDemo {
         const cn = label(cnStr, cnFs, C.ink, true);
         cn.setPosition(0, 28, 0);
         card.addChild(cn);
-        const spk = label('🔊', cnFs, C.ink, true);
-        spk.setPosition(0, 0, 0);
-        cn.addChild(spk);
-        const pinSpk = (tries: number) => {
-            setTimeout(() => {
-                if (!cn.isValid || !spk.isValid || !this.encOv) return;
-                const tw = cn.getComponent(UITransform)!.contentSize.width;
-                if (tw > 0) {
-                    spk.setPosition(tw / 2 + cnFs * 0.6, 0);
-                } else if (tries > 0) {
-                    pinSpk(tries - 1);
-                }
-            }, 50);
-        };
-        pinSpk(10);
-        cn.on(Node.EventType.TOUCH_END, () => this.playEncAudio(w));
-        spk.on(Node.EventType.TOUCH_END, () => this.playEncAudio(w));
+        // 点击句子发音(v106): 点英文句=英句音, 点中文翻译=中文句音;
+        // 🔊 喇叭按用户要求省去(v72 贴合逻辑随之退役)
+        cn.on(Node.EventType.TOUCH_END, () => loadAudio(encZhUrl(w.art), (c) => {
+            if (!c) return;
+            try { c.playOneShot(1); } catch (e) {
+                try { c.play(); } catch (e2) { /* 忽略 */ }
+            }
+        }));
+        en.on(Node.EventType.TOUCH_END, () => loadAudio(encUrl(w.art), (c) => {
+            if (!c) return;
+            try { c.playOneShot(1); } catch (e) {
+                try { c.play(); } catch (e2) { /* 忽略 */ }
+            }
+        }));
         // 词汇金行(v105 照原版鼓励卡样式回归): ✨ + 逐词「词 义」对, 全行
         // C.goldDark 居中一行; 通过点击文字触发: 点词=发该词发音, 点义=
         // 发该词翻译句音(encZh); 行宽自适应缩号(>540 降 24px)
@@ -2190,7 +2187,7 @@ export class FlipDemo {
             }));
             gsegs.push(gl1);
             const gl2 = label(wi.cn || '', glFs, C.goldDark, true);
-            gl2.on(Node.EventType.TOUCH_END, () => loadAudio(encZhUrl(wi.art), (c) => {
+            gl2.on(Node.EventType.TOUCH_END, () => loadAudio(audioUrlZh(wi.art), (c) => {
                 if (!c) return;
                 try { c.playOneShot(1); } catch (e) {
                     try { c.play(); } catch (e2) { /* 忽略 */ }
