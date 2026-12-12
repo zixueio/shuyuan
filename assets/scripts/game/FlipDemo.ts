@@ -273,7 +273,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 100;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 101;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -2125,7 +2125,7 @@ export class FlipDemo {
         this.hideEncourageCard();
         const ov = uiNode('enccard');
         ov.addComponent(UITransform).setContentSize(720, 1280);
-        const bgf = fillRect(720, 1280, C.mask);   // v99 照设计稿: 暗化遮罩透出游戏板(非不透明整页)
+        const bgf = fillRect(720, 1280, new Color(122, 88, 45, 80));   // v102 暖棕低透明遮罩(替代深灰 C.mask)
         // 空监听让 hit test 命中最顶层整页, 下层游戏板收不到任何触摸
         bgf.on(Node.EventType.TOUCH_END, () => { /* 拦截 */ });
         ov.addChild(bgf);
@@ -2169,54 +2169,62 @@ export class FlipDemo {
         pinSpk(10);
         cn.on(Node.EventType.TOUCH_END, () => this.playEncAudio(w));
         spk.on(Node.EventType.TOUCH_END, () => this.playEncAudio(w));
-        // 本关词行(v101 用户定稿): 大小与「再玩一次」钮完全一致(250x76,
-        // ±135 同列位); 边框=奶油色软金边非硬线条——#E9D3A3 厚底圈(填充
-        // 大圆角)+内侧白卡留 6px 金边+极浅白高光描边+暖灰柔影; 词 26px 橙
-        // 粗(>8 字符 20)+义 20px 深随词实宽跟排(间距 12)+🔊 24px 右缘;
-        // 点按整行重听词音; ≤3 词 1~2 行
+        // 本关词行(v102 照用户视觉规范精修): 双列错落(列内纵排, 两列顶部
+        // 对齐), 列宽 258/列距 24; 卡 #FFFDF8+#EAD6A8 柔金描边 5px(非厚塑
+        // 料圈)+#E2C995 底部拟物厚度+暖棕轻投影(122,88,45,26 下移 8); 词
+        // 52px 橙粗(5~7 字 44/更长 38)+义 38px 深随词实宽跟排(间距 20)+
+        // 🔊 54px 右缘(热区 85, 按压喇叭缩 0.92/卡下沉 3); 点按重听词音
         const secLab = label(this.revMode ? '本次复习词' : '本次闯关词', 30, C.ink, true);
         secLab.getComponent(UITransform)!.anchorX = 0;
         secLab.setPosition(-240, 8, 0);
         card.addChild(secLab);
         const ws = this.curWin;
+        const BORDER = new Color(234, 214, 168, 255);   // #EAD6A8 柔金
+        const THICK = new Color(226, 201, 149, 255);    // #E2C995 拟物底边
+        const SHADOW = new Color(122, 88, 45, 26);      // 暖棕轻投影
+        const colW = 258, colGap = 24, cardH = 111;
+        const colX = colW / 2 + colGap / 2;
+        const y0 = -152;
         for (let i = 0; i < ws.length; i++) {
+            const col = i % 2;
             const row = Math.floor(i / 2);
-            const cx = ws.length === 1 ? 0 : (i % 2 === 0 ? -135 : 135);
-            const cy = -152 - row * 78;
+            const cx = col === 0 ? -colX : colX;
+            const cy = y0 - row * (cardH + colGap);
             const chip = uiNode('wrow');
-            chip.addComponent(UITransform).setContentSize(250, 76);
+            chip.addComponent(UITransform).setContentSize(colW, cardH);
             const cg = chip.addComponent(Graphics);
-            // 暖灰柔影( panel shadow 同款, 向下偏移 6 )
-            cg.fillColor = new Color(70, 50, 30, 36);
-            cg.roundRect(-125, -44, 250, 76, 34);
+            const hw = colW / 2, hh = cardH / 2, r = 38;
+            cg.fillColor = SHADOW;
+            cg.roundRect(-hw, -hh - 8, colW, cardH, r);
             cg.fill();
-            // 奶油金厚边框底层(#E9D3A3)
-            cg.fillColor = new Color(233, 211, 163, 255);
-            cg.roundRect(-125, -38, 250, 76, 34);
+            cg.fillColor = THICK;
+            cg.roundRect(-hw, -hh - 3, colW, cardH, r);
             cg.fill();
-            // 内侧白卡(四周留 6px 金边)
             cg.fillColor = new Color(255, 253, 248, 255);
-            cg.roundRect(-119, -32, 238, 64, 28);
+            cg.roundRect(-hw, -hh, colW, cardH, r);
             cg.fill();
-            // 内侧极浅白色高光描边
-            cg.strokeColor = new Color(255, 255, 255, 90);
-            cg.lineWidth = 2;
-            cg.roundRect(-116, -29, 232, 58, 26);
+            cg.strokeColor = BORDER;
+            cg.lineWidth = 5;
+            cg.roundRect(-hw + 2.5, -hh + 2.5, colW - 5, cardH - 5, r - 2);
             cg.stroke();
             chip.setPosition(cx, cy, 0);
             card.addChild(chip);
-            const wFs = ws[i].w.length > 8 ? 20 : 26;
-            const wl = label(ws[i].w, wFs, C.en, true);
+            const L = ws[i].w.length;
+            const wFs = L <= 4 ? 52 : (L <= 7 ? 44 : 38);
+            const wl = label(ws[i].w, wFs, new Color(196, 119, 69, 255), true);
             wl.getComponent(UITransform)!.anchorX = 0;
-            wl.setPosition(-105, 0, 0);
+            wl.setPosition(-hw + 33, 0, 0);
             chip.addChild(wl);
-            const cl = label(ws[i].cn || '', 20, C.ink, true);
+            const cl = label(ws[i].cn || '', 38, new Color(74, 53, 38, 255), true);
             cl.getComponent(UITransform)!.anchorX = 0;
-            cl.setPosition(-30, 0, 0);
+            cl.setPosition(-40, 0, 0);
             chip.addChild(cl);
-            const sp2 = label('🔊', 24, C.ink, false);
-            sp2.setPosition(95, 0, 0);
+            const sp2 = label('🔊', 54, C.ink, false);
+            sp2.setPosition(hw - 51, 0, 0);
             chip.addChild(sp2);
+            const hot = panel(85, 85, new Color(0, 0, 0, 0), 42);
+            hot.setPosition(hw - 51, 0, 0);
+            chip.addChild(hot);
             const wi = ws[i];
             const play = () => loadAudio(audioUrl(wi.au), (c) => {
                 if (!c) return;
@@ -2224,15 +2232,24 @@ export class FlipDemo {
                     try { c.play(); } catch (e2) { /* 忽略 */ }
                 }
             });
-            chip.on(Node.EventType.TOUCH_END, play);
-            sp2.on(Node.EventType.TOUCH_END, play);
-            // 义随词实宽跟排(pin 轮询量词 Label 首帧实宽, 间距 12)
+            // 按压反馈: 卡下沉 3 + 喇叭缩 0.92(v102 规范)
+            chip.on(Node.EventType.TOUCH_START, () => {
+                chip.setPosition(cx, cy - 3, 0);
+                sp2.setScale(0.92, 0.92, 1);
+            });
+            const up = () => {
+                chip.setPosition(cx, cy, 0);
+                sp2.setScale(1, 1, 1);
+            };
+            hot.on(Node.EventType.TOUCH_END, () => { up(); play(); });
+            hot.on(Node.EventType.TOUCH_CANCEL, up);
+            // 义随词实宽跟排(pin 轮询量词 Label 首帧实宽, 间距 20)
             const pinCn = (tries: number) => {
                 setTimeout(() => {
                     if (!wl.isValid || !cl.isValid || !this.encOv) return;
                     const tw = wl.getComponent(UITransform)!.contentSize.width;
                     if (tw > 0) {
-                        cl.setPosition(-105 + tw + 12, 0, 0);
+                        cl.setPosition(-hw + 33 + tw + 20, 0, 0);
                     } else if (tries > 0) {
                         pinCn(tries - 1);
                     }
