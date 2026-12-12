@@ -274,7 +274,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 117;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 118;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -1239,7 +1239,10 @@ export class FlipDemo {
     }
 
     /** 一行词进度: 白卡圆角底板 + 插画小图 + 单词 + 含义 + 进度条 + ×N/100。
-     *  行内几何按当前关词数自适应(≤3 舒适档 / 4~6 紧凑档)。 */
+     *  行内几何按当前关词数自适应(≤3 舒适档 / 4~6 紧凑档)。
+     *  v118: 词/义 label 各锁限盒 SHRINK——长单词(334 关实证)原按原字号
+     *  渲染越过含义起点压上去; 现词槽=wX→cX-6/义槽=cX→进度条左缘-6,
+     *  引擎实测自动缩号两槽永不相压, cX 右移 18~24px 给词槽让位。 */
     private makeWordRow(w: FlipWord): Node {
         const n = this.curWin.length;
         const small = n <= 3;
@@ -1263,7 +1266,7 @@ export class FlipDemo {
         g.stroke();
         const imgX = small ? -288 : -300;
         const wX = small ? -258 : -276;
-        const cX = small ? -180 : -214;
+        const cX = small ? -156 : -196;   // v118 右移 18~24px 给词槽让位
         const barX = small ? 120 : 96;
         const numX = small ? 282 : 268;
         const imgN = uiNode('pimg');
@@ -1280,11 +1283,20 @@ export class FlipDemo {
         const sp = imgN.addComponent(Sprite);
         sp.sizeMode = Sprite.SizeMode.CUSTOM;
         this.loadRowArt(phN, imgN, sp, w.art, imgS);
+        // v118: 词/义各锁限盒 SHRINK(引擎实测缩号)——原两 label 固定起点
+        // 左锚定无盒, 长单词(334 关实证)按原字号渲染越过含义起点直接压住;
+        // 词槽=wX→cX-6, 义槽=cX→进度条左缘-6, 两槽不相交即永不相压
+        // (v117 鼓励卡英句/译文限盒同款)。
         const wl = label(w.w, wFs, C.en, true);
+        wl.getComponent(UITransform)!.setContentSize(cX - 6 - wX, wFs + 10);
+        (wl.getComponent(Label) as Label).overflow = Label.Overflow.SHRINK;
         wl.getComponent(UITransform)!.anchorX = 0;
         wl.setPosition(wX, 0, 0);
         rn.addChild(wl);
         const cl = label(w.cn || '', cFs, C.ink2);
+        cl.getComponent(UITransform)!.setContentSize(
+            barX - barW / 2 - 6 - cX, cFs + 10);
+        (cl.getComponent(Label) as Label).overflow = Label.Overflow.SHRINK;
         cl.getComponent(UITransform)!.anchorX = 0;
         cl.setPosition(cX, 0, 0);
         rn.addChild(cl);
