@@ -255,7 +255,7 @@
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween } from 'cc';
 import { C, uiNode, label, burst, button, getCards, sfx,
-         panel, fillRect, loadAudio, drawButtonShape, pulse, shockwave,
+         panel, fillRect, loadAudio, drawButtonShape, pulse,
          popIn, floatUp, coinFly } from './Theme';
 import { FlipCard, FlipWord } from './FlipCard';
 import { Battle } from './Battle';
@@ -274,7 +274,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 121;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 122;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -2196,7 +2196,16 @@ export class FlipDemo {
      *  激励原样), 2 分=9~10 次, 1 分=11 次及以上均不动; 音效档 onFront
      *  cScore 同步加 5 分档。⚔ 入口维持 ≤8 次。v120 与 v121 同包首发
      *  (v120 未独立出码)。MG_VER 120→121(与对战侧 MG_VER_BATTLE 121
-     *  数字巧合非同物, 主线鉴别看开始页标题)。 */
+     *  数字巧合非同物, 主线鉴别看开始页标题)。
+     *  v122(2026-12-13): 用户「轮廓那个特效太夸张, 看用小火箭🚀图标
+     *  一类的怎么实现」——满分三件套里的金色冲击波双环(整卡扩散轮廓)
+     *  换成 🚀 火箭雨: 3 枚 🚀(46px)自卡底 -430 错峰 0/220/440ms 点火
+     *  升空到 +430(sineIn 加速感), 鼻锥朝上 angle≈-35~-45, 尾焰=
+     *  onUpdate 每 5 帧在尾点撒 3 粒小 burst; Theme.shockwave 随之删除
+     *  (全站唯一调用点即此处)。其余满分激励(星雨/三轮撒花/铜钱雨双波/
+     *  38px 金字脉冲/号角双铜钱音)不动。⚔ 对战入口解锁 ≤8→≤10 次
+     *  (用户「翻 10 次牌以内成功就可以解锁」, 9~10 次 2 分档也能进对战)。
+     *  MG_VER 121→122。 */
     private showEncourageCard(w: FlipWord): void {
         this.hideEncourageCard();
         const ov = uiNode('enccard');
@@ -2391,8 +2400,9 @@ export class FlipDemo {
             setTimeout(() => { if (scoreLab.isValid) pulse(scoreLab); }, 450);
         }
         // v110 翻 8 次牌及以内完成: 闯关词下显示 ⚔ 双剑交叉(裸码位防 VS16
-        // 豆腐), 点击用「本关之前的词汇」进入对战(拆鼓励卡, 返回回主线)
-        if (flips <= 8) {
+        // 豆腐), 点击用「本关之前的词汇」进入对战(拆鼓励卡, 返回回主线);
+        // v122 按用户要求放宽为 10 次及以内(9~10 次 2 分档也能解锁对战)
+        if (flips <= 10) {
             // v116 按用户定稿收口: ⚔ 与金行 ✨ 同款裸符号(同字号 glFs、
             // 无底板无边框、touch 只挂符号本身不扩热区), 点击用「本关之前
             // 的词汇」进对战, 对战内「挑战下一关」回主线直接进下一关
@@ -2414,14 +2424,34 @@ export class FlipDemo {
             });
         }
         if (score === 5) {
-            // v121 满分专属三件套(3 分全套之上再加, 梯度不混淆):
-            // ①金色冲击波双环(卡中心扩散, 3 分没有的标志性一击)
-            shockwave(ov, new Vec3(0, -10, 0), C.gold, 30, 360, 0.7);
-            setTimeout(() => {
-                if (this.encOv && this.encOv.isValid) {
-                    shockwave(this.encOv, new Vec3(0, -10, 0), C.gold, 30, 360, 0.8);
-                }
-            }, 180);
+            // v121 满分专属三件套(3 分全套之上再加, 梯度不混淆);
+            // v122 冲击波环按用户反馈换成火箭雨:
+            // ①🚀火箭雨 3 枚(卡底 -430 错峰点火升空穿卡到 +430, 鼻锥朝上,
+            // 尾焰=onUpdate 每 5 帧撒 3 粒小 burst)
+            for (let ri = 0; ri < 3; ri++) {
+                setTimeout(() => {
+                    if (!this.encOv || !this.encOv.isValid) return;
+                    const rk = label('🚀', 46, C.gold, true);
+                    const sx = -170 + ri * 170;
+                    rk.setPosition(sx, -430, 0);
+                    rk.angle = -35 - ri * 5;
+                    this.encOv.addChild(rk);
+                    let tc = 0;
+                    tween(rk).to(1.05 + ri * 0.08, {
+                        position: new Vec3(sx + (ri - 1) * 40, 430, 0),
+                    }, {
+                        easing: 'sineIn',
+                        onUpdate: () => {
+                            tc += 1;
+                            if (tc % 5 === 0 && this.encOv && this.encOv.isValid) {
+                                burst(this.encOv,
+                                    new Vec3(rk.position.x, rk.position.y - 20, 0),
+                                    [C.gold, C.en], 3);
+                            }
+                        },
+                    }).call(() => rk.destroy()).start();
+                }, ri * 220);
+            }
             // ②⭐上升星雨 6 颗(卡底升起穿过卡面渐隐)
             for (let si = 0; si < 6; si++) {
                 setTimeout(() => {
