@@ -6,7 +6,8 @@
  *   按钮 = 伪 3D 厚度胶囊(drawButtonShape: 深色厚度层 + 主面 + 描边),
  *          按压 scale 弹性回弹(backOut 过冲);
  *   动效 = popIn 弹出 / floatUp 上浮 / pulse 脉冲 / breathing 呼吸 /
- *          coinFly 铜钱飞行 / burst 粒子迸发 / rollNum 数字滚动。
+ *          coinFly 铜钱飞行 / burst 粒子迸发 / rollNum 数字滚动 /
+ *          shockwave 冲击波环。
  * AI 素材只承接插画类(庭院/建筑立绘/书童/宣纸答题卡/图标)经 skin()/skinSprite()
  * 叠加; UI 组件类(按钮/白卡)回归程序绘制——锐利可控不糊。
  * 新建节点必须设 layer = UI_2D, 否则 UI 相机 visibility 不含该层, 不可见不可点。
@@ -264,6 +265,25 @@ export function burst(parent: Node, at: Vec3, colors: Color[], count = 12): void
             .start();
         tween(op).delay(0.3).to(0.3, { opacity: 0 }).call(() => p.destroy()).start();
     }
+}
+
+/** 金色冲击波环(满分庆祝专属): 细环从 r0 扩到 r1 同时淡出, 到点即毁 */
+export function shockwave(
+    parent: Node, at: Vec3, color: Color, r0 = 30, r1 = 360, dur = 0.7,
+): void {
+    const n = uiNode('wave');
+    n.addComponent(UITransform).setContentSize(r1 * 2, r1 * 2);
+    const g = n.addComponent(Graphics);
+    g.lineWidth = 12;
+    g.strokeColor = color;
+    g.circle(0, 0, r0);
+    g.stroke();
+    const op = n.addComponent(UIOpacity);
+    op.opacity = 220;
+    parent.addChild(n);
+    n.setPosition(at.x, at.y, 0);
+    tween(n).to(dur, { scale: new Vec3(r1 / r0, r1 / r0, 1) }, { easing: 'quadOut' }).start();
+    tween(op).delay(dur * 0.25).to(dur * 0.75, { opacity: 0 }).call(() => n.destroy()).start();
 }
 
 /** 数字滚动: Label 从当前显示值滚到 to(onUpdate 写 string), 并发安全(新滚动覆盖旧) */

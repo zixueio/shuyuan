@@ -253,9 +253,9 @@
  * Component 生命周期 API。MG_VER 72→73。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
-         Texture2D, ImageAsset, assetManager, AudioClip } from 'cc';
+         Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween } from 'cc';
 import { C, uiNode, label, burst, button, getCards, sfx,
-         panel, fillRect, loadAudio, drawButtonShape, pulse,
+         panel, fillRect, loadAudio, drawButtonShape, pulse, shockwave,
          popIn, floatUp, coinFly } from './Theme';
 import { FlipCard, FlipWord } from './FlipCard';
 import { Battle } from './Battle';
@@ -274,7 +274,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 119;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 121;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -878,8 +878,15 @@ export class FlipDemo {
             burst(this.root, new Vec3(mx, my, 0), [C.gold, C.green, C.en], 14);
             if (this.done.size >= this.total) {
                 // v109 音效分级: 3 分=号角+铜钱叠加 / 2 分=号角 / 1 分=答对音
-                const cScore = this.flipCnt <= 6 ? 3 : (this.flipCnt <= 8 ? 2 : 1);
-                if (cScore === 3) {
+                // v120 计分梯度放宽(用户定版): 8 次及以内=3 分(8 次与 7 次同享
+                // 全套最高激励) / 9~10 次=2 分 / 11 次及以上=1 分
+                // v121 满分档: 6 次及以内=5 分(号角+双铜钱)
+                const cScore = this.flipCnt <= 6 ? 5 : this.flipCnt <= 8 ? 3 : this.flipCnt <= 10 ? 2 : 1;
+                if (cScore === 5) {
+                    sfx('clear');
+                    setTimeout(() => sfx('coin'), 380);
+                    setTimeout(() => sfx('coin'), 900);
+                } else if (cScore === 3) {
                     sfx('clear');
                     setTimeout(() => sfx('coin'), 380);
                 } else if (cScore === 2) {
@@ -2170,7 +2177,26 @@ export class FlipDemo {
      *  (y=-100)与 ⚔(y=-165); 卡加高 760→840(中心 y 20→-10), 中段整排
      *  拉开: 英句 520x120@146/译文 540x70@30/金行单行 -44 多行 -38 起
      *  步进 -44/得分行 -190/⚔ -262/双钮 -335(金币 coinFly 终点同步
-     *  -200), 盒边间隙全部 ≥15px。MG_VER 118→119。 */
+     *  -200), 盒边间隙全部 ≥15px。MG_VER 118→119。
+     *  v120(2026-12-13): 用户定版计分梯度放宽+2 分档加强——「翻 10 次
+     *  卡以上是 1 分, 10 次两分改成现有 8 次的激励效果再加强一些记为
+     *  2 分, 8 次记 3 分激励效果改成和 7 次一样的」: 3 分线 6→8 次(8 次
+     *  与 7 次同享全套最高激励: 变金得分行+两轮五点撒花+铜钱雨+号角
+     *  铜钱音), 2 分线 8→10 次(9~10 次=普通得分行+五点撒花 24 粒一轮,
+     *  即原 8 次档三点 16 粒的加强版, 号角), 11 次及以上=1 分不变;
+     *  音效档 onFront cScore 同步放宽。⚔ 入口维持 ≤8 次(与新 3 分线
+     *  重合)。MG_VER 119→120。
+     *  v121(2026-12-13): 用户「翻 6 次成功得 5 分, 激励动画进一步加强,
+     *  做成区别」——新增满分档: 6 次及以内=5 分, 激励在 3 分全套之上
+     *  再加满分专属三件套(与 3 分明确区分): ①金色冲击波双环
+     *  (Theme.shockwave 新动画, 卡中心扩散, 3 分没有) ②⭐上升星雨 6 颗
+     *  (卡底升到卡顶渐隐) ③撒花加码三轮六点 30 粒(3 分两轮五点 24 粒)
+     *  +铜钱雨 10 枚两波(3 分 5 枚一波); 得分行 38px 金字+脉冲(3 分 32px
+     *  不脉冲); 音效号角+双铜钱(3 分号角+单铜钱)。3 分=7~8 次(全套最高
+     *  激励原样), 2 分=9~10 次, 1 分=11 次及以上均不动; 音效档 onFront
+     *  cScore 同步加 5 分档。⚔ 入口维持 ≤8 次。v120 与 v121 同包首发
+     *  (v120 未独立出码)。MG_VER 120→121(与对战侧 MG_VER_BATTLE 121
+     *  数字巧合非同物, 主线鉴别看开始页标题)。 */
     private showEncourageCard(w: FlipWord): void {
         this.hideEncourageCard();
         const ov = uiNode('enccard');
@@ -2343,16 +2369,27 @@ export class FlipDemo {
             this.encGo = go;
             this.encGoLab = go.children[0] ? go.children[0].getComponent(Label) : null;
         }
-        // v110b 奖励分级(看得见听得着): 6 次=3 分=得分行变大变金+两轮五点撒花
-        // (24 粒)+铜钱雨 5 枚+号角铜钱音 / 7~8 次=2 分=普通得分行+三点撒花
-        // (16 粒)+号角 / 9 次及以上=1 分=普通得分行+无撒花+答对音
+        // v110b 奖励分级(看得见听得着); v120 用户定版放宽+加强: 8 次及以内
+        // =3 分(8 次与 7 次一样拿全套最高激励)=得分行变大变金+两轮五点撒花
+        // (24 粒)+铜钱雨 5 枚+号角铜钱音 / 9~10 次=2 分=普通得分行+五点撒花
+        // (24 粒一轮, 原 8 次档三点 16 粒加强)+号角 / 11 次及以上=1 分=
+        // 普通得分行+无撒花+答对音
+        // v121 满分档: 6 次及以内=5 分=全场最强激励且与 3 分明确区分——
+        // 得分行 38px 金字+脉冲 / 金色冲击波双环(Theme.shockwave) /
+        // ⭐上升星雨 6 颗 / 撒花三轮六点 30 粒 / 铜钱雨 10 枚两波 /
+        // 号角+双铜钱音
         const flips = this.flipCnt;
-        const score = flips <= 6 ? 3 : (flips <= 8 ? 2 : 1);
-        const scoreLab = score === 3
-            ? label('翻卡 ' + flips + ' 次 · 得 ' + score + ' 分！', 32, C.goldDark, true)
-            : label('翻卡 ' + flips + ' 次 · 得 ' + score + ' 分', 26, C.ink2, false);
+        const score = flips <= 6 ? 5 : flips <= 8 ? 3 : flips <= 10 ? 2 : 1;
+        const scoreLab = score === 5
+            ? label('翻卡 ' + flips + ' 次 · 得 ' + score + ' 分！', 38, C.goldDark, true)
+            : score === 3
+                ? label('翻卡 ' + flips + ' 次 · 得 ' + score + ' 分！', 32, C.goldDark, true)
+                : label('翻卡 ' + flips + ' 次 · 得 ' + score + ' 分', 26, C.ink2, false);
         scoreLab.setPosition(0, -190, 0);
         card.addChild(scoreLab);
+        if (score === 5) {
+            setTimeout(() => { if (scoreLab.isValid) pulse(scoreLab); }, 450);
+        }
         // v110 翻 8 次牌及以内完成: 闯关词下显示 ⚔ 双剑交叉(裸码位防 VS16
         // 豆腐), 点击用「本关之前的词汇」进入对战(拆鼓励卡, 返回回主线)
         if (flips <= 8) {
@@ -2376,7 +2413,59 @@ export class FlipDemo {
                 try { b.start(); } catch (e) { b.showErr(e); }
             });
         }
-        if (score === 3) {
+        if (score === 5) {
+            // v121 满分专属三件套(3 分全套之上再加, 梯度不混淆):
+            // ①金色冲击波双环(卡中心扩散, 3 分没有的标志性一击)
+            shockwave(ov, new Vec3(0, -10, 0), C.gold, 30, 360, 0.7);
+            setTimeout(() => {
+                if (this.encOv && this.encOv.isValid) {
+                    shockwave(this.encOv, new Vec3(0, -10, 0), C.gold, 30, 360, 0.8);
+                }
+            }, 180);
+            // ②⭐上升星雨 6 颗(卡底升起穿过卡面渐隐)
+            for (let si = 0; si < 6; si++) {
+                setTimeout(() => {
+                    if (!this.encOv || !this.encOv.isValid) return;
+                    const st = label('⭐', 34 + (si % 2) * 10, C.gold, true);
+                    const sx = -230 + si * 92 + (Math.random() - 0.5) * 30;
+                    const op = st.addComponent(UIOpacity);
+                    op.opacity = 255;
+                    st.setPosition(sx, -400, 0);
+                    this.encOv.addChild(st);
+                    tween(st).to(1.1 + Math.random() * 0.3, {
+                        position: new Vec3(sx + (Math.random() - 0.5) * 60, 430, 0),
+                    }, { easing: 'sineOut' }).call(() => st.destroy()).start();
+                    tween(op).delay(0.5).to(0.6, { opacity: 0 }).start();
+                }, 350 + si * 110);
+            }
+            // ③撒花加码三轮六点 30 粒(3 分两轮五点 24 粒)
+            const waves5 = [
+                [[-220, 280], [220, 280], [-220, -260], [220, -260], [0, 60], [0, 320]],
+                [[-180, 60], [180, -180], [0, 300], [-240, -120], [240, 20], [-120, 200]],
+                [[-220, 280], [220, 280], [-220, -260], [220, -260], [0, 60], [0, 320]],
+            ];
+            for (let wv = 0; wv < waves5.length; wv++) {
+                for (let ci = 0; ci < waves5[wv].length; ci++) {
+                    const sx = waves5[wv][ci][0], sy = waves5[wv][ci][1];
+                    setTimeout(() => {
+                        if (this.encOv && this.encOv.isValid) {
+                            burst(this.encOv, new Vec3(sx, sy, 0),
+                                [C.gold, C.green, C.en], 30);
+                        }
+                    }, 250 + wv * 700 + ci * 120);
+                }
+            }
+            // ④铜钱雨 10 枚两波(3 分 5 枚一波)
+            for (let ci = 0; ci < 10; ci++) {
+                const wvi = ci < 5 ? 0 : 1;
+                setTimeout(() => {
+                    if (this.encOv && this.encOv.isValid) {
+                        coinFly(this.encOv, new Vec3(-240 + (ci % 5) * 120, 380, 0),
+                            new Vec3(0, -200, 0), 1);
+                    }
+                }, 300 + wvi * 900 + (ci % 5) * 260);
+            }
+        } else if (score === 3) {
             const waves = [
                 [[-220, 280], [220, 280], [-220, -260], [220, -260], [0, 60]],
                 [[-180, 60], [180, -180], [0, 300], [-240, -120], [240, 20]],
@@ -2401,13 +2490,15 @@ export class FlipDemo {
                 }, 300 + ci * 260);
             }
         } else if (score === 2) {
-            const spots = [[-220, 280], [220, 280], [0, -260]];
+            // v120 加强: 原 8 次档三点 16 粒 → 五点 24 粒一轮(3 分第一轮同款
+            // 布局; 铜钱雨/第二轮撒花/得分行变金仍为 3 分专属, 梯度不混淆)
+            const spots = [[-220, 280], [220, 280], [-220, -260], [220, -260], [0, 60]];
             for (let ci = 0; ci < spots.length; ci++) {
                 const sx = spots[ci][0], sy = spots[ci][1];
                 setTimeout(() => {
                     if (this.encOv && this.encOv.isValid) {
                         burst(this.encOv, new Vec3(sx, sy, 0),
-                            [C.gold, C.green, C.en], 16);
+                            [C.gold, C.green, C.en], 24);
                     }
                 }, 250 + ci * 150);
             }
