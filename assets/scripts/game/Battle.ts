@@ -1,6 +1,12 @@
 /**
  * 英语争霸 — 亲友对战(一部手机面对面双人, v84·1211)
  *
+ * v124(2026-12-13): 用户「对战小游戏只统计每轮的成绩, 不需要历史成绩」——
+ * 历史累计存档整删: REC_KEY(battle_record_v1)/BattleRecord/loadRecord/
+ * recordBattle/endBattle 记档调用全拆(saveLocal 引用随之清出); 🛑 结束钮
+ * 面板从累计战绩卡(总场次/胜场/累计比分/最近三局)改成本局成绩卡(标题带
+ * 当前题号+双方本局比分+双按钮), 战绩卡(无历史概念)同理改名 buildScoreCard;
+ * 结算卡(v123 胜方奖杯)与整卡单一朝向(v121)零回退。MG_VER_BATTLE 123→124。
  * v123(2026-12-13): 用户「胜利方还要能看到一个奖杯」——结算卡胜方比分旁
  * 加 🏆(46px, 比分右侧, 与比分同行易对位; 平局两边都没有), 两张卡内容
  * 同构(v121 朝向锁死不受影响), 双方都能看到奖杯落在谁的比分旁。版本号
@@ -55,32 +61,20 @@ import {
 import { FlipWord } from './FlipCard';
 import { SIGHT_WORDS } from './WordData';
 import { cachedImageSrc, warmImage } from './Cache';
-import { loadLocal, saveLocal, audioUrl, sightImgUrl,
+import { loadLocal, audioUrl, sightImgUrl,
          afterLogin, getProgress, mgReport } from '../api/mgapi';
 
 const PROG_KEY = 'flip_prog_v1';   // 与 FlipDemo.ts 同源
-const REC_KEY = 'battle_record_v1';// 累计对战战绩存档
 const ROUNDS = 10;                 // 每局题数
 const ROUND_SEC = 5;               // 每题倒计时秒数
 const OPT_BOX = 150;               // 选项图 contain-fit 框边长(选项卡 220 高上图下中文)
-const MG_VER_BATTLE = 123;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本; 跳过 122=主线占用)
+const MG_VER_BATTLE = 124;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本; 122=主线/123 已用)
 
 function shuffle(a: any[]): void {
     for (let i = a.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         const t = a[i]; a[i] = a[j]; a[j] = t;
     }
-}
-
-/** 累计对战战绩(本地存档) */
-interface BattleRecord {
-    games: number;   // 打完的总局数
-    p1w: number;     // 玩家1 胜场
-    p2w: number;     // 玩家2 胜场
-    draws: number;   // 平局场
-    p1sum: number;   // 玩家1 累计得分
-    p2sum: number;   // 玩家2 累计得分
-    last: { p1: number; p2: number }[];   // 最近五局比分
 }
 
 /** 半屏 UI 句柄(上下两块结构同构, 下块内容正放/上块倒置——v83) */
@@ -571,77 +565,47 @@ export class Battle {
         imgN.addChild(q);
     }
 
-    /* ---------- 战绩累计与结算/结束(v84) ---------- */
+    /* ---------- 本局成绩与结算/结束(v84 起) ---------- */
 
-    /** 读累计战绩(无/坏档给零档) */
-    private loadRecord(): BattleRecord {
-        const d = loadLocal(REC_KEY) as BattleRecord | null;
-        if (d && typeof d.games === 'number' && d.last) {
-            return { games: d.games || 0, p1w: d.p1w || 0, p2w: d.p2w || 0,
-                draws: d.draws || 0, p1sum: d.p1sum || 0, p2sum: d.p2sum || 0,
-                last: d.last || [] };
-        }
-        return { games: 0, p1w: 0, p2w: 0, draws: 0,
-            p1sum: 0, p2sum: 0, last: [] };
-    }
-
-    /** 一局打完自动记入累计战绩 */
-    private recordBattle(): void {
-        const r = this.loadRecord();
-        r.games += 1;
-        if (this.p1 > this.p2) r.p1w += 1;
-        else if (this.p2 > this.p1) r.p2w += 1;
-        else r.draws += 1;
-        r.p1sum += this.p1;
-        r.p2sum += this.p2;
-        r.last.push({p1: this.p1, p2: this.p2});
-        if (r.last.length > 5) r.last = r.last.slice(-5);
-        saveLocal(REC_KEY, r);
-    }
-
-    /** 红色结束钮(v84): 冻结当前局(不计成绩), 通晒累计对战成绩。
+    /** 红色结束钮(v84): 冻结当前局, 通晒本局成绩。
+     *  v124: 历史累计存档(battle_record_v1)按用户要求整删, 面板只看本局。
      *  v86: 面板改双朝向镜像卡(面对面两人各自正读, 按钮两卡各一份谁都能点)。 */
     private pressEnd(): void {
         if (!this.alive) return;
-        this.clearTimers();          // 停倒计时+未决回调(当前局作废不记档)
+        this.clearTimers();          // 停倒计时+未决回调(当前局作废)
         this.phase = 'idle';
         if (this.resOv && this.resOv.isValid) this.resOv.destroy();
         this.resOv = null;
         if (this.recOv && this.recOv.isValid) this.recOv.destroy();
-        this.showRecordPanel();
+        this.showScorePanel();
     }
 
-    /** 累计战绩通晒面板(v121 整卡单一朝向): 上下两张同构卡, 上卡=玩家2 的
+    /** 本局成绩通晒面板(v121 整卡单一朝向): 上下两张同构卡, 上卡=玩家2 的
      *  (整卡 180°)/下卡=玩家1 的(正立), 按钮两卡各一份(谁读自己那张谁点)。 */
-    private showRecordPanel(): void {
-        const r = this.loadRecord();
+    private showScorePanel(): void {
         const ov = uiNode('brecord');
         ov.addComponent(UITransform).setContentSize(900, 1500);
         ov.addChild(fillRect(900, 1500, C.mask));
-        this.buildRecordCard(ov, 270, true, r);
-        this.buildRecordCard(ov, -270, false, r);
+        this.buildScoreCard(ov, 270, true);
+        this.buildScoreCard(ov, -270, false);
         this.page!.addChild(ov);
         this.recOv = ov;
     }
 
-    /** 一张战绩卡(内容: 标题/总场次/双方成绩区/最近三局/双按钮)。
-     *  v121 整卡单一朝向: flipped 卡整卡 180°, 卡内全部内容(含对方成绩区)
-     *  随卡同向——持卡人读整卡都正立, 拆 v120 左正右倒的分区混排。 */
-    private buildRecordCard(ov: Node, y: number, flipped: boolean,
-                            r: BattleRecord): void {
-        const card = panel(560, 500, C.card, 24, true);
+    /** 一张本局成绩卡(内容: 标题+当前题号/双方比分区/双按钮)。
+     *  v124 只统计本局(历史累计存档整删); v121 整卡单一朝向: flipped 卡
+     *  整卡 180°, 卡内全部内容随卡同向——持卡人读整卡都正立。 */
+    private buildScoreCard(ov: Node, y: number, flipped: boolean): void {
+        const card = panel(560, 460, C.card, 24, true);
         card.setPosition(0, y, 0);
         if (flipped) card.angle = 180;   // 玩家2 卡: 整卡朝向对面(v86 先例)
         ov.addChild(card);
         popIn(card, flipped ? 0.08 : 0, 0.3);
-        const t = label('对战战绩', 36, C.ink, true);
-        t.setPosition(0, 210, 0);
+        const t = label(this.round > 0 ? '本局成绩 · 第 ' + this.round + ' 题'
+                                       : '本局成绩', 36, C.ink, true);
+        t.setPosition(0, 175, 0);
         card.addChild(t);
-        const g = label('总场次 ' + r.games + ' 局'
-            + (r.draws ? ' · 平 ' + r.draws + ' 局' : ''), 28, C.ink, true);
-        g.setPosition(0, 150, 0);
-        card.addChild(g);
-        const zone = (side: number, who: string, w: number, s: number): void => {
+        const zone = (side: number, who: string, v: number, zc: Color): void => {
             const holder = uiNode('rz');
             holder.addComponent(UITransform).setContentSize(250, 150);
             holder.setPosition(side * 133, 55, 0);
@@ -649,52 +613,29 @@ export class Battle {
             const nl = label(who, 24, C.ink2, false);
             nl.setPosition(0, 52, 0);
             holder.addChild(nl);
-            const wl = label('胜 ' + w + ' 局', 26, side === 0 ? C.math : C.en, true);
-            wl.setPosition(0, 8, 0);
-            holder.addChild(wl);
-            const sl = label('累计 ' + s + ' 分', 32, C.ink, true);
-            sl.setPosition(0, -38, 0);
-            holder.addChild(sl);
+            const vl = label(String(v), 64, zc, true);
+            vl.setPosition(0, -14, 0);
+            holder.addChild(vl);
             // v121 区不再单独转向: 整卡已按持卡人朝向, 区随卡同向
         };
-        zone(-1, '玩家1', r.p1w, r.p1sum);
-        zone(1, '玩家2', r.p2w, r.p2sum);
-        const his = label('最近战绩', 20, C.ink2, true);
-        his.setPosition(0, -58, 0);
-        card.addChild(his);
-        if (r.last.length === 0) {
-            const e = label('还没打完过一局', 24, C.ink2, false);
-            e.setPosition(0, -96, 0);
-            card.addChild(e);
-        } else {
-            const start = Math.max(1, r.games - r.last.length + 1);
-            const show = r.last.slice(-3);
-            show.forEach((it, i) => {
-                const w = it.p1 > it.p2 ? '玩家1胜'
-                    : (it.p2 > it.p1 ? '玩家2胜' : '平局');
-                const l = label('第 ' + (start + i) + ' 局 ' + it.p1 + ':'
-                    + it.p2 + ' ' + w, 22, C.ink, false);
-                l.setPosition(0, -96 - i * 30, 0);
-                card.addChild(l);
-            });
-        }
+        zone(-1, '玩家1', this.p1, C.math);
+        zone(1, '玩家2', this.p2, C.en);
         button(card, 240, 72, '🔁 再来一局', C.green, C.card,
             () => {
                 if (ov.isValid) ov.destroy();
                 this.recOv = null;
                 this.restartBattle();
             }, 26)
-            .setPosition(-128, -206, 0);
+            .setPosition(-128, -160, 0);
         button(card, 240, 72, '▶ 挑战下一关', C.btnSoft, C.ink,
             () => this.next(), 26)
-            .setPosition(128, -206, 0);
+            .setPosition(128, -160, 0);
     }
 
     /** 打满 10 题结算(v121 整卡单一朝向): 胜负横幅+比分+双按钮上下两张,
      *  上卡=玩家2 的(整卡 180°)/下卡=玩家1 的(正立), 各自正读各自操作。 */
     private endBattle(): void {
         this.phase = 'idle';
-        this.recordBattle();
         mgReport('battle', {phase: 'end', p1: this.p1, p2: this.p2, ver: MG_VER_BATTLE});
         const ov = uiNode('bresult');
         ov.addComponent(UITransform).setContentSize(900, 1500);
