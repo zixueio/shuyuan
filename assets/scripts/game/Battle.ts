@@ -1,6 +1,12 @@
 /**
  * 英语争霸 — 亲友对战(一部手机面对面双人, v84·1211)
  *
+ * v125(2026-12-13): 用户「对战模式, 赢家没有看到🏆」(mglog 实证: v123/v124
+ * 两局都无 end 信标=没打满 10 题, 是按 🛑 结束的——奖杯只在打满 10 题的
+ * 结算卡上, 🛑 出的本局成绩卡没有)。🛑 结束=本局终局, 领先方即赢家:
+ * buildScoreCard 比分区补 v123 同款奖杯(46px @(72,-16), 领先方 true/
+ * 平局双方 false), 与结算卡 zone 同构; 结算卡/整卡单一朝向/本局成绩卡
+ * 内容零回退。MG_VER_BATTLE 124→125。
  * v124(2026-12-13): 用户「对战小游戏只统计每轮的成绩, 不需要历史成绩」——
  * 历史累计存档整删: REC_KEY(battle_record_v1)/BattleRecord/loadRecord/
  * recordBattle/endBattle 记档调用全拆(saveLocal 引用随之清出); 🛑 结束钮
@@ -68,7 +74,7 @@ const PROG_KEY = 'flip_prog_v1';   // 与 FlipDemo.ts 同源
 const ROUNDS = 10;                 // 每局题数
 const ROUND_SEC = 5;               // 每题倒计时秒数
 const OPT_BOX = 150;               // 选项图 contain-fit 框边长(选项卡 220 高上图下中文)
-const MG_VER_BATTLE = 124;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本; 122=主线/123 已用)
+const MG_VER_BATTLE = 125;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本; 122=主线/123·124 已用)
 
 function shuffle(a: any[]): void {
     for (let i = a.length - 1; i > 0; i--) {
@@ -592,7 +598,8 @@ export class Battle {
         this.recOv = ov;
     }
 
-    /** 一张本局成绩卡(内容: 标题+当前题号/双方比分区/双按钮)。
+    /** 一张本局成绩卡(内容: 标题+当前题号/双方比分区+胜方奖杯/双按钮)。
+     *  v125 🛑 结束=本局终局, 领先方即赢家同款奖杯(平局零奖杯);
      *  v124 只统计本局(历史累计存档整删); v121 整卡单一朝向: flipped 卡
      *  整卡 180°, 卡内全部内容随卡同向——持卡人读整卡都正立。 */
     private buildScoreCard(ov: Node, y: number, flipped: boolean): void {
@@ -605,7 +612,8 @@ export class Battle {
                                        : '本局成绩', 36, C.ink, true);
         t.setPosition(0, 175, 0);
         card.addChild(t);
-        const zone = (side: number, who: string, v: number, zc: Color): void => {
+        const zone = (side: number, who: string, v: number, zc: Color,
+                      won: boolean): void => {
             const holder = uiNode('rz');
             holder.addComponent(UITransform).setContentSize(250, 150);
             holder.setPosition(side * 133, 55, 0);
@@ -616,10 +624,15 @@ export class Battle {
             const vl = label(String(v), 64, zc, true);
             vl.setPosition(0, -14, 0);
             holder.addChild(vl);
+            if (won) {   // v125 胜方奖杯: v123 结算卡同款(领先方=赢家, 平局无)
+                const tr = label('🏆', 46, C.gold, true);
+                tr.setPosition(72, -16, 0);
+                holder.addChild(tr);
+            }
             // v121 区不再单独转向: 整卡已按持卡人朝向, 区随卡同向
         };
-        zone(-1, '玩家1', this.p1, C.math);
-        zone(1, '玩家2', this.p2, C.en);
+        zone(-1, '玩家1', this.p1, C.math, this.p1 > this.p2);
+        zone(1, '玩家2', this.p2, C.en, this.p2 > this.p1);
         button(card, 240, 72, '🔁 再来一局', C.green, C.card,
             () => {
                 if (ov.isValid) ov.destroy();
