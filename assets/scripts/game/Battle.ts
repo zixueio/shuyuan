@@ -1,6 +1,11 @@
 /**
  * 英语争霸 — 亲友对战(一部手机面对面双人, v84·1211)
  *
+ * v123(2026-12-13): 用户「胜利方还要能看到一个奖杯」——结算卡胜方比分旁
+ * 加 🏆(46px, 比分右侧, 与比分同行易对位; 平局两边都没有), 两张卡内容
+ * 同构(v121 朝向锁死不受影响), 双方都能看到奖杯落在谁的比分旁。版本号
+ * 跳过 122(主线 MG_VER=122 已占用, 避免 ver:122 grep 判据混淆)。
+ * MG_VER_BATTLE 121→123。
  * v121(2026-12-12): 用户定版「对战成绩一个是给玩家一看的, 文字方向要和玩家
  * 一玩的都一样, 一个是给玩家二看的要和玩家二视角都一样」——战绩卡/结算卡
  * 整卡单一朝向: 玩家1 的卡(下半屏侧)全卡正立, 玩家2 的卡(上半屏侧)整卡
@@ -58,7 +63,7 @@ const REC_KEY = 'battle_record_v1';// 累计对战战绩存档
 const ROUNDS = 10;                 // 每局题数
 const ROUND_SEC = 5;               // 每题倒计时秒数
 const OPT_BOX = 150;               // 选项图 contain-fit 框边长(选项卡 220 高上图下中文)
-const MG_VER_BATTLE = 121;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本)
+const MG_VER_BATTLE = 123;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本; 跳过 122=主线占用)
 
 function shuffle(a: any[]): void {
     for (let i = a.length - 1; i > 0; i--) {
@@ -706,7 +711,7 @@ export class Battle {
         }
     }
 
-    /** 一张结算卡(内容: 胜负横幅/比分/双方名/双按钮)。
+    /** 一张结算卡(内容: 胜负横幅/比分+胜方奖杯/双方名/双按钮)。
      *  v121 整卡单一朝向: flipped 卡整卡 180°, 拆 v118 左正右倒分区混排。 */
     private buildResultCard(ov: Node, y: number, flipped: boolean): void {
         const draw = this.p1 === this.p2;
@@ -721,7 +726,7 @@ export class Battle {
         b.setPosition(0, 175, 0);
         card.addChild(b);
         // v121 区不再单独转向: 整卡已按持卡人朝向, 双方比分区随卡同向
-        const zone = (side: number, who: string, v: number, zc: Color) => {
+        const zone = (side: number, who: string, v: number, zc: Color, won: boolean) => {
             const holder = uiNode('rz');
             holder.addComponent(UITransform).setContentSize(250, 150);
             holder.setPosition(side * 133, 60, 0);
@@ -732,10 +737,15 @@ export class Battle {
             const vl = label(String(v), 64, zc, true);
             vl.setPosition(0, -14, 0);
             holder.addChild(vl);
+            if (won) {   // v123 胜方奖杯: 比分右侧(x=72 容「10」两位数不压字)
+                const tr = label('🏆', 46, C.gold, true);
+                tr.setPosition(72, -16, 0);
+                holder.addChild(tr);
+            }
             return holder;
         };
-        zone(-1, '玩家1', this.p1, C.math);
-        zone(1, '玩家2', this.p2, C.en);
+        zone(-1, '玩家1', this.p1, C.math, !draw && this.p1 > this.p2);
+        zone(1, '玩家2', this.p2, C.en, !draw && this.p2 > this.p1);
         button(card, 240, 72, '🔁 再来一局', C.green, C.card,
             () => {
                 if (ov.isValid) ov.destroy();
