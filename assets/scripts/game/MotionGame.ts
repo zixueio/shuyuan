@@ -1,34 +1,44 @@
 /**
- * 英语争霸 — 体感调试门页(v129, 2026-12-16)
+ * 英语争霸 — 体感调试门页 v134(2026-12-16, 表情轮)
  *
- * 用户拍板: 体感游戏入口挂在「最高关通关页」(鼓励卡 🤸 裸符号, ⚔ 槽位
- * 右侧一格, 双剑在场两符号成组居中/不在场单独落右侧), 本页为可行性验证
- * 第一片——三层调试:
- *   ①骨架叠加: 摄像头画面 + 17 关键点连线(置信度低的点红色)
- *   ②中间量 HUD: 四动作特征值/阈值/计数/相位 + fps, 真机对着真人调阈值
- *   ③事件日志: 识别/动作触发/错误 链路屏上直出 + mgReport 服务端留痕
- *
- * 链路: wx.createVKSession({track:{body:{mode:1}}}) 摄像头实时人体检测,
- * updateAnchors 每帧推 VKBodyAnchor(points 归一化 [0,1] y 向下 + confidence
- * + score); getVKFrame().getCameraBuffer(w,h) 拿 aspect-fill RGBA 帧直接
- * uploadData 进 Texture2D(CPU 上屏, 调试页 10fps 足够, 零 GL 状态污染;
- * 真机要求微信 iOS>=8.0.20/Android>=8.0.30)。识别核心在 MotionCore.ts
- * (纯逻辑零引擎依赖, 将来网页 MediaPipe 适配层同吃这个核心)。
+ * 用户拍板迭代: body 轨道三版无锚点(服务器心跳 a=0/r 洪水/bo=0 帧恒空),
+ * 用户「先识别表情试试+做个动画线条」——本版:
+ * ①track 换 face:{mode:1}(VKFaceAnchor: 106 点+angle+origin/size 盒,
+ *   type=3; base>=2.25.0), 锚点过滤仍按「有 points 数组」(防 plane 混入)
+ * ②张嘴表情: 不依赖 106 点布局表, 按人脸盒下 1/4 中带(嘴区)点的纵差/
+ *   盒高算 openRatio, 滞回 0.34/0.26+冷却 700ms 计数(index-free, 布局
+ *   未知也稳); HUD 直出 ratio/阈值, 真机可调
+ * ③动画线条: 无人时全屏金色正弦波待机动画(RAF 相位推进, 页面永远活的);
+ *   有人时人脸盒四角脉冲框+106 点阵+嘴区高亮, 张嘴触发 burst
+ * ④数据链诊断: 首锚点 sample 采原始 JSON(布局/坐标系/angle 语义定案);
+ *   首帧 fkeys 采样 frame 键名; 首次 tex 采样 getCameraTexture(gl) 键名
+ *   (bo=0 的替代数据链探查); start beacon 带 wxVer(微信版本); cameraPosition
+ *   写后回读 beacon(phase:cam)——config 写入是否生效直接可见
+ * ⑤心跳/errno 文案/104 授权重试/🔄 前后置切换全保留
  *
  * 入口判定 supported() 在 FlipDemo 侧先查(不支持 Toast 不进页)。
  */
 import {
     Node, Label, UITransform, Graphics, Color, Sprite, SpriteFrame, Texture2D,
-    game,
+    game, Vec3,
 } from 'cc';
-import { C, uiNode, label, fillRect, button } from './Theme';
-import { MotionCore, KP, SKELETON_LINKS } from './MotionCore';
-
-/** 前 17 个关键点有连线表(腾讯 23 点布局前 17 与 COCO17 同序), 17+ 画白点 */
-const SKELETON_LINKED_N = 17;
+import { C, uiNode, label, fillRect, button, burst } from './Theme';
+import { KP } from './MotionCore';
 import { mgReport } from '../api/mgapi';
 
-const MG_VER_MOTION = 133;      // 与主线 MG_VER 同步 bump(埋点识别版本; 130 已被主线 v130 占用跳过)
+const MG_VER_MOTION = 134;      // 与主线 MG_VER 同步 bump(埋点识别版本; 130 已被主线 v130 占用跳过)
+
+/** 摄像头帧分辨率(直接决定 uploadData 开销, 9:16 对满屏) */
+const BW = 360;
+const BH = 640;
+/** 前置摄像头镜像(真机若见左右手反了改 true; anchor 是否已镜像待实测) */
+const MIRROR = false;
+/** 处理节流(ms), VK 相机 30fps 上限, CPU 上屏 12fps 足够 */
+const TICK_MS = 80;
+/** 张嘴滞回阈值(嘴区纵差/人脸盒高) */
+const TH_MOUTH_OPEN = 0.34;
+const TH_MOUTH_CLOSE = 0.26;
+const COOLDOWN_MS = 700;
 
 /** VKSession.start errno 友好文案(v131; 官方 VKSession.start 错误码表) */
 const VK_ERRNO: { [k: number]: string } = {
@@ -38,16 +48,8 @@ const VK_ERRNO: { [k: number]: string } = {
     1026: '小游戏隐私接口被封禁',
 };
 
-/** 摄像头帧分辨率(直接决定 uploadData 开销, 9:16 对满屏) */
-const BW = 360;
-const BH = 640;
-/** 前置摄像头镜像(真机若见左右手反了改 true; anchor 是否已镜像待实测) */
-const MIRROR = false;
-/** 骨架渲染帧率上限(主循环 tick 间隔 ms) */
-const TICK_MS = 90;
-
 export class MotionGame {
-    /** 入口前置判定: 设备/微信版本是否支持 v1 body 检测 */
+    /** 入口前置判定: 设备/微信版本是否支持 v1 face 检测 */
     static supported(): boolean {
         const wxx: any = typeof wx !== 'undefined' ? wx : null;
         return !!(wxx && wxx.isVKSupport && wxx.isVKSupport('v1'));
@@ -58,28 +60,36 @@ export class MotionGame {
     private page: Node | null = null;
     private alive = false;
     private session: any = null;
-    private core = new MotionCore();
     private tex: Texture2D | null = null;
     private pts: KP[] | null = null;
     private score = -1;
+    private box: { ox: number; oy: number; sw: number; sh: number } | null = null;
+    private angle: number[] = [];
     private t0 = 0;
     private frames = 0;
     private fps = 0;
     private fpsT0 = 0;
     private everDetected = false;
-    // v132 排障计数: 锚点流健康度(服务端心跳+HUD 直出)
+    private logs: string[] = [];
+    private busy = false;
+    // v132 排障计数
     private statAnchors = 0;
     private statRemoves = 0;
     private statBufOk = 0;
     private statBufErr = 0;
+    private statFrameNull = 0;
     private lastAnchorT = 0;
     private sampleSent = false;
+    private fkeysSent = false;
+    private texSent = false;
     private lastTickBeacon = 0;
-    private statFrameNull = 0;
     private lastProc = 0;
     private rafOn = false;
-    private logs: string[] = [];
-    private busy = false;
+    // v134 表情状态
+    private mouthRatio = -1;
+    private mouthPhase = 0;         // 0=闭合 1=张开
+    private mouthCount = 0;
+    private mouthCd = 0;
     // HUD 引用
     private hudLab: Label | null = null;
     private cntLab: Label | null = null;
@@ -97,8 +107,8 @@ export class MotionGame {
         page.addComponent(UITransform).setContentSize(720, 1280);
         page.addChild(fillRect(720, 1280, Color.BLACK));
 
-        // ---- ①摄像头画面(全屏 Sprite, CPU RGBA 直灌; scaleY=-1 校正 GL
-        // 贴图自下而上的行序) ----
+        // ---- 摄像头画面(全屏 Sprite; v134 数据链未通时保持黑底, 锚点/盒
+        // 本身就是瞄准反馈; 通了即为预览) ----
         const camHolder = uiNode('cam');
         camHolder.addComponent(UITransform).setContentSize(720, 1280);
         camHolder.setPosition(0, 0, 0);
@@ -111,17 +121,17 @@ export class MotionGame {
         sp.type = Sprite.Type.SIMPLE;
         sp.sizeMode = Sprite.SizeMode.CUSTOM;
         sp.spriteFrame = sf;
-        camHolder.setScale(1, -1, 1);
+        camHolder.setScale(1, -1, 1);   // 校正 GL 贴图自下而上行序
 
-        // ---- ①骨架叠加层 ----
+        // ---- 叠加层(骨架/人脸/待机动画, RAF 每帧重画) ----
         const skel = uiNode('skel');
         skel.addComponent(UITransform).setContentSize(720, 1280);
         skel.setPosition(0, 0, 0);
         page.addChild(skel);
         this.g = skel.addComponent(Graphics);
 
-        // ---- 顶部标题 + 🔄 切换摄像头(v133 前置/后置, 官方 config 法) ----
-        const t = label('🤸 体感调试 v' + MG_VER_MOTION, 30, C.gold, true);
+        // ---- 顶部标题 + 🔄 切换摄像头 ----
+        const t = label('🤸 表情调试 v' + MG_VER_MOTION, 30, C.gold, true);
         t.setPosition(-60, 610, 0);
         page.addChild(t);
         const flip = uiNode('flipcam');
@@ -134,21 +144,21 @@ export class MotionGame {
         ver.setPosition(305, -620, 0);
         page.addChild(ver);
 
-        // ---- ②中间量 HUD(左列: 特征值/阈值) ----
-        const hudBg = fillRect(300, 360, new Color(0, 0, 0, 110));
-        hudBg.setPosition(-200, 400, 0);
+        // ---- ②中间量 HUD(左列) ----
+        const hudBg = fillRect(330, 330, new Color(0, 0, 0, 110));
+        hudBg.setPosition(-190, 420, 0);
         page.addChild(hudBg);
         const hud = label('', 21, Color.WHITE, false);
-        hud.setPosition(-200, 400, 0);
+        hud.setPosition(-190, 420, 0);
         page.addChild(hud);
         this.hudLab = hud.getComponent(Label);
 
-        // ---- ②动作计数(右列) ----
-        const cntBg = fillRect(300, 250, new Color(0, 0, 0, 110));
-        cntBg.setPosition(200, 475, 0);
+        // ---- 计数(右列) ----
+        const cntBg = fillRect(230, 170, new Color(0, 0, 0, 110));
+        cntBg.setPosition(240, 500, 0);
         page.addChild(cntBg);
         const cnt = label('', 24, Color.WHITE, true);
-        cnt.setPosition(200, 475, 0);
+        cnt.setPosition(240, 500, 0);
         page.addChild(cnt);
         this.cntLab = cnt.getComponent(Label);
 
@@ -168,7 +178,7 @@ export class MotionGame {
         this.root.addChild(page);
         this.log('页面就绪, 正在开摄像头…');
 
-        // ---- VK 会话 ----
+        // ---- VK 会话(v133 官方 demo 同款: plane+检测双 track + version v1) ----
         const wxx: any = typeof wx !== 'undefined' ? wx : null;
         if (!wxx || !wxx.createVKSession) {
             this.log('环境无 VKSession');
@@ -181,10 +191,8 @@ export class MotionGame {
         } catch (e) { /* gl 取不到走 null, getCameraBuffer 会报缺 gl */ }
         if (!gl) this.log('⚠ 主画布 GL 上下文未取到');
         try {
-            // v133 照官方 body-detect demo: plane+body 双 track + version v1
-            // (body 单 track 时 VKFrame 管线可能不供帧; plane 锚点用 type/points 过滤)
             this.session = wxx.createVKSession({
-                track: {plane: {mode: 1}, body: {mode: 1}},
+                track: {plane: {mode: 1}, face: {mode: 1}},
                 gl,
                 version: 'v1',
             });
@@ -195,6 +203,7 @@ export class MotionGame {
         this.session.on('updateAnchors', (anchors: any[]) => this.onAnchors(anchors));
         this.session.on('removeAnchors', () => {
             this.pts = null;
+            this.box = null;
             this.score = -1;
             this.statRemoves += 1;
         });
@@ -206,28 +215,33 @@ export class MotionGame {
                 if (errno === 104) this.addAuthRetry();   // 授权被拒→给一键去开权限
                 return;
             }
-            // v133 前置摄像头(官方 demo: config.cameraPosition 0=后置默认/1=前置)
+            // 前置摄像头(官方 demo: config.cameraPosition 0=后置默认/1=前置)
+            let camPos = -1;
+            let cfgType = 'none';
             try {
+                cfgType = typeof this.session.config;
                 const cfg = this.session.config || {};
                 cfg.cameraPosition = 1;
                 this.session.config = cfg;
+                camPos = this.session.config && this.session.config.cameraPosition;
             } catch (e) { this.log('切前置失败, 用 🔄 按钮重试'); }
-            this.log('摄像头就绪, 站远一点让全身入镜');
+            this.log('摄像头就绪, 正脸对准镜头');
+            mgReport('motion', {phase: 'cam', ver: MG_VER_MOTION,
+                cfgType, pos: camPos});
             this.startLoop();
         });
         let dev: any = {};
         try {
             const s = wxx.getSystemInfoSync();
-            dev = {model: s.model, sys: s.system, sdk: s.SDKVersion};
+            dev = {model: s.model, sys: s.system, sdk: s.SDKVersion,
+                wxVer: s.version};
         } catch (e) { /* 排障字段可缺 */ }
         mgReport('motion', {phase: 'start', ver: MG_VER_MOTION,
             vk: true, gl: !!gl, dev});
     }
 
-    /** 入口前置判定为否时的兜底说明(FlipDemo 已 Toast, 这里只留日志路径) */
     private onAnchors(anchors: any[]): void {
-        // v133 双 track 后 updateAnchors 可能混入 plane 等非人体锚点, 按
-        // 「有 points 数组」过滤取第一个(VKBodyAnchor type=5 独有 points)
+        // 双 track 下 updateAnchors 可能混入 plane 等锚点, 按「有 points」过滤
         let a: any = null;
         for (const x of anchors || []) {
             if (x && Array.isArray(x.points) && x.points.length) { a = x; break; }
@@ -235,7 +249,7 @@ export class MotionGame {
         if (!a) return;
         this.statAnchors += 1;
         this.lastAnchorT = Date.now();
-        // v132 首锚点原始采样(坐标系/字段名/点布局一次性上服务器定案)
+        // 首锚点原始采样(106 点布局/坐标系/angle 语义一次上服务器定案)
         if (!this.sampleSent) {
             this.sampleSent = true;
             try {
@@ -251,15 +265,259 @@ export class MotionGame {
         }
         this.pts = ps.length ? ps : null;
         this.score = typeof a.score === 'number' ? a.score : 0;
+        if (a.origin && a.size) {
+            this.box = {ox: a.origin.x || 0, oy: a.origin.y || 0,
+                sw: a.size.width || 0, sh: a.size.height || 0};
+        }
+        this.angle = Array.isArray(a.angle) ? a.angle : [];
         if (!this.everDetected) {
             this.everDetected = true;
-            this.log('✅ 识别到人体(' + ps.length + ' 点), 做动作试试');
+            this.log('✅ 识别到人脸(' + ps.length + ' 点), 张嘴试试');
             mgReport('motion', {phase: 'detect', ver: MG_VER_MOTION, pts: ps.length});
         }
     }
 
-    /** v133 前置/后置切换(官方 demo 同款: 改写 session.config.cameraPosition
-     *  0=后置 1=前置, 会话运行中直接生效) */
+    /** v133 官方 demo 同款: session.requestAnimationFrame 链驱动, 节流 ~12fps */
+    private startLoop(): void {
+        if (this.rafOn) return;
+        this.rafOn = true;
+        this.t0 = Date.now();
+        this.fpsT0 = this.t0;
+        const onFrame = () => {
+            if (!this.alive) return;
+            const now = Date.now();
+            if (now - this.lastProc >= TICK_MS) {
+                this.lastProc = now;
+                this.tick(now);
+            }
+            if (this.session) this.session.requestAnimationFrame(onFrame);
+        };
+        this.session.requestAnimationFrame(onFrame);
+    }
+
+    private tick(now: number): void {
+        if (!this.alive) return;
+        this.busy = true;
+        try {
+            if (this.session && this.tex) {
+                const cv: any = game.canvas;
+                const fw = cv && cv.width ? cv.width : 720;
+                const fh = cv && cv.height ? cv.height : 1280;
+                const frame = this.session.getVKFrame(fw, fh);
+                if (frame) {
+                    // 首帧键名采样(frame 对象到底有什么)
+                    if (!this.fkeysSent) {
+                        this.fkeysSent = true;
+                        try {
+                            mgReport('motion', {phase: 'fkeys', ver: MG_VER_MOTION,
+                                keys: Object.keys(frame)});
+                        } catch (e) { /* 忽略 */ }
+                    }
+                    // 首次纹理键名采样(getCameraBuffer 恒空的替代链探查)
+                    if (!this.texSent) {
+                        this.texSent = true;
+                        try {
+                            const texs = frame.getCameraTexture
+                                ? frame.getCameraTexture(this.getGL()) : null;
+                            mgReport('motion', {phase: 'tex', ver: MG_VER_MOTION,
+                                keys: texs ? Object.keys(texs) : null,
+                                hasFn: !!frame.getCameraBuffer});
+                        } catch (e: any) {
+                            mgReport('motion', {phase: 'tex', ver: MG_VER_MOTION,
+                                err: String(e && e.message || e)});
+                        }
+                    }
+                    if (frame.getCameraBuffer) {
+                        try {
+                            const ab = frame.getCameraBuffer(BW, BH);
+                            if (ab) {
+                                this.tex.uploadData(new Uint8Array(ab));
+                                this.statBufOk += 1;
+                            }
+                        } catch (e) {
+                            this.statBufErr += 1;
+                        }
+                    }
+                } else {
+                    this.statFrameNull += 1;
+                }
+            }
+            this.feedFace(now);
+            this.frames += 1;
+            if (now - this.fpsT0 >= 1000) {
+                this.fps = Math.round(this.frames * 1000 / (now - this.fpsT0));
+                this.frames = 0;
+                this.fpsT0 = now;
+            }
+            // 心跳(10s): 锚点流健康度上服务器
+            if (now - this.lastTickBeacon >= 10000) {
+                this.lastTickBeacon = now;
+                mgReport('motion', {phase: 'tick', ver: MG_VER_MOTION,
+                    a: this.statAnchors, r: this.statRemoves,
+                    bo: this.statBufOk, be: this.statBufErr,
+                    fn: this.statFrameNull,
+                    la: this.lastAnchorT > 0 ? Math.round((now - this.lastAnchorT) / 1000) : -1,
+                    fps: this.fps});
+            }
+            this.refreshHud(now);
+            this.drawScene(now);
+        } catch (e: any) {
+            this.log('帧错误: ' + (e && e.message || e));
+        } finally {
+            this.busy = false;
+        }
+    }
+
+    private getGL(): any {
+        try {
+            const cv: any = game.canvas;
+            return cv && (cv.getContext('webgl2') || cv.getContext('webgl'));
+        } catch (e) { return null; }
+    }
+
+    /** 张嘴表情: 嘴区(盒下 1/4 中带)点纵差/盒高, 滞回+冷却, 零布局依赖 */
+    private feedFace(now: number): void {
+        const ps = this.pts;
+        const box = this.box;
+        this.mouthRatio = -1;
+        if (!ps || !box || ps.length < 90 || box.sh <= 0) return;
+        const mx0 = box.ox + box.sw * 0.25;
+        const mx1 = box.ox + box.sw * 0.75;
+        const my0 = box.oy + box.sh * 0.55;
+        const my1 = box.oy + box.sh * 0.95;
+        let minY = 2;
+        let maxY = -1;
+        let cnt = 0;
+        let cx = 0;
+        let cy = 0;
+        for (const p of ps) {
+            if (p.x >= mx0 && p.x <= mx1 && p.y >= my0 && p.y <= my1) {
+                cnt += 1;
+                if (p.y < minY) minY = p.y;
+                if (p.y > maxY) maxY = p.y;
+                cx += p.x;
+                cy += p.y;
+            }
+        }
+        if (cnt < 6 || maxY <= minY) return;
+        this.mouthRatio = (maxY - minY) / box.sh;
+        if (this.mouthPhase === 0 && this.mouthRatio > TH_MOUTH_OPEN) {
+            this.mouthPhase = 1;
+            if (now - this.mouthCd > COOLDOWN_MS) {
+                this.mouthCount += 1;
+                this.mouthCd = now;
+                this.log('😮 张嘴 × ' + this.mouthCount);
+                mgReport('motion', {phase: 'act', ver: MG_VER_MOTION,
+                    act: 'mouth', n: this.mouthCount});
+                try {
+                    if (this.page && this.page.isValid) {
+                        burst(this.page, new Vec3(
+                            (MIRROR ? 1 - cx / cnt : cx / cnt) * 720 - 360,
+                            (0.5 - cy / cnt) * 1280, 0), [C.gold, C.en], 14);
+                    }
+                } catch (e) { /* 特效失败不主链路 */ }
+            }
+        } else if (this.mouthPhase === 1 && this.mouthRatio < TH_MOUTH_CLOSE) {
+            this.mouthPhase = 0;   // 闭合=重新武装
+        }
+    }
+
+    private refreshHud(now: number): void {
+        if (this.hudLab) {
+            const has = !!this.pts;
+            this.hudLab.string = '人脸 ' + (has ? '有 ' + Math.round(this.score * 100) + '%' : '无')
+                + '\n张嘴 ' + (this.mouthRatio >= 0 ? this.mouthRatio.toFixed(2) : '—')
+                + ' / ' + TH_MOUTH_OPEN + '~' + TH_MOUTH_CLOSE
+                + '\n角度 ' + (this.angle.length ? this.angle.map(a => Math.round(a)).join(' ') : '—')
+                + '\n锚点 ' + this.statAnchors
+                + (this.lastAnchorT > 0 ? ' · ' + Math.max(0, Math.round((now - this.lastAnchorT) / 1000)) + 's 前' : '')
+                + '\n帧 ok' + this.statBufOk + (this.statBufErr > 0 ? ' 误' + this.statBufErr : '')
+                + ' 断' + this.statFrameNull
+                + '\nfps ' + this.fps + ' · ' + Math.round((now - this.t0) / 1000) + 's';
+        }
+        if (this.cntLab) {
+            this.cntLab.string = '😮 张嘴 ' + this.mouthCount;
+        }
+    }
+
+    /** 绘制: 无人=金色正弦波待机动画; 有人=人脸盒四角脉冲框+点阵+嘴区高亮 */
+    private drawScene(now: number): void {
+        const g = this.g;
+        if (!g) return;
+        g.clear();
+        const ps = this.pts;
+        if (!ps || ps.length < 6) {
+            this.drawIdle(g, now);
+            return;
+        }
+        const px = (x: number): number => (MIRROR ? 1 - x : x) * 720 - 360;
+        const py = (y: number): number => (0.5 - y) * 1280;
+        // 人脸盒(呼吸感四角框)
+        const box = this.box;
+        if (box) {
+            const pul = 1 + Math.sin(now / 240) * 0.04;
+            const x0 = px(box.ox) - 8, x1 = px(box.ox + box.sw) + 8;
+            const y0 = py(box.oy + box.sh) - 8, y1 = py(box.oy) + 8;
+            const cxm = (x0 + x1) / 2, cym = (y0 + y1) / 2;
+            const hw = Math.min(46, (x1 - x0) * 0.18 * pul);
+            const hh = Math.min(46, (y1 - y0) * 0.18 * pul);
+            g.lineWidth = 5;
+            g.strokeColor = C.gold;
+            const L = (ax: number, ay: number, dx: number, dy: number): void => {
+                g.moveTo(ax, ay);
+                g.lineTo(ax + dx, ay);
+                g.moveTo(ax, ay);
+                g.lineTo(ax, ay + dy);
+                g.stroke();
+            };
+            L(x0, y1, hw, hh); L(x1, y1, -hw, hh);
+            L(x0, y0, hw, -hh); L(x1, y0, -hw, -hh);
+            // 嘴区高亮框(张嘴时变金)
+            const mx0 = px(box.ox + box.sw * 0.25), mx1 = px(box.ox + box.sw * 0.75);
+            const my0 = py(box.oy + box.sh * 0.95), my1 = py(box.oy + box.sh * 0.55);
+            g.lineWidth = 2;
+            g.strokeColor = this.mouthPhase === 1 ? C.gold : new Color(255, 255, 255, 70);
+            g.moveTo(mx0, my0); g.lineTo(mx1, my0);
+            g.lineTo(mx1, my1); g.lineTo(mx0, my1);
+            g.lineTo(mx0, my0);
+            g.stroke();
+            void cxm; void cym;
+        }
+        // 点阵(置信低=红)
+        g.fillColor = new Color(120, 220, 255, 255);
+        for (const p of ps) {
+            if (p.c < 0.3) continue;
+            g.circle(px(p.x), py(p.y), 3.5);
+            g.fill();
+        }
+        g.fillColor = new Color(255, 90, 80, 255);
+        for (const p of ps) {
+            if (p.c >= 0.3) continue;
+            g.circle(px(p.x), py(p.y), 3.5);
+            g.fill();
+        }
+    }
+
+    /** 待机动画: 全屏三条流动正弦波(页面活性的直接证明) */
+    private drawIdle(g: Graphics, now: number): void {
+        const colors = [C.gold, new Color(120, 220, 255, 200), new Color(255, 140, 100, 160)];
+        for (let k = 0; k < 3; k++) {
+            g.lineWidth = 4 - k;
+            g.strokeColor = colors[k];
+            const amp = 46 - k * 12;
+            const yBase = 60 + k * 130;
+            const ph = now / (700 + k * 260);
+            for (let x = -330; x <= 330; x += 14) {
+                const t = x / 330;
+                const y = yBase + Math.sin(t * Math.PI * 2.2 + ph) * amp * (0.55 + 0.45 * Math.cos(t * Math.PI));
+                if (x === -330) g.moveTo(x, y);
+                else g.lineTo(x, y);
+            }
+            g.stroke();
+        }
+    }
+
+    /** v133 前置/后置切换(官方 demo 同款) */
     private flipCamera(): void {
         if (!this.session) return;
         try {
@@ -296,7 +554,7 @@ export class MotionGame {
                                     ver: MG_VER_MOTION, errno: errno2, retry: true});
                                 return;
                             }
-                            this.log('摄像头就绪, 站到镜头前');
+                            this.log('摄像头就绪, 正脸对准镜头');
                             this.startLoop();
                         });
                     },
@@ -304,140 +562,6 @@ export class MotionGame {
                 });
             }, 28);
         b.setPosition(0, -480, 0);
-    }
-
-    /** v133 循环照官方 demo 用 session.requestAnimationFrame 驱动(VK 管线
-     *  的 sanctioned 泵; setInterval 会饿死相机帧), 内部节流到 ~12fps 控制
-     *  CPU 上屏开销, RAF 本身每帧都要重新挂 */
-    private startLoop(): void {
-        if (this.rafOn) return;
-        this.rafOn = true;
-        this.core.onAction = (name, total) => this.log('🎯 ' + name + ' × ' + total);
-        this.t0 = Date.now();
-        this.fpsT0 = this.t0;
-        const onFrame = () => {
-            if (!this.alive) return;
-            const now = Date.now();
-            if (now - this.lastProc >= TICK_MS) {
-                this.lastProc = now;
-                this.tick(now);
-            }
-            if (this.session) this.session.requestAnimationFrame(onFrame);
-        };
-        this.session.requestAnimationFrame(onFrame);
-    }
-
-    private tick(now: number): void {
-        if (!this.alive) return;
-        this.busy = true;
-        try {
-            if (this.session && this.tex) {
-                const cv: any = game.canvas;
-                const fw = cv && cv.width ? cv.width : 720;
-                const fh = cv && cv.height ? cv.height : 1280;
-                const frame = this.session.getVKFrame(fw, fh);
-                if (frame) {
-                    if (frame.getCameraBuffer) {
-                        try {
-                            const ab = frame.getCameraBuffer(BW, BH);
-                            if (ab) {
-                                this.tex.uploadData(new Uint8Array(ab));
-                                this.statBufOk += 1;
-                            }
-                        } catch (e) {
-                            this.statBufErr += 1;   // 帧取数异常单独计, 不打断锚点链
-                        }
-                    }
-                } else {
-                    this.statFrameNull += 1;        // v133 VKFrame 供帧断流计数
-                }
-            }
-            this.core.feed(now, this.pts, this.score);
-            this.frames += 1;
-            if (now - this.fpsT0 >= 1000) {
-                this.fps = Math.round(this.frames * 1000 / (now - this.fpsT0));
-                this.frames = 0;
-                this.fpsT0 = now;
-            }
-            // v132 心跳(10s): 锚点流健康度上服务器
-            if (now - this.lastTickBeacon >= 10000) {
-                this.lastTickBeacon = now;
-                mgReport('motion', {phase: 'tick', ver: MG_VER_MOTION,
-                    a: this.statAnchors, r: this.statRemoves,
-                    bo: this.statBufOk, be: this.statBufErr,
-                    fn: this.statFrameNull,
-                    la: this.lastAnchorT > 0 ? Math.round((now - this.lastAnchorT) / 1000) : -1,
-                    fps: this.fps});
-            }
-            this.refreshHud(now);
-            this.drawSkeleton();
-        } catch (e: any) {
-            this.log('帧错误: ' + (e && e.message || e));
-        } finally {
-            this.busy = false;
-        }
-    }
-
-    private refreshHud(now: number): void {
-        const h = this.core.hud;
-        const th = this.core.th;
-        if (this.hudLab) {
-            this.hudLab.string = '人体 ' + (h.person ? '有 ' + Math.round(h.score * 100) + '%' : '无')
-                + '\n举臂 ' + h.raiseVal.toFixed(2) + ' / ' + th.raise
-                + '\n膝角 ' + (h.squatVal >= 0 ? Math.round(h.squatVal) + '°' : '—')
-                + ' / ' + th.squatDown + '~' + th.squatUp
-                + '\n跳跃 ' + h.jumpVal.toFixed(2) + ' / ' + th.jump
-                + '\n挥手 ' + h.waveVal.toFixed(2) + ' / ' + th.wave
-                + '\nfps ' + this.fps + ' · 锚点 ' + this.statAnchors
-                + (this.lastAnchorT > 0 ? ' · ' + Math.max(0, Math.round((now - this.lastAnchorT) / 1000)) + 's 前' : '')
-                + '\n帧 ' + this.statBufOk + (this.statBufErr > 0 ? ' / 误' + this.statBufErr : '')
-                + ' · ' + Math.round((now - this.t0) / 1000) + 's';
-        }
-        if (this.cntLab) {
-            this.cntLab.string = '🙌 举臂 ' + h.counts.raise
-                + '\n🏋 深蹲 ' + h.counts.squat
-                + '\n⬆ 跳跃 ' + h.counts.jump
-                + '\n👋 挥手 ' + h.counts.wave;
-        }
-    }
-
-    /** 骨架叠加: 归一化点 -> 页面坐标(y 翻转; MIRROR 控制左右) */
-    private drawSkeleton(): void {
-        const g = this.g;
-        if (!g) return;
-        g.clear();
-        const ps = this.pts;
-        if (!ps || ps.length < 5) return;
-        const px = (p: KP): number =>
-            (MIRROR ? 1 - p.x : p.x) * 720 - 360;
-        const py = (p: KP): number => (0.5 - p.y) * 1280;
-        g.lineWidth = 5;
-        g.strokeColor = new Color(120, 220, 255, 255);
-        for (const ln of SKELETON_LINKS) {
-            const a = ps[ln[0]], b = ps[ln[1]];
-            if (!a || !b || a.c < 0.3 || b.c < 0.3) continue;
-            g.moveTo(px(a), py(a));
-            g.lineTo(px(b), py(b));
-            g.stroke();
-        }
-        g.fillColor = new Color(140, 255, 160, 255);
-        for (const p of ps) {
-            if (p.c < 0.3) continue;
-            g.circle(px(p), py(p), 6);
-            g.fill();
-        }
-        g.fillColor = new Color(255, 90, 80, 255);
-        for (const p of ps) {
-            if (p.c >= 0.3) continue;
-            g.circle(px(p), py(p), 6);
-            g.fill();
-        }
-        // v132 扩展点(17+): VK 实测 23 点布局, 先全画白点便于辨认布局
-        g.fillColor = new Color(255, 255, 255, 200);
-        for (let i = SKELETON_LINKED_N; i < ps.length; i++) {
-            g.circle(px(ps[i]), py(ps[i]), 4);
-            g.fill();
-        }
     }
 
     private log(s: string): void {
@@ -452,7 +576,7 @@ export class MotionGame {
     exit(): void {
         if (!this.alive) return;
         this.alive = false;
-        this.rafOn = false;   // v133 RAF 链自断(会话销毁后不再重挂)
+        this.rafOn = false;
         const secs = this.t0 ? Math.round((Date.now() - this.t0) / 1000) : 0;
         try { if (this.session) this.session.stop(); } catch (e) { /* 忽略 */ }
         try { if (this.session) this.session.destroy(); } catch (e) { /* 忽略 */ }
@@ -460,7 +584,7 @@ export class MotionGame {
         if (this.page && this.page.isValid) this.page.destroy();
         this.page = null;
         mgReport('motion', {phase: 'end', ver: MG_VER_MOTION, secs,
-            c: this.core.counts});
+            c: {mouth: this.mouthCount}});
         if (this.onExit) this.onExit();
     }
 }
