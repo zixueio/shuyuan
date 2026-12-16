@@ -1,5 +1,12 @@
 /**
  * 英语争霸 — 关卡宿主(滑动窗口制, 用户定版 2026-11-17;
+ * v126(2026-12-16) 秘密键盘快捷键: PC 微信小游戏 wx.onKeyDown 数字键
+ * 1~9 直翻卡(与点卡同链路 flipByKey), 数字小键盘布局——3 词 6 卡场景
+ * 下排卡=1/2/3 上排卡=4/5/6 行内左->右(用户定版), 1 词单行 2 卡整行吃
+ * 1/2, 2 词 2x2 对角场景 下排 1/2 上排 4/5; 手机端无该 API 自动失效,
+ * 界面零变化零提示(用户要求纯隐藏); 对战页(battleOpen 门控)/新词卡/
+ * 鼓励卡/排行榜/选关/收集册/复习弹层打开时不响应; MG_VER 122→126
+ * (123~125 已被对战侧占用跳过)。
  * 2026-12-08 用户定版修订: 每关最多 3 词 6 卡(卡阵每行最多 4 张最多 3 行):
  * 每一关新增一个单词, 每个词入关后保留 3 关退出 ——
  * 第 N 关 = 1667 词表第 max(1,N-2)..N 个词(共 min(N,3) 词, 最多 6 卡),
@@ -274,7 +281,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 122;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版)
+const MG_VER = 126;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -410,6 +417,8 @@ export class FlipDemo {
     private flipCnt = 0;                    // v108a 本关翻卡次数(每次翻面+1, 过关计分)
     private revMode = false;                // v66 当前关是艾宾浩斯复习关(不推进进度)
     private revDlg: Node | null = null;     // v66 每日复习双选项覆盖层(非 null=展示中)
+    private battleOpen = false;             // v126 对战中键盘快捷键静默(对战页全屏盖住主线卡)
+    private keyHandler: ((res: any) => void) | null = null; // v126 键盘监听句柄(微信 PC 小游戏)
 
     private coll: Node | null = null;       // v38 词卡收集册覆盖层(非 null=展示中)
     private collPage = 1;                   // 收集册当前页(1 起, 翻页重画保持)
@@ -716,6 +725,15 @@ export class FlipDemo {
                 catch (e) { /* 忽略 */ }
             });
         }
+        // v126 秘密功能: PC 微信小游戏键盘数字键直翻卡(数字小键盘布局:
+        // 3 词 6 卡场景 下排卡=1/2/3 上排卡=4/5/6 行内从左到右; 1 词单行
+        // 2 卡整行吃 1/2, 2 词 2x2 对角场景 下排 1/2 上排 4/5)。手机端无
+        // wx.onKeyDown 自动失效, 界面零变化零提示(用户要求纯隐藏);
+        // 对战页/任一覆盖层打开时不响应, 见 onKeyDigit。
+        if (wxx && typeof wxx.onKeyDown === 'function') {
+            this.keyHandler = (res: any) => this.onKeyDigit(res);
+            wxx.onKeyDown(this.keyHandler);
+        }
         // v29: 探针改走 getCards 单例(与 addArt/loadClip/sfx 同一条加载链,
         // 只发一次 loadBundle, 成功缓存); 直接 assetManager.loadBundle 会与
         // 并发 addArt 各开一趟, 空桩 game.js 时代挂 17s 的失败态被 SystemJS
@@ -850,6 +868,56 @@ export class FlipDemo {
         const tail = '复习 ' + win.slice(0, -1).map(x => x.w).join(' ')
             + ' + 新词 ' + win[win.length - 1].w;
         return win.length >= 5 ? head + '\n' + tail : head + ' · ' + tail;
+    }
+
+    // ---- v126 秘密键盘快捷键(PC 微信小游戏, 界面零提示) ----
+    /** 键盘按下: 解析数字 1~9 -> 找对应卡 -> 与点卡同链路翻面。
+     *  对战页/新词卡/鼓励卡/排行榜/选关层/收集册/复习弹层任一打开时
+     *  不响应(与触摸遮挡同口径), 其余态与点卡完全同权。 */
+    private onKeyDigit(res: any): void {
+        if (!this.root || !this.root.isValid) return;
+        const d = FlipDemo.keyDigit(res);
+        if (!d || this.battleOpen) return;
+        if (this.overlay || this.encOv || this.lb || this.picker
+            || this.coll || this.revDlg) return;
+        const c = this.cardForKey(d);
+        if (c) c.flipByKey();
+    }
+
+    /** 事件 -> 数字 1~9: 优先 res.key 字符(官方文档: 与 Web KeyEvent 同构),
+     *  兜底 code(Digit4/Numpad4)与 keyCode(主键盘 49~57, 小键盘 97~105) */
+    private static keyDigit(res: any): number {
+        if (!res) return 0;
+        if (typeof res.key === 'string' && /^[1-9]$/.test(res.key)) {
+            return Number(res.key);
+        }
+        if (typeof res.code === 'string') {
+            const m = /^(?:Digit|Numpad)([1-9])$/.exec(res.code);
+            if (m) return Number(m[1]);
+        }
+        const kc = typeof res.keyCode === 'number' ? res.keyCode : 0;
+        if (kc >= 49 && kc <= 57) return kc - 48;
+        if (kc >= 97 && kc <= 105) return kc - 96;
+        return 0;
+    }
+
+    /** 数字 -> 卡: 按卡位行分组(y 去重升序=从下往上), 数字小键盘布局——
+     *  下排行=1/2/3, 上排行=4/5/6(用户定版), 行内按 x 升序左->右;
+     *  当前定版每关最多 3 词 6 卡两行, 7~9 永不命中(留作三行布局预留)。 */
+    private cardForKey(d: number): FlipCard | null {
+        const ys: number[] = [];
+        for (const c of this.cards) {
+            const y = Math.round(c.node.position.y);
+            if (ys.indexOf(y) < 0) ys.push(y);
+        }
+        ys.sort((a, b) => a - b);
+        const row = Math.floor((d - 1) / 3);
+        if (row >= ys.length) return null;
+        const rowY = ys[row];
+        const rowCards = this.cards
+            .filter(c => Math.round(c.node.position.y) === rowY)
+            .sort((a, b) => a.node.position.x - b.node.position.x);
+        return rowCards[(d - 1) % 3] || null;
     }
 
     /** 一张卡翻到正面: 两张齐 -> 同词配对上锁 / 异词 900ms 回翻 */
@@ -2415,11 +2483,17 @@ export class FlipDemo {
                     ? this.allWords.slice(0, startIdx)
                     : this.allWords.slice(0, Math.max(1, this.level - 1));
                 this.hideEncourageCard();
-                const b = new Battle(this.root, () => this.hideEncourageCard(),
-                    before, () => {
-                        this.hideEncourageCard();
-                        this.advance();
-                    });
+                // v126 对战期间键盘快捷键静默(对战页全屏盖住主线卡), 两条
+                // 退出路(exit->onExit / next->onNext)都会把门控复位
+                this.battleOpen = true;
+                const b = new Battle(this.root, () => {
+                    this.battleOpen = false;
+                    this.hideEncourageCard();
+                }, before, () => {
+                    this.battleOpen = false;
+                    this.hideEncourageCard();
+                    this.advance();
+                });
                 try { b.start(); } catch (e) { b.showErr(e); }
             });
         }

@@ -156,6 +156,13 @@ export class FlipCard {
         this.doFlip(false);
     }
 
+    /** v126 秘密键盘快捷键(PC 微信小游戏数字键直翻卡, 界面零提示):
+     *  与点卡同链路——背面翻开/正面翻回/已上锁只重播发音 */
+    flipByKey(): void {
+        if (this.locked) { this.play(); return; }
+        this.doFlip(!this.flipped);
+    }
+
     /** 主动读词: playOneShot 每次开独立声道——同一个词的单词卡与图片卡共享
      *  同一 AudioClip 实例(loadRemote 按 URL 缓存), 旧版连发 clip.play()
      *  第二声被吞 = 「翻第二张不读」根因; clip 未就绪时现拉, 到手即播
