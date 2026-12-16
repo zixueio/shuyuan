@@ -7,6 +7,11 @@
  * 界面零变化零提示(用户要求纯隐藏); 对战页(battleOpen 门控)/新词卡/
  * 鼓励卡/排行榜/选关/收集册/复习弹层打开时不响应; MG_VER 122→126
  * (123~125 已被对战侧占用跳过)。
+ * v127(2026-12-16): 过关按钮快捷键(用户: 再玩一次快捷键为1、玩下一关2,
+ * v126 已真机验收通过)——键 1/2 优先指过关按钮态: 鼓励卡开着时=卡内
+ * 🔁再玩一次(同款 拆卡+重开)/encGo 原按钮 emit(TOUCH_END) 听完解锁门
+ * Toast 照旧, 主页底部双钮可见时=reset/advance; 末关只有再玩一次 2 无键;
+ * 其余键位行为零变化; MG_VER 126→127。
  * 2026-12-08 用户定版修订: 每关最多 3 词 6 卡(卡阵每行最多 4 张最多 3 行):
  * 每一关新增一个单词, 每个词入关后保留 3 关退出 ——
  * 第 N 关 = 1667 词表第 max(1,N-2)..N 个词(共 min(N,3) 词, 最多 6 卡),
@@ -281,7 +286,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 126;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 127;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -872,12 +877,31 @@ export class FlipDemo {
 
     // ---- v126 秘密键盘快捷键(PC 微信小游戏, 界面零提示) ----
     /** 键盘按下: 解析数字 1~9 -> 找对应卡 -> 与点卡同链路翻面。
-     *  对战页/新词卡/鼓励卡/排行榜/选关层/收集册/复习弹层任一打开时
-     *  不响应(与触摸遮挡同口径), 其余态与点卡完全同权。 */
+     *  v127: 过关按钮态优先——再玩一次=1, 玩下一关=2: 鼓励卡开着时键位指
+     *  卡内双钮(下一关走 encGo 原按钮=「先听完鼓励句哦」解锁门 Toast 照旧;
+     *  再玩一次=卡钮同款 先拆卡再重开), 主页底部双钮可见时键位指横幅钮;
+     *  末关只有再玩一次, 2 无键可按。其余键走卡片。
+     *  对战页/新词卡/排行榜/选关层/收集册/复习弹层任一打开时不响应
+     *  (与触摸遮挡同口径), 其余态与点卡完全同权。 */
     private onKeyDigit(res: any): void {
         if (!this.root || !this.root.isValid) return;
         const d = FlipDemo.keyDigit(res);
-        if (!d || this.battleOpen) return;
+        if (!d) return;
+        if (d === 1 || d === 2) {
+            if (this.encOv && this.encOv.isValid) {
+                if (d === 1) { this.hideEncourageCard(); this.reset(); }
+                else if (this.encGo && this.encGo.isValid) {
+                    this.encGo.emit(Node.EventType.TOUCH_END);
+                }
+                return;
+            }
+            if (!this.battleOpen && (this.again.active || this.next.active)) {
+                if (d === 1 && this.again.active) this.reset();
+                else if (d === 2 && this.next.active) this.advance();
+                return;
+            }
+        }
+        if (this.battleOpen) return;
         if (this.overlay || this.encOv || this.lb || this.picker
             || this.coll || this.revDlg) return;
         const c = this.cardForKey(d);
