@@ -69,7 +69,7 @@
 
 ## 五、可复用资产（换平台直接带走）
 
-- **MotionCore.ts**（纯逻辑，零 cc/wx 依赖，TypeScript，位置 `assets/scripts/game/MotionCore.ts`）：
+- **MotionCore.ts**（纯逻辑，零 cc/wx 依赖，TypeScript，存档 `docs/MotionCore.ts`，原路径随 v137 清理已删、git 历史 v129~v136 提交可取回）：
   四动作状态机——挥手=高位腕横向速度 EMA 连续 3 帧超阈 / 举臂=肩腕相对深度冷却计数 /
   深蹲=膝角 130~150 度滞回完整一次 / 跳跃=头顶相对 2 秒慢速基线落回重武装；
   张嘴表情=嘴区几何纵差比滞回（零关键点布局表依赖）；阈值集中在 DEFAULT_TH。

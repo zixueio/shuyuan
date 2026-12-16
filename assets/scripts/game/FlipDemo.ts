@@ -17,22 +17,17 @@
  * 时键1=nwReplay 原按钮 emit(重播不重锁)、键2=nwGo 原按钮 emit(「先听完
  * 中文解释哦」解锁门 Toast 照旧); 优先序=鼓励卡>新词卡>主页双钮>翻卡
  * (三态互斥); MG_VER 127→128。
- * v129(2026-12-16): 体感调试入口(用户定版: 体感游戏可行性第一片)——
- * 最高关通关页(鼓励卡) 🤸 裸符号入口(⚔ 同款: 无底板无边框 touch 只挂
- * 符号本身, 字号随 glFs), 只在 level>=MAX_LEVEL 的通关页出现=天然只对
- * 进度最快玩家可见; 槽位在 ⚔ 右侧一格——双剑在场时 ⚔ 左移一格两符号
- * 成组居中, 不在场时 🤸 单独落双剑槽右侧(用户定版布局); 点击
- * MotionGame.supported() 先验设备(wx.isVKSupport('v1'), 不支持 Toast
- * 「该设备不支持体感识别」不进页), 进页后全屏体感调试门页(摄像头+
- * 骨架叠加+中间量 HUD+事件日志, 识别核心 MotionCore.ts 纯逻辑独立);
- * motionOpen 门控: 体感页开着时键盘 1~9 全静默(全屏盖板与触摸遮挡同
- * 口径), 退出回调复位; 其余玩法零回退。MG_VER 128→129。
- * v130(2026-12-16): 体感入口门槛修正(用户 754 关通关页未见入口实证:
- * v129 误把「玩到最高关卡的人」落成全表 MAX_LEVEL=1667, 用户本意=
- * 自己进度最前沿)——motionOn 改 level >= prog-1(下一关该玩的关号,
- * 含重打刚过的最高已过关), 即打到/重打自己最前沿关的通关页就显示;
- * MAX_LEVEL 门槛随之作废(1667 全通时 prog=1667 仍成立); 其余(槽位
- * 几何/设备前验/门页/门控)零回退。MG_VER 129→130。
+ * v129~v130(2026-12-16): 体感调试入口+门页(可行性验证, 槽位 ⚔ 右侧/
+ * 门槛 level>=prog-1, MG_VER 128→130)。
+ * v137(2026-12-16): 体感入口+门页整删(用户拍板)——VK 视觉识别在 Cocos
+ * 小游戏环境平台级不可用(iOS 微信 VKSession 内部调 createYUVTexture
+ * 私有 GL 扩展建相机纹理, Cocos 三路上下文全拿不到, gl 四态实验全灭,
+ * 识别锚点恒零); 删 🤸 入口/motionOn 门槛/motionOpen 键位门控/
+ * MotionGame.ts+MotionCore.ts 及引用, ⚔ 回归 x=0 单符号居中, 键位
+ * 1~9 优先序回归 鼓励卡>新词卡>主页双钮>翻卡; 可移植资产 MotionCore.ts
+ * 存档 docs/MotionCore.ts + git 历史, 判定档案 docs/motion-feasibility.md
+ * + 飞书报告 feishu.cn/docx/DCGOdRWeqoQBwTx0sKmc2YN2nnc; MG_VER 130→137
+ * (131~136 已被体感侧 MG_VER_MOTION 占用按惯例跳过)。
  * 2026-12-08 用户定版修订: 每关最多 3 词 6 卡(卡阵每行最多 4 张最多 3 行):
  * 每一关新增一个单词, 每个词入关后保留 3 关退出 ——
  * 第 N 关 = 1667 词表第 max(1,N-2)..N 个词(共 min(N,3) 词, 最多 6 卡),
@@ -292,7 +287,6 @@ import { C, uiNode, label, burst, button, getCards, sfx,
          popIn, floatUp, coinFly } from './Theme';
 import { FlipCard, FlipWord } from './FlipCard';
 import { Battle } from './Battle';
-import { MotionGame } from './MotionGame';
 import { cachedImageSrc, warmImage, cacheStats, setImgEpoch } from './Cache';
 import { SIGHT_WORDS } from './WordData';
 import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
@@ -308,7 +302,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 130;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 137;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -446,7 +440,6 @@ export class FlipDemo {
     private revMode = false;                // v66 当前关是艾宾浩斯复习关(不推进进度)
     private revDlg: Node | null = null;     // v66 每日复习双选项覆盖层(非 null=展示中)
     private battleOpen = false;             // v126 对战中键盘快捷键静默(对战页全屏盖住主线卡)
-    private motionOpen = false;             // v129 体感调试页开着时键盘 1~9 全静默
     private keyHandler: ((res: any) => void) | null = null; // v126 键盘监听句柄(微信 PC 小游戏)
 
     private coll: Node | null = null;       // v38 词卡收集册覆盖层(非 null=展示中)
@@ -912,7 +905,6 @@ export class FlipDemo {
         if (!this.root || !this.root.isValid) return;
         const d = FlipDemo.keyDigit(res);
         if (!d) return;
-        if (this.motionOpen) return;   // v129 体感页全屏盖板, 键位全静默
         if (d === 1 || d === 2) {
             if (this.encOv && this.encOv.isValid) {
                 if (d === 1) { this.hideEncourageCard(); this.reset(); }
@@ -2530,10 +2522,6 @@ export class FlipDemo {
         if (score === 5) {
             setTimeout(() => { if (scoreLab.isValid) pulse(scoreLab); }, 450);
         }
-        // v130 体感入口在「自己最前沿关」通关页出现(v129 误锁全表 1667,
-        // 用户 754 关实证修正; prog=下一关该玩的关号, prog-1=最高已过关,
-        // 重打刚过的关也能看到); 槽位=⚔ 右侧一格, 双剑在场时左移成组居中
-        const motionOn = this.level >= this.prog - 1;
         // v110 翻 8 次牌及以内完成: 闯关词下显示 ⚔ 双剑交叉(裸码位防 VS16
         // 豆腐), 点击用「本关之前的词汇」进入对战(拆鼓励卡, 返回回主线);
         // v122 按用户要求放宽为 10 次及以内(9~10 次 2 分档也能解锁对战)
@@ -2541,9 +2529,8 @@ export class FlipDemo {
             // v116 按用户定稿收口: ⚔ 与金行 ✨ 同款裸符号(同字号 glFs、
             // 无底板无边框、touch 只挂符号本身不扩热区), 点击用「本关之前
             // 的词汇」进对战, 对战内「挑战下一关」回主线直接进下一关;
-            // v129 体感入口在场时 ⚔ 左移一格, 两符号成组居中(用户定版)
             const sv = label('⚔', glFs, C.ink, false);
-            sv.setPosition(motionOn ? -36 : 0, -262, 0);
+            sv.setPosition(0, -262, 0);
             card.addChild(sv);
             sv.on(Node.EventType.TOUCH_END, () => {
                 const startIdx = this.allWords.indexOf(this.curWin[0]);
@@ -2563,28 +2550,6 @@ export class FlipDemo {
                     this.advance();
                 });
                 try { b.start(); } catch (e) { b.showErr(e); }
-            });
-        }
-        // v129 体感调试入口: ⚔ 槽位右侧一格(+36), 双剑不在场时单独落该位
-        // (用户定版); 裸符号同款, 点击先验设备再进全屏调试门页
-        if (motionOn) {
-            const mg = label('🤸', glFs, C.ink, false);
-            mg.setPosition(36, -262, 0);
-            card.addChild(mg);
-            mg.on(Node.EventType.TOUCH_END, () => {
-                if (!MotionGame.supported()) {
-                    Toast.show('该设备不支持体感识别', C.goldDark);
-                    return;
-                }
-                this.hideEncourageCard();
-                this.motionOpen = true;
-                const m = new MotionGame(this.root, () => {
-                    this.motionOpen = false;
-                });
-                try { m.start(); } catch (e) {
-                    this.motionOpen = false;
-                    Toast.show('体感启动失败', C.goldDark);
-                }
             });
         }
         if (score === 5) {
