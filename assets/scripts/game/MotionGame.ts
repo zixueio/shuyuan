@@ -25,7 +25,15 @@ import { C, uiNode, label, fillRect, button } from './Theme';
 import { MotionCore, KP, SKELETON_LINKS } from './MotionCore';
 import { mgReport } from '../api/mgapi';
 
-const MG_VER_MOTION = 129;      // 与主线 MG_VER 同步 bump(埋点识别版本)
+const MG_VER_MOTION = 131;      // 与主线 MG_VER 同步 bump(埋点识别版本; 130 已被主线 v130 占用跳过)
+
+/** VKSession.start errno 友好文案(v131; 官方 VKSession.start 错误码表) */
+const VK_ERRNO: { [k: number]: string } = {
+    104: '摄像头授权被拒绝',
+    112: '隐私协议未声明摄像头(管理后台《用户隐私保护指引》加「摄像头」后重试)',
+    1025: '隐私接口被封禁',
+    1026: '小游戏隐私接口被封禁',
+};
 
 /** 摄像头帧分辨率(直接决定 uploadData 开销, 9:16 对满屏) */
 const BW = 360;
@@ -167,8 +175,9 @@ export class MotionGame {
         this.session.start((errno: any) => {
             if (!this.alive) return;
             if (errno) {
-                this.log('摄像头启动失败 errno=' + errno);
+                this.log('启动失败: ' + (VK_ERRNO[errno] || 'errno=' + errno));
                 mgReport('motion', {phase: 'err', ver: MG_VER_MOTION, errno});
+                if (errno === 104) this.addAuthRetry();   // 授权被拒→给一键去开权限
                 return;
             }
             this.log('摄像头就绪, 站到镜头前');
@@ -200,6 +209,38 @@ export class MotionGame {
             this.log('✅ 识别到人体, 做动作试试');
             mgReport('motion', {phase: 'detect', ver: MG_VER_MOTION, pts: ps.length});
         }
+    }
+
+    /** errno 104 兜底: 一键去开摄像头权限, 授权成功自动重启会话(v131) */
+    private addAuthRetry(): void {
+        if (!this.page || !this.page.isValid) return;
+        const b = button(this.page, 320, 76, '去开摄像头权限', C.btnSoft, C.ink,
+            () => {
+                const wxx: any = typeof wx !== 'undefined' ? wx : null;
+                if (!wxx || !wxx.openSetting) return;
+                wxx.openSetting({
+                    success: (s: any) => {
+                        const ok = s && s.authSetting && s.authSetting['scope.camera'];
+                        if (!ok) { this.log('仍未授权摄像头'); return; }
+                        this.log('权限已开, 重新启动…');
+                        b.destroy();
+                        this.session.start((errno2: any) => {
+                            if (!this.alive) return;
+                            if (errno2) {
+                                this.log('重启失败: '
+                                    + (VK_ERRNO[errno2] || 'errno=' + errno2));
+                                mgReport('motion', {phase: 'err',
+                                    ver: MG_VER_MOTION, errno: errno2, retry: true});
+                                return;
+                            }
+                            this.log('摄像头就绪, 站到镜头前');
+                            this.startLoop();
+                        });
+                    },
+                    fail: () => this.log('打开设置失败'),
+                });
+            }, 28);
+        b.setPosition(0, -480, 0);
     }
 
     private startLoop(): void {
