@@ -28,7 +28,7 @@ import { MotionCore, KP, SKELETON_LINKS } from './MotionCore';
 const SKELETON_LINKED_N = 17;
 import { mgReport } from '../api/mgapi';
 
-const MG_VER_MOTION = 132;      // 与主线 MG_VER 同步 bump(埋点识别版本; 130 已被主线 v130 占用跳过)
+const MG_VER_MOTION = 133;      // 与主线 MG_VER 同步 bump(埋点识别版本; 130 已被主线 v130 占用跳过)
 
 /** VKSession.start errno 友好文案(v131; 官方 VKSession.start 错误码表) */
 const VK_ERRNO: { [k: number]: string } = {
@@ -75,8 +75,10 @@ export class MotionGame {
     private lastAnchorT = 0;
     private sampleSent = false;
     private lastTickBeacon = 0;
+    private statFrameNull = 0;
+    private lastProc = 0;
+    private rafOn = false;
     private logs: string[] = [];
-    private timer: any = null;
     private busy = false;
     // HUD 引用
     private hudLab: Label | null = null;
@@ -118,10 +120,16 @@ export class MotionGame {
         page.addChild(skel);
         this.g = skel.addComponent(Graphics);
 
-        // ---- 顶部标题 + 右下角版本角标 ----
+        // ---- 顶部标题 + 🔄 切换摄像头(v133 前置/后置, 官方 config 法) ----
         const t = label('🤸 体感调试 v' + MG_VER_MOTION, 30, C.gold, true);
-        t.setPosition(0, 610, 0);
+        t.setPosition(-60, 610, 0);
         page.addChild(t);
+        const flip = uiNode('flipcam');
+        flip.addComponent(UITransform).setContentSize(64, 64);
+        flip.setPosition(320, 610, 0);
+        flip.addChild(label('🔄', 34, C.gold, true));
+        flip.on(Node.EventType.TOUCH_END, () => this.flipCamera());
+        page.addChild(flip);
         const ver = label('v' + MG_VER_MOTION, 20, C.ink2, false);
         ver.setPosition(305, -620, 0);
         page.addChild(ver);
@@ -173,7 +181,13 @@ export class MotionGame {
         } catch (e) { /* gl 取不到走 null, getCameraBuffer 会报缺 gl */ }
         if (!gl) this.log('⚠ 主画布 GL 上下文未取到');
         try {
-            this.session = wxx.createVKSession({ track: { body: { mode: 1 } }, gl });
+            // v133 照官方 body-detect demo: plane+body 双 track + version v1
+            // (body 单 track 时 VKFrame 管线可能不供帧; plane 锚点用 type/points 过滤)
+            this.session = wxx.createVKSession({
+                track: {plane: {mode: 1}, body: {mode: 1}},
+                gl,
+                version: 'v1',
+            });
         } catch (e: any) {
             this.log('建会话失败: ' + (e && e.message || e));
             return;
@@ -192,7 +206,13 @@ export class MotionGame {
                 if (errno === 104) this.addAuthRetry();   // 授权被拒→给一键去开权限
                 return;
             }
-            this.log('摄像头就绪, 站到镜头前');
+            // v133 前置摄像头(官方 demo: config.cameraPosition 0=后置默认/1=前置)
+            try {
+                const cfg = this.session.config || {};
+                cfg.cameraPosition = 1;
+                this.session.config = cfg;
+            } catch (e) { this.log('切前置失败, 用 🔄 按钮重试'); }
+            this.log('摄像头就绪, 站远一点让全身入镜');
             this.startLoop();
         });
         let dev: any = {};
@@ -206,7 +226,12 @@ export class MotionGame {
 
     /** 入口前置判定为否时的兜底说明(FlipDemo 已 Toast, 这里只留日志路径) */
     private onAnchors(anchors: any[]): void {
-        const a = anchors && anchors[0];
+        // v133 双 track 后 updateAnchors 可能混入 plane 等非人体锚点, 按
+        // 「有 points 数组」过滤取第一个(VKBodyAnchor type=5 独有 points)
+        let a: any = null;
+        for (const x of anchors || []) {
+            if (x && Array.isArray(x.points) && x.points.length) { a = x; break; }
+        }
         if (!a) return;
         this.statAnchors += 1;
         this.lastAnchorT = Date.now();
@@ -230,6 +255,22 @@ export class MotionGame {
             this.everDetected = true;
             this.log('✅ 识别到人体(' + ps.length + ' 点), 做动作试试');
             mgReport('motion', {phase: 'detect', ver: MG_VER_MOTION, pts: ps.length});
+        }
+    }
+
+    /** v133 前置/后置切换(官方 demo 同款: 改写 session.config.cameraPosition
+     *  0=后置 1=前置, 会话运行中直接生效) */
+    private flipCamera(): void {
+        if (!this.session) return;
+        try {
+            const cfg = this.session.config || {};
+            cfg.cameraPosition = cfg.cameraPosition === 1 ? 0 : 1;
+            this.session.config = cfg;
+            this.log('摄像头已切' + (cfg.cameraPosition === 1 ? '前置' : '后置'));
+            mgReport('motion', {phase: 'flip', ver: MG_VER_MOTION,
+                cam: cfg.cameraPosition});
+        } catch (e) {
+            this.log('切换失败: ' + (e && e.message || e));
         }
     }
 
@@ -265,33 +306,52 @@ export class MotionGame {
         b.setPosition(0, -480, 0);
     }
 
+    /** v133 循环照官方 demo 用 session.requestAnimationFrame 驱动(VK 管线
+     *  的 sanctioned 泵; setInterval 会饿死相机帧), 内部节流到 ~12fps 控制
+     *  CPU 上屏开销, RAF 本身每帧都要重新挂 */
     private startLoop(): void {
-        if (this.timer) return;
+        if (this.rafOn) return;
+        this.rafOn = true;
         this.core.onAction = (name, total) => this.log('🎯 ' + name + ' × ' + total);
         this.t0 = Date.now();
         this.fpsT0 = this.t0;
-        this.timer = setInterval(() => this.tick(), TICK_MS);
+        const onFrame = () => {
+            if (!this.alive) return;
+            const now = Date.now();
+            if (now - this.lastProc >= TICK_MS) {
+                this.lastProc = now;
+                this.tick(now);
+            }
+            if (this.session) this.session.requestAnimationFrame(onFrame);
+        };
+        this.session.requestAnimationFrame(onFrame);
     }
 
-    private tick(): void {
-        if (!this.alive || this.busy) return;
+    private tick(now: number): void {
+        if (!this.alive) return;
         this.busy = true;
         try {
             if (this.session && this.tex) {
-                const frame = this.session.getVKFrame(BW, BH);
-                if (frame && frame.getCameraBuffer) {
-                    try {
-                        const ab = frame.getCameraBuffer(BW, BH);
-                        if (ab) {
-                            this.tex.uploadData(new Uint8Array(ab));
-                            this.statBufOk += 1;
+                const cv: any = game.canvas;
+                const fw = cv && cv.width ? cv.width : 720;
+                const fh = cv && cv.height ? cv.height : 1280;
+                const frame = this.session.getVKFrame(fw, fh);
+                if (frame) {
+                    if (frame.getCameraBuffer) {
+                        try {
+                            const ab = frame.getCameraBuffer(BW, BH);
+                            if (ab) {
+                                this.tex.uploadData(new Uint8Array(ab));
+                                this.statBufOk += 1;
+                            }
+                        } catch (e) {
+                            this.statBufErr += 1;   // 帧取数异常单独计, 不打断锚点链
                         }
-                    } catch (e) {
-                        this.statBufErr += 1;   // 帧取数异常单独计, 不打断锚点链
                     }
+                } else {
+                    this.statFrameNull += 1;        // v133 VKFrame 供帧断流计数
                 }
             }
-            const now = Date.now();
             this.core.feed(now, this.pts, this.score);
             this.frames += 1;
             if (now - this.fpsT0 >= 1000) {
@@ -305,6 +365,7 @@ export class MotionGame {
                 mgReport('motion', {phase: 'tick', ver: MG_VER_MOTION,
                     a: this.statAnchors, r: this.statRemoves,
                     bo: this.statBufOk, be: this.statBufErr,
+                    fn: this.statFrameNull,
                     la: this.lastAnchorT > 0 ? Math.round((now - this.lastAnchorT) / 1000) : -1,
                     fps: this.fps});
             }
@@ -391,7 +452,7 @@ export class MotionGame {
     exit(): void {
         if (!this.alive) return;
         this.alive = false;
-        if (this.timer) { clearInterval(this.timer); this.timer = null; }
+        this.rafOn = false;   // v133 RAF 链自断(会话销毁后不再重挂)
         const secs = this.t0 ? Math.round((Date.now() - this.t0) / 1000) : 0;
         try { if (this.session) this.session.stop(); } catch (e) { /* 忽略 */ }
         try { if (this.session) this.session.destroy(); } catch (e) { /* 忽略 */ }
