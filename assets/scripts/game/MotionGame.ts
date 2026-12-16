@@ -26,7 +26,7 @@ import { C, uiNode, label, fillRect, button, burst } from './Theme';
 import { KP } from './MotionCore';
 import { mgReport } from '../api/mgapi';
 
-const MG_VER_MOTION = 135;      // 与主线 MG_VER 同步 bump(埋点识别版本; 130 已被主线 v130 占用跳过)
+const MG_VER_MOTION = 136;      // 与主线 MG_VER 同步 bump(埋点识别版本; 130 已被主线 v130 占用跳过)
 
 /** 摄像头帧分辨率(直接决定 uploadData 开销, 9:16 对满屏) */
 const BW = 360;
@@ -188,23 +188,17 @@ export class MotionGame {
             this.log('环境无 VKSession');
             return;
         }
-        // ---- GL 上下文选择(v135 根因修复): iOS 微信 VKSession 内部调
-        // gl.createYUVTexture(微信私有扩展, 标准 WebGL 没有)——v134 tex 采样
-        // 实证 Cocos 主画布上下文没有该扩展=VK 相机管线初始化失败(帧对象
-        // 空壳/识别永空/画面黑)。改用离屏 wx 画布的 webgl1(微信扩展所在),
-        // 按「有 createYUVTexture」探测三路候选并 beacon 来源 ----
-        const picked = this.pickGL(wxx);
-        const gl = picked.gl;
-        this.log(picked.src === 'offscreen' ? 'GL=离屏画布(有微信扩展)'
-            : picked.src === 'screen' ? 'GL=主画布(有微信扩展)'
-            : picked.src === 'offscreen-noext' ? 'GL=离屏(无扩展, 兜底)'
-            : '⚠ 无可用 GL 上下文');
+        // ---- v136 根因再修正: 官方 body 指南的实时检测示例**不传 gl**
+        // (gl 是 AR/取帧场景要的)——传了缺 createYUVTexture 扩展的上下文
+        // 反而毒死 VK 内部相机管线(135 实证离屏画布也没扩展: hasYUV=false)。
+        // 2D 检测走 VK 自建绑定; 代价=getCameraBuffer 预览不可用(黑屏),
+        // 瞄准靠人脸盒+点阵反馈 ----
+        this.log('2D 检测模式(不传 gl, 官方指南同款)');
         mgReport('motion', {phase: 'gl', ver: MG_VER_MOTION,
-            src: picked.src, hasYUV: !!(gl && gl.createYUVTexture)});
+            src: 'none-2d', hasYUV: false});
         try {
             this.session = wxx.createVKSession({
                 track: {plane: {mode: 1}, face: {mode: 1}},
-                gl,
                 version: 'v1',
             });
         } catch (e: any) {
@@ -248,7 +242,7 @@ export class MotionGame {
                 wxVer: s.version};
         } catch (e) { /* 排障字段可缺 */ }
         mgReport('motion', {phase: 'start', ver: MG_VER_MOTION,
-            vk: true, gl: !!gl, dev});
+            vk: true, gl: false, dev});
     }
 
     private onAnchors(anchors: any[]): void {
@@ -324,31 +318,8 @@ export class MotionGame {
                                 keys: Object.keys(frame)});
                         } catch (e) { /* 忽略 */ }
                     }
-                    // 首次纹理键名采样(getCameraBuffer 恒空的替代链探查)
-                    if (!this.texSent) {
-                        this.texSent = true;
-                        try {
-                            const texs = frame.getCameraTexture
-                                ? frame.getCameraTexture(this.getGL()) : null;
-                            mgReport('motion', {phase: 'tex', ver: MG_VER_MOTION,
-                                keys: texs ? Object.keys(texs) : null,
-                                hasFn: !!frame.getCameraBuffer});
-                        } catch (e: any) {
-                            mgReport('motion', {phase: 'tex', ver: MG_VER_MOTION,
-                                err: String(e && e.message || e)});
-                        }
-                    }
-                    if (frame.getCameraBuffer) {
-                        try {
-                            const ab = frame.getCameraBuffer(BW, BH);
-                            if (ab) {
-                                this.tex.uploadData(new Uint8Array(ab));
-                                this.statBufOk += 1;
-                            }
-                        } catch (e) {
-                            this.statBufErr += 1;
-                        }
-                    }
+                    // v136: 无 gl 绑定时不走 buffer/texture 取帧(官方 2D 检测
+                    // 不供帧), 预览黑屏属预期, 瞄准靠锚点盒+点阵
                 } else {
                     this.statFrameNull += 1;
                 }
@@ -377,13 +348,6 @@ export class MotionGame {
         } finally {
             this.busy = false;
         }
-    }
-
-    private getGL(): any {
-        try {
-            const cv: any = game.canvas;
-            return cv && (cv.getContext('webgl2') || cv.getContext('webgl'));
-        } catch (e) { return null; }
     }
 
     /** 张嘴表情: 嘴区(盒下 1/4 中带)点纵差/盒高, 滞回+冷却, 零布局依赖 */
@@ -526,31 +490,6 @@ export class MotionGame {
             }
             g.stroke();
         }
-    }
-
-    /** v135 GL 三路探测: 离屏 wx 画布 webgl1(微信 YUV 扩展所在)优先,
-     *  主画布次之, 离屏无扩展兜底——按 createYUVTexture 存在性判定 */
-    private pickGL(wxx: any): { gl: any; src: string } {
-        try {
-            const oc = wxx.createCanvas();
-            const g1 = oc.getContext('webgl') || oc.getContext('experimental-webgl');
-            if (g1 && typeof g1.createYUVTexture === 'function') {
-                return {gl: g1, src: 'offscreen'};
-            }
-        } catch (e) { /* 离屏失败走下一路 */ }
-        try {
-            const cv: any = game.canvas;
-            const g2 = cv && (cv.getContext('webgl') || cv.getContext('webgl2'));
-            if (g2 && typeof g2.createYUVTexture === 'function') {
-                return {gl: g2, src: 'screen'};
-            }
-        } catch (e) { /* 主画布无扩展走下一路 */ }
-        try {
-            const oc = wxx.createCanvas();
-            const g3 = oc.getContext('webgl') || oc.getContext('experimental-webgl');
-            if (g3) return {gl: g3, src: 'offscreen-noext'};
-        } catch (e) { /* 全空 */ }
-        return {gl: null, src: 'none'};
     }
 
     /** v135 系统相机自检: 调微信拍照(完全绕开 VK), 拍到即上屏——硬件/
