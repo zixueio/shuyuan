@@ -9,7 +9,15 @@
  * 小游戏后台「开发管理→开发设置→服务器域名→request 合法域名」配置
  * (2026-12-04 换已备案的 maiduide.net 子域, mweb.cn 备案未下)。
  */
-const BASE_URL = 'https://yyzb.maiduide.net';
+/**
+ * API 基址: 微信端绝对地址; web 端按宿主分流——iOS App 内置包跑在
+ * http://127.0.0.1 固定端口上(壳内反代 /mgapi /sight /atlas 到 yyzb,
+ * 同源零 CORS, 固定端口保 localStorage 登录态稳定), 服务器 /app/ 同源
+ * 托管副本绝对地址本就同源, 其余(localhost:7456 Creator 预览)服务器
+ * 无 CORS 头反正不通, 维持绝对地址。
+ */
+const BASE_URL = (typeof wx === 'undefined' && location.hostname === '127.0.0.1')
+    ? '' : 'https://yyzb.maiduide.net';
 const TOK_KEY = 'mg_token';
 const ACC_KEY = 'mg_account';
 
