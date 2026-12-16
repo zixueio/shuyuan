@@ -319,13 +319,13 @@ export function encZhUrl(art: string): string {
 /**
  * 远程诊断上报(v27 真机排障): POST /mgapi/mglog 落服务器 mglog.jsonl。
  * 真机黑盒崩溃栈/分包失败原因直接进服务器日志, 不再依赖扫码人读屏转录;
- * 只在微信环境发(浏览器预览有本地探针, 不报避免跨域噪音);
- * fire-and-forget, 失败静默, 永不影响游戏逻辑。
+ * v138(web 版): 走平台适配层(plat=wx|WebShim), H5/iOS App(WKWebView) 环境
+ * 同样上报——iOS 排障与微信真机同等待遇; localhost 预览跨域发不出去也
+ * 静默无妨。fire-and-forget, 失败静默, 永不影响游戏逻辑。
  */
 export function mgReport(tag: string, extra?: any): void {
-    if (typeof wx === 'undefined') return;   // 浏览器预览不上报
     try {
-        wx.request({
+        plat.request({
             url: BASE_URL + '/mgapi/mglog',
             method: 'POST',
             data: { tag: tag, extra: extra || {} },

@@ -1,0 +1,22 @@
+{
+  "platform": "web-mobile",
+  "debug": false,
+  "outputName": "web-mobile",
+  "taskName": "webmobile",
+  "buildMode": "normal",
+  "mainBundleCompressionType": "merge_dep",
+  "packages": {},
+  "name": "英语争霸",
+  "server": "",
+  "engineModulesConfigKey": "defaultConfig",
+  "buildPath": "project://build",
+  "md5Cache": true,
+  "skipCompressTexture": false,
+  "sourceMaps": false,
+  "mangleProperties": false,
+  "packAutoAtlas": true,
+  "startSceneAssetBundle": false,
+  "useSplashScreen": true,
+  "bundleConfigs": [],
+  "startScene": "c2b4a6d8-0e1f-4a3b-9c5d-7e8f9a0b1c2d"
+}

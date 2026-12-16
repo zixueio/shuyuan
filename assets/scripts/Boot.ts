@@ -138,10 +138,28 @@ export class Boot extends Component {
         return String(e);
     }
 
-    /** 全局错误诊断: wx.onError + onUnhandledRejection -> 红字钉屏 */
+    /** 全局错误诊断: wx.onError + onUnhandledRejection -> 红字钉屏。
+     *  v138(web 版/H5+iOS App WKWebView): 无 wx 时挂 window 级 error/
+     *  unhandledrejection 同待遇(资源加载 error 事件不冒泡到 window,
+     *  只接脚本错误——资源失败有各自的占位/兜底链, 不该钉屏)。 */
     private installErrDiagnostics(root: Node): void {
         const wxx: any = typeof wx !== 'undefined' ? wx : null;
-        if (!wxx) return;
+        if (!wxx) {
+            const w: any = (globalThis as any);
+            if (typeof w.addEventListener === 'function') {
+                w.addEventListener('error', (ev: any) => {
+                    const src = ev && (ev.error || ev.message) ? (ev.error || ev.message) : ev;
+                    const m = Boot.errDetail(src);
+                    mgReport('err', {msg: m.slice(0, 600)});
+                    this.showFatal(root, m);
+                });
+                w.addEventListener('unhandledrejection', (ev: any) => {
+                    const reason = ev && ev.reason ? ev.reason : ev;
+                    mgReport('rej', {msg: Boot.errDetail(reason).slice(0, 600)});
+                });
+            }
+            return;
+        }
         if (typeof wxx.onError === 'function') {
             wxx.onError((msg: any) => {
                 // v119 iOS 真机 onError 给对象载荷(直接 String 只剩
