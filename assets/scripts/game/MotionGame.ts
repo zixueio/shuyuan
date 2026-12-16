@@ -1,0 +1,317 @@
+/**
+ * 英语争霸 — 体感调试门页(v129, 2026-12-16)
+ *
+ * 用户拍板: 体感游戏入口挂在「最高关通关页」(鼓励卡 🤸 裸符号, ⚔ 槽位
+ * 右侧一格, 双剑在场两符号成组居中/不在场单独落右侧), 本页为可行性验证
+ * 第一片——三层调试:
+ *   ①骨架叠加: 摄像头画面 + 17 关键点连线(置信度低的点红色)
+ *   ②中间量 HUD: 四动作特征值/阈值/计数/相位 + fps, 真机对着真人调阈值
+ *   ③事件日志: 识别/动作触发/错误 链路屏上直出 + mgReport 服务端留痕
+ *
+ * 链路: wx.createVKSession({track:{body:{mode:1}}}) 摄像头实时人体检测,
+ * updateAnchors 每帧推 VKBodyAnchor(points 归一化 [0,1] y 向下 + confidence
+ * + score); getVKFrame().getCameraBuffer(w,h) 拿 aspect-fill RGBA 帧直接
+ * uploadData 进 Texture2D(CPU 上屏, 调试页 10fps 足够, 零 GL 状态污染;
+ * 真机要求微信 iOS>=8.0.20/Android>=8.0.30)。识别核心在 MotionCore.ts
+ * (纯逻辑零引擎依赖, 将来网页 MediaPipe 适配层同吃这个核心)。
+ *
+ * 入口判定 supported() 在 FlipDemo 侧先查(不支持 Toast 不进页)。
+ */
+import {
+    Node, Label, UITransform, Graphics, Color, Sprite, SpriteFrame, Texture2D,
+    game,
+} from 'cc';
+import { C, uiNode, label, fillRect, button } from './Theme';
+import { MotionCore, KP, SKELETON_LINKS } from './MotionCore';
+import { mgReport } from '../api/mgapi';
+
+const MG_VER_MOTION = 129;      // 与主线 MG_VER 同步 bump(埋点识别版本)
+
+/** 摄像头帧分辨率(直接决定 uploadData 开销, 9:16 对满屏) */
+const BW = 360;
+const BH = 640;
+/** 前置摄像头镜像(真机若见左右手反了改 true; anchor 是否已镜像待实测) */
+const MIRROR = false;
+/** 骨架渲染帧率上限(主循环 tick 间隔 ms) */
+const TICK_MS = 90;
+
+export class MotionGame {
+    /** 入口前置判定: 设备/微信版本是否支持 v1 body 检测 */
+    static supported(): boolean {
+        const wxx: any = typeof wx !== 'undefined' ? wx : null;
+        return !!(wxx && wxx.isVKSupport && wxx.isVKSupport('v1'));
+    }
+
+    private root: Node;
+    private onExit: () => void;
+    private page: Node | null = null;
+    private alive = false;
+    private session: any = null;
+    private core = new MotionCore();
+    private tex: Texture2D | null = null;
+    private pts: KP[] | null = null;
+    private score = -1;
+    private t0 = 0;
+    private frames = 0;
+    private fps = 0;
+    private fpsT0 = 0;
+    private everDetected = false;
+    private logs: string[] = [];
+    private timer: any = null;
+    private busy = false;
+    // HUD 引用
+    private hudLab: Label | null = null;
+    private cntLab: Label | null = null;
+    private logLab: Label | null = null;
+    private g: Graphics | null = null;
+
+    constructor(root: Node, onExit: () => void) {
+        this.root = root;
+        this.onExit = onExit;
+    }
+
+    start(): void {
+        this.alive = true;
+        const page = this.page = uiNode('motion');
+        page.addComponent(UITransform).setContentSize(720, 1280);
+        page.addChild(fillRect(720, 1280, Color.BLACK));
+
+        // ---- ①摄像头画面(全屏 Sprite, CPU RGBA 直灌; scaleY=-1 校正 GL
+        // 贴图自下而上的行序) ----
+        const camHolder = uiNode('cam');
+        camHolder.addComponent(UITransform).setContentSize(720, 1280);
+        camHolder.setPosition(0, 0, 0);
+        page.addChild(camHolder);
+        this.tex = new Texture2D();
+        this.tex.reset({ width: BW, height: BH });
+        const sf = new SpriteFrame();
+        sf.texture = this.tex;
+        const sp = camHolder.addComponent(Sprite);
+        sp.type = Sprite.Type.SIMPLE;
+        sp.sizeMode = Sprite.SizeMode.CUSTOM;
+        sp.spriteFrame = sf;
+        camHolder.setScale(1, -1, 1);
+
+        // ---- ①骨架叠加层 ----
+        const skel = uiNode('skel');
+        skel.addComponent(UITransform).setContentSize(720, 1280);
+        skel.setPosition(0, 0, 0);
+        page.addChild(skel);
+        this.g = skel.addComponent(Graphics);
+
+        // ---- 顶部标题 + 右下角版本角标 ----
+        const t = label('🤸 体感调试 v' + MG_VER_MOTION, 30, C.gold, true);
+        t.setPosition(0, 610, 0);
+        page.addChild(t);
+        const ver = label('v' + MG_VER_MOTION, 20, C.ink2, false);
+        ver.setPosition(305, -620, 0);
+        page.addChild(ver);
+
+        // ---- ②中间量 HUD(左列: 特征值/阈值) ----
+        const hudBg = fillRect(300, 360, new Color(0, 0, 0, 110));
+        hudBg.setPosition(-200, 400, 0);
+        page.addChild(hudBg);
+        const hud = label('', 21, Color.WHITE, false);
+        hud.setPosition(-200, 400, 0);
+        page.addChild(hud);
+        this.hudLab = hud.getComponent(Label);
+
+        // ---- ②动作计数(右列) ----
+        const cntBg = fillRect(300, 250, new Color(0, 0, 0, 110));
+        cntBg.setPosition(200, 475, 0);
+        page.addChild(cntBg);
+        const cnt = label('', 24, Color.WHITE, true);
+        cnt.setPosition(200, 475, 0);
+        page.addChild(cnt);
+        this.cntLab = cnt.getComponent(Label);
+
+        // ---- ③事件日志(左下, 最近 5 条) ----
+        const logBg = fillRect(420, 170, new Color(0, 0, 0, 110));
+        logBg.setPosition(-140, -450, 0);
+        page.addChild(logBg);
+        const lg = label('', 19, new Color(255, 236, 180, 255), false);
+        lg.setPosition(-140, -450, 0);
+        page.addChild(lg);
+        this.logLab = lg.getComponent(Label);
+
+        // ---- 返回主线 ----
+        button(page, 250, 76, '⬅ 返回主线', C.btnSoft, C.ink,
+            () => this.exit(), 30).setPosition(0, -590, 0);
+
+        this.root.addChild(page);
+        this.log('页面就绪, 正在开摄像头…');
+
+        // ---- VK 会话 ----
+        const wxx: any = typeof wx !== 'undefined' ? wx : null;
+        if (!wxx || !wxx.createVKSession) {
+            this.log('环境无 VKSession');
+            return;
+        }
+        let gl: any = null;
+        try {
+            const cv: any = game.canvas;
+            gl = cv && (cv.getContext('webgl2') || cv.getContext('webgl'));
+        } catch (e) { /* gl 取不到走 null, getCameraBuffer 会报缺 gl */ }
+        if (!gl) this.log('⚠ 主画布 GL 上下文未取到');
+        try {
+            this.session = wxx.createVKSession({ track: { body: { mode: 1 } }, gl });
+        } catch (e: any) {
+            this.log('建会话失败: ' + (e && e.message || e));
+            return;
+        }
+        this.session.on('updateAnchors', (anchors: any[]) => this.onAnchors(anchors));
+        this.session.on('removeAnchors', () => {
+            this.pts = null;
+            this.score = -1;
+        });
+        this.session.start((errno: any) => {
+            if (!this.alive) return;
+            if (errno) {
+                this.log('摄像头启动失败 errno=' + errno);
+                mgReport('motion', {phase: 'err', ver: MG_VER_MOTION, errno});
+                return;
+            }
+            this.log('摄像头就绪, 站到镜头前');
+            this.startLoop();
+        });
+        let dev: any = {};
+        try {
+            const s = wxx.getSystemInfoSync();
+            dev = {model: s.model, sys: s.system, sdk: s.SDKVersion};
+        } catch (e) { /* 排障字段可缺 */ }
+        mgReport('motion', {phase: 'start', ver: MG_VER_MOTION,
+            vk: true, gl: !!gl, dev});
+    }
+
+    /** 入口前置判定为否时的兜底说明(FlipDemo 已 Toast, 这里只留日志路径) */
+    private onAnchors(anchors: any[]): void {
+        const a = anchors && anchors[0];
+        if (!a) return;
+        const ps: KP[] = [];
+        const pp: any[] = a.points || [];
+        const cf: number[] = a.confidence || [];
+        for (let i = 0; i < pp.length; i++) {
+            ps.push({x: pp[i].x, y: pp[i].y, c: cf.length > i ? (cf[i] || 0) : 1});
+        }
+        this.pts = ps.length ? ps : null;
+        this.score = typeof a.score === 'number' ? a.score : 0;
+        if (!this.everDetected) {
+            this.everDetected = true;
+            this.log('✅ 识别到人体, 做动作试试');
+            mgReport('motion', {phase: 'detect', ver: MG_VER_MOTION, pts: ps.length});
+        }
+    }
+
+    private startLoop(): void {
+        if (this.timer) return;
+        this.core.onAction = (name, total) => this.log('🎯 ' + name + ' × ' + total);
+        this.t0 = Date.now();
+        this.fpsT0 = this.t0;
+        this.timer = setInterval(() => this.tick(), TICK_MS);
+    }
+
+    private tick(): void {
+        if (!this.alive || this.busy) return;
+        this.busy = true;
+        try {
+            if (this.session && this.tex) {
+                const frame = this.session.getVKFrame(BW, BH);
+                if (frame && frame.getCameraBuffer) {
+                    const ab = frame.getCameraBuffer(BW, BH);
+                    if (ab) this.tex.uploadData(new Uint8Array(ab));
+                }
+            }
+            const now = Date.now();
+            this.core.feed(now, this.pts, this.score);
+            this.frames += 1;
+            if (now - this.fpsT0 >= 1000) {
+                this.fps = Math.round(this.frames * 1000 / (now - this.fpsT0));
+                this.frames = 0;
+                this.fpsT0 = now;
+            }
+            this.refreshHud(now);
+            this.drawSkeleton();
+        } catch (e: any) {
+            this.log('帧错误: ' + (e && e.message || e));
+        } finally {
+            this.busy = false;
+        }
+    }
+
+    private refreshHud(now: number): void {
+        const h = this.core.hud;
+        const th = this.core.th;
+        if (this.hudLab) {
+            this.hudLab.string = '人体 ' + (h.person ? '有 ' + Math.round(h.score * 100) + '%' : '无')
+                + '\n举臂 ' + h.raiseVal.toFixed(2) + ' / ' + th.raise
+                + '\n膝角 ' + (h.squatVal >= 0 ? Math.round(h.squatVal) + '°' : '—')
+                + ' / ' + th.squatDown + '~' + th.squatUp
+                + '\n跳跃 ' + h.jumpVal.toFixed(2) + ' / ' + th.jump
+                + '\n挥手 ' + h.waveVal.toFixed(2) + ' / ' + th.wave
+                + '\nfps ' + this.fps + ' · ' + Math.round((now - this.t0) / 1000) + 's';
+        }
+        if (this.cntLab) {
+            this.cntLab.string = '🙌 举臂 ' + h.counts.raise
+                + '\n🏋 深蹲 ' + h.counts.squat
+                + '\n⬆ 跳跃 ' + h.counts.jump
+                + '\n👋 挥手 ' + h.counts.wave;
+        }
+    }
+
+    /** 骨架叠加: 归一化点 -> 页面坐标(y 翻转; MIRROR 控制左右) */
+    private drawSkeleton(): void {
+        const g = this.g;
+        if (!g) return;
+        g.clear();
+        const ps = this.pts;
+        if (!ps || ps.length < 5) return;
+        const px = (p: KP): number =>
+            (MIRROR ? 1 - p.x : p.x) * 720 - 360;
+        const py = (p: KP): number => (0.5 - p.y) * 1280;
+        g.lineWidth = 5;
+        g.strokeColor = new Color(120, 220, 255, 255);
+        for (const ln of SKELETON_LINKS) {
+            const a = ps[ln[0]], b = ps[ln[1]];
+            if (!a || !b || a.c < 0.3 || b.c < 0.3) continue;
+            g.moveTo(px(a), py(a));
+            g.lineTo(px(b), py(b));
+            g.stroke();
+        }
+        g.fillColor = new Color(140, 255, 160, 255);
+        for (const p of ps) {
+            if (p.c < 0.3) continue;
+            g.circle(px(p), py(p), 6);
+            g.fill();
+        }
+        g.fillColor = new Color(255, 90, 80, 255);
+        for (const p of ps) {
+            if (p.c >= 0.3) continue;
+            g.circle(px(p), py(p), 6);
+            g.fill();
+        }
+    }
+
+    private log(s: string): void {
+        const t = new Date();
+        const hh = ('0' + t.getMinutes()).slice(-2) + ':' + ('0' + t.getSeconds()).slice(-2);
+        this.logs.push(hh + ' ' + s);
+        if (this.logs.length > 5) this.logs.shift();
+        if (this.logLab) this.logLab.string = this.logs.join('\n');
+    }
+
+    /** 退出: 停循环/停会话/拆页, 回调主线 */
+    exit(): void {
+        if (!this.alive) return;
+        this.alive = false;
+        if (this.timer) { clearInterval(this.timer); this.timer = null; }
+        const secs = this.t0 ? Math.round((Date.now() - this.t0) / 1000) : 0;
+        try { if (this.session) this.session.stop(); } catch (e) { /* 忽略 */ }
+        try { if (this.session) this.session.destroy(); } catch (e) { /* 忽略 */ }
+        this.session = null;
+        if (this.page && this.page.isValid) this.page.destroy();
+        this.page = null;
+        mgReport('motion', {phase: 'end', ver: MG_VER_MOTION, secs,
+            c: this.core.counts});
+        if (this.onExit) this.onExit();
+    }
+}
