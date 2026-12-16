@@ -26,7 +26,7 @@ import { C, uiNode, label, fillRect, button, burst } from './Theme';
 import { KP } from './MotionCore';
 import { mgReport } from '../api/mgapi';
 
-const MG_VER_MOTION = 134;      // 与主线 MG_VER 同步 bump(埋点识别版本; 130 已被主线 v130 占用跳过)
+const MG_VER_MOTION = 135;      // 与主线 MG_VER 同步 bump(埋点识别版本; 130 已被主线 v130 占用跳过)
 
 /** 摄像头帧分辨率(直接决定 uploadData 开销, 9:16 对满屏) */
 const BW = 360;
@@ -171,9 +171,13 @@ export class MotionGame {
         page.addChild(lg);
         this.logLab = lg.getComponent(Label);
 
+        // ---- 系统相机自检(v135 用户要求: 直接显示拍到的人像证明摄像头正常) ----
+        button(page, 250, 76, '📸 相机自检', C.btnSoft, C.ink,
+            () => this.sysCamTest(), 28).setPosition(-170, -590, 0);
+
         // ---- 返回主线 ----
         button(page, 250, 76, '⬅ 返回主线', C.btnSoft, C.ink,
-            () => this.exit(), 30).setPosition(0, -590, 0);
+            () => this.exit(), 30).setPosition(170, -590, 0);
 
         this.root.addChild(page);
         this.log('页面就绪, 正在开摄像头…');
@@ -184,12 +188,19 @@ export class MotionGame {
             this.log('环境无 VKSession');
             return;
         }
-        let gl: any = null;
-        try {
-            const cv: any = game.canvas;
-            gl = cv && (cv.getContext('webgl2') || cv.getContext('webgl'));
-        } catch (e) { /* gl 取不到走 null, getCameraBuffer 会报缺 gl */ }
-        if (!gl) this.log('⚠ 主画布 GL 上下文未取到');
+        // ---- GL 上下文选择(v135 根因修复): iOS 微信 VKSession 内部调
+        // gl.createYUVTexture(微信私有扩展, 标准 WebGL 没有)——v134 tex 采样
+        // 实证 Cocos 主画布上下文没有该扩展=VK 相机管线初始化失败(帧对象
+        // 空壳/识别永空/画面黑)。改用离屏 wx 画布的 webgl1(微信扩展所在),
+        // 按「有 createYUVTexture」探测三路候选并 beacon 来源 ----
+        const picked = this.pickGL(wxx);
+        const gl = picked.gl;
+        this.log(picked.src === 'offscreen' ? 'GL=离屏画布(有微信扩展)'
+            : picked.src === 'screen' ? 'GL=主画布(有微信扩展)'
+            : picked.src === 'offscreen-noext' ? 'GL=离屏(无扩展, 兜底)'
+            : '⚠ 无可用 GL 上下文');
+        mgReport('motion', {phase: 'gl', ver: MG_VER_MOTION,
+            src: picked.src, hasYUV: !!(gl && gl.createYUVTexture)});
         try {
             this.session = wxx.createVKSession({
                 track: {plane: {mode: 1}, face: {mode: 1}},
@@ -517,6 +528,79 @@ export class MotionGame {
         }
     }
 
+    /** v135 GL 三路探测: 离屏 wx 画布 webgl1(微信 YUV 扩展所在)优先,
+     *  主画布次之, 离屏无扩展兜底——按 createYUVTexture 存在性判定 */
+    private pickGL(wxx: any): { gl: any; src: string } {
+        try {
+            const oc = wxx.createCanvas();
+            const g1 = oc.getContext('webgl') || oc.getContext('experimental-webgl');
+            if (g1 && typeof g1.createYUVTexture === 'function') {
+                return {gl: g1, src: 'offscreen'};
+            }
+        } catch (e) { /* 离屏失败走下一路 */ }
+        try {
+            const cv: any = game.canvas;
+            const g2 = cv && (cv.getContext('webgl') || cv.getContext('webgl2'));
+            if (g2 && typeof g2.createYUVTexture === 'function') {
+                return {gl: g2, src: 'screen'};
+            }
+        } catch (e) { /* 主画布无扩展走下一路 */ }
+        try {
+            const oc = wxx.createCanvas();
+            const g3 = oc.getContext('webgl') || oc.getContext('experimental-webgl');
+            if (g3) return {gl: g3, src: 'offscreen-noext'};
+        } catch (e) { /* 全空 */ }
+        return {gl: null, src: 'none'};
+    }
+
+    /** v135 系统相机自检: 调微信拍照(完全绕开 VK), 拍到即上屏——硬件/
+     *  权限是否正常一眼可见; 权限状态同步 log+beacon */
+    private sysCamTest(): void {
+        const wxx: any = typeof wx !== 'undefined' ? wx : null;
+        if (!wxx) return;
+        wxx.getSetting({
+            success: (s: any) => {
+                const cam = s && s.authSetting ? s.authSetting['scope.camera'] : undefined;
+                this.log('权限: ' + (cam === true ? '已授权' : cam === false ? '被拒绝!' : '未询问'));
+                mgReport('motion', {phase: 'auth', ver: MG_VER_MOTION, cam});
+                if (cam === false) this.addAuthRetry();
+            },
+        });
+        wxx.chooseImage({
+            count: 1,
+            sourceType: ['camera'],
+            sizeType: ['compressed'],
+            success: (res: any) => {
+                const p = res && res.tempFilePaths && res.tempFilePaths[0];
+                if (!p) { this.log('未返回照片路径'); return; }
+                this.log('📸 系统相机拍照成功, 上屏中…');
+                mgReport('motion', {phase: 'syscam', ver: MG_VER_MOTION, ok: true});
+                const img = wxx.createImage();
+                img.onload = () => {
+                    try {
+                        const c2 = wxx.createCanvas();
+                        c2.width = BW;
+                        c2.height = BH;
+                        const ctx2 = c2.getContext('2d');
+                        ctx2.drawImage(img, 0, 0, BW, BH);
+                        const data = ctx2.getImageData(0, 0, BW, BH);
+                        if (this.tex) this.tex.uploadData(new Uint8Array(data.data));
+                        this.log('✅ 照片已上屏=摄像头硬件/权限正常, 问题在 VK 链');
+                    } catch (e: any) {
+                        this.log('照片上屏失败: ' + (e && e.message || e));
+                    }
+                };
+                img.onerror = () => this.log('照片加载失败');
+                img.src = p;
+            },
+            fail: (e: any) => {
+                this.log('系统相机打不开: ' + (e && e.errMsg || ''));
+                mgReport('motion', {phase: 'syscam', ver: MG_VER_MOTION,
+                    ok: false, err: e && e.errMsg});
+            },
+        });
+    }
+
     /** v133 前置/后置切换(官方 demo 同款) */
     private flipCamera(): void {
         if (!this.session) return;
@@ -561,7 +645,7 @@ export class MotionGame {
                     fail: () => this.log('打开设置失败'),
                 });
             }, 28);
-        b.setPosition(0, -480, 0);
+        b.setPosition(170, -480, 0);
     }
 
     private log(s: string): void {
