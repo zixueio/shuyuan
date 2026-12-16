@@ -23,9 +23,12 @@ import {
 } from 'cc';
 import { C, uiNode, label, fillRect, button } from './Theme';
 import { MotionCore, KP, SKELETON_LINKS } from './MotionCore';
+
+/** 前 17 个关键点有连线表(腾讯 23 点布局前 17 与 COCO17 同序), 17+ 画白点 */
+const SKELETON_LINKED_N = 17;
 import { mgReport } from '../api/mgapi';
 
-const MG_VER_MOTION = 131;      // 与主线 MG_VER 同步 bump(埋点识别版本; 130 已被主线 v130 占用跳过)
+const MG_VER_MOTION = 132;      // 与主线 MG_VER 同步 bump(埋点识别版本; 130 已被主线 v130 占用跳过)
 
 /** VKSession.start errno 友好文案(v131; 官方 VKSession.start 错误码表) */
 const VK_ERRNO: { [k: number]: string } = {
@@ -64,6 +67,14 @@ export class MotionGame {
     private fps = 0;
     private fpsT0 = 0;
     private everDetected = false;
+    // v132 排障计数: 锚点流健康度(服务端心跳+HUD 直出)
+    private statAnchors = 0;
+    private statRemoves = 0;
+    private statBufOk = 0;
+    private statBufErr = 0;
+    private lastAnchorT = 0;
+    private sampleSent = false;
+    private lastTickBeacon = 0;
     private logs: string[] = [];
     private timer: any = null;
     private busy = false;
@@ -171,6 +182,7 @@ export class MotionGame {
         this.session.on('removeAnchors', () => {
             this.pts = null;
             this.score = -1;
+            this.statRemoves += 1;
         });
         this.session.start((errno: any) => {
             if (!this.alive) return;
@@ -196,6 +208,16 @@ export class MotionGame {
     private onAnchors(anchors: any[]): void {
         const a = anchors && anchors[0];
         if (!a) return;
+        this.statAnchors += 1;
+        this.lastAnchorT = Date.now();
+        // v132 首锚点原始采样(坐标系/字段名/点布局一次性上服务器定案)
+        if (!this.sampleSent) {
+            this.sampleSent = true;
+            try {
+                mgReport('motion', {phase: 'sample', ver: MG_VER_MOTION,
+                    anchor: JSON.parse(JSON.stringify(a))});
+            } catch (e) { /* 采样失败不影响主链路 */ }
+        }
         const ps: KP[] = [];
         const pp: any[] = a.points || [];
         const cf: number[] = a.confidence || [];
@@ -206,7 +228,7 @@ export class MotionGame {
         this.score = typeof a.score === 'number' ? a.score : 0;
         if (!this.everDetected) {
             this.everDetected = true;
-            this.log('✅ 识别到人体, 做动作试试');
+            this.log('✅ 识别到人体(' + ps.length + ' 点), 做动作试试');
             mgReport('motion', {phase: 'detect', ver: MG_VER_MOTION, pts: ps.length});
         }
     }
@@ -258,8 +280,15 @@ export class MotionGame {
             if (this.session && this.tex) {
                 const frame = this.session.getVKFrame(BW, BH);
                 if (frame && frame.getCameraBuffer) {
-                    const ab = frame.getCameraBuffer(BW, BH);
-                    if (ab) this.tex.uploadData(new Uint8Array(ab));
+                    try {
+                        const ab = frame.getCameraBuffer(BW, BH);
+                        if (ab) {
+                            this.tex.uploadData(new Uint8Array(ab));
+                            this.statBufOk += 1;
+                        }
+                    } catch (e) {
+                        this.statBufErr += 1;   // 帧取数异常单独计, 不打断锚点链
+                    }
                 }
             }
             const now = Date.now();
@@ -269,6 +298,15 @@ export class MotionGame {
                 this.fps = Math.round(this.frames * 1000 / (now - this.fpsT0));
                 this.frames = 0;
                 this.fpsT0 = now;
+            }
+            // v132 心跳(10s): 锚点流健康度上服务器
+            if (now - this.lastTickBeacon >= 10000) {
+                this.lastTickBeacon = now;
+                mgReport('motion', {phase: 'tick', ver: MG_VER_MOTION,
+                    a: this.statAnchors, r: this.statRemoves,
+                    bo: this.statBufOk, be: this.statBufErr,
+                    la: this.lastAnchorT > 0 ? Math.round((now - this.lastAnchorT) / 1000) : -1,
+                    fps: this.fps});
             }
             this.refreshHud(now);
             this.drawSkeleton();
@@ -289,7 +327,10 @@ export class MotionGame {
                 + ' / ' + th.squatDown + '~' + th.squatUp
                 + '\n跳跃 ' + h.jumpVal.toFixed(2) + ' / ' + th.jump
                 + '\n挥手 ' + h.waveVal.toFixed(2) + ' / ' + th.wave
-                + '\nfps ' + this.fps + ' · ' + Math.round((now - this.t0) / 1000) + 's';
+                + '\nfps ' + this.fps + ' · 锚点 ' + this.statAnchors
+                + (this.lastAnchorT > 0 ? ' · ' + Math.max(0, Math.round((now - this.lastAnchorT) / 1000)) + 's 前' : '')
+                + '\n帧 ' + this.statBufOk + (this.statBufErr > 0 ? ' / 误' + this.statBufErr : '')
+                + ' · ' + Math.round((now - this.t0) / 1000) + 's';
         }
         if (this.cntLab) {
             this.cntLab.string = '🙌 举臂 ' + h.counts.raise
@@ -328,6 +369,12 @@ export class MotionGame {
         for (const p of ps) {
             if (p.c >= 0.3) continue;
             g.circle(px(p), py(p), 6);
+            g.fill();
+        }
+        // v132 扩展点(17+): VK 实测 23 点布局, 先全画白点便于辨认布局
+        g.fillColor = new Color(255, 255, 255, 200);
+        for (let i = SKELETON_LINKED_N; i < ps.length; i++) {
+            g.circle(px(ps[i]), py(ps[i]), 4);
             g.fill();
         }
     }
