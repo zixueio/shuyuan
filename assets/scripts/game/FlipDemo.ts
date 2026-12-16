@@ -12,6 +12,11 @@
  * 🔁再玩一次(同款 拆卡+重开)/encGo 原按钮 emit(TOUCH_END) 听完解锁门
  * Toast 照旧, 主页底部双钮可见时=reset/advance; 末关只有再玩一次 2 无键;
  * 其余键位行为零变化; MG_VER 126→127。
+ * v128(2026-12-16): 关前新词卡快捷键(用户: 本关新词卡 再听一遍对应快捷键
+ * 1、开始本关对应快捷键 2)——键 1/2 优先级再插一层: 新词卡开着(overlay)
+ * 时键1=nwReplay 原按钮 emit(重播不重锁)、键2=nwGo 原按钮 emit(「先听完
+ * 中文解释哦」解锁门 Toast 照旧); 优先序=鼓励卡>新词卡>主页双钮>翻卡
+ * (三态互斥); MG_VER 127→128。
  * 2026-12-08 用户定版修订: 每关最多 3 词 6 卡(卡阵每行最多 4 张最多 3 行):
  * 每一关新增一个单词, 每个词入关后保留 3 关退出 ——
  * 第 N 关 = 1667 词表第 max(1,N-2)..N 个词(共 min(N,3) 词, 最多 6 卡),
@@ -286,7 +291,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 127;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 128;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -397,6 +402,7 @@ export class FlipDemo {
     private overlay: Node | null = null;    // v33 关前新词卡覆盖层(非 null=展示中)
     private nwSeq = 0;                      // 新词卡播放代际: 关卡切换++, 未决回调作废
     private nwGo: Node | null = null;       // v44 新词卡「开始本关」按钮(解锁前灰锁)
+    private nwReplay: Node | null = null;   // v128 新词卡「再听一遍」按钮(键盘 1 直达)
     private nwGoLab: Label | null = null;   // v44 按钮文案 Label(解锁换字换色)
     private nwGoReady = false;              // v44 中文朗读播完才 true, 开始按钮放行
     private nwGoTimer: any = null;          // v44 解锁定时(时长+余量; 关卡切换即清)
@@ -880,6 +886,7 @@ export class FlipDemo {
      *  v127: 过关按钮态优先——再玩一次=1, 玩下一关=2: 鼓励卡开着时键位指
      *  卡内双钮(下一关走 encGo 原按钮=「先听完鼓励句哦」解锁门 Toast 照旧;
      *  再玩一次=卡钮同款 先拆卡再重开), 主页底部双钮可见时键位指横幅钮;
+     *  v128: 关前新词卡开着时 再听一遍=1(不重锁)/开始本关=2(解锁门照旧)。
      *  末关只有再玩一次, 2 无键可按。其余键走卡片。
      *  对战页/新词卡/排行榜/选关层/收集册/复习弹层任一打开时不响应
      *  (与触摸遮挡同口径), 其余态与点卡完全同权。 */
@@ -892,6 +899,18 @@ export class FlipDemo {
                 if (d === 1) { this.hideEncourageCard(); this.reset(); }
                 else if (this.encGo && this.encGo.isValid) {
                     this.encGo.emit(Node.EventType.TOUCH_END);
+                }
+                return;
+            }
+            // v128 关前新词卡: 再听一遍=1(原按钮 emit, 不重锁), 开始本关=2
+            // (nwGo 原按钮 emit, 「先听完中文解释哦」解锁门 Toast 照旧)
+            if (this.overlay && this.overlay.isValid) {
+                if (d === 1) {
+                    if (this.nwReplay && this.nwReplay.isValid) {
+                        this.nwReplay.emit(Node.EventType.TOUCH_END);
+                    }
+                } else if (this.nwGo && this.nwGo.isValid) {
+                    this.nwGo.emit(Node.EventType.TOUCH_END);
                 }
                 return;
             }
@@ -2081,6 +2100,7 @@ export class FlipDemo {
         const re = button(card, 250, 76, '🔊 再听一遍', C.btnSoft, C.ink,
             () => this.playNwAudio(w), 30);
         re.setPosition(-135, -310, 0);
+        this.nwReplay = re;   // v128 键盘 1 直达(秘密快捷键, 界面零提示)
         // v44(用户要求「读完中文解释才能点击开始」): 先灰锁「听完再开始」,
         // 中文朗读播完(releaseNwGo)才重绘绿底换字放行; 未解锁点按不进关
         // 只 Toast 提示。再听一遍按钮不重锁(见 playNwAudio gate 注释)。
