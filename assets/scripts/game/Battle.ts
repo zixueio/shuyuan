@@ -1,6 +1,9 @@
 /**
  * 英语争霸 — 亲友对战(一部手机面对面双人, v84·1211)
  *
+ * v126(2026-12-17): 随主线 v151 版本号显示收敛——对战页右下角 v125 角标
+ * 删除(用户「版本号只在翻卡页右下角显示, 其他位置都去掉」); 埋点 ver 字段
+ * 与 MG_VER_BATTLE 常量不动。MG_VER_BATTLE 125→126。
  * v125(2026-12-13): 用户「对战模式, 赢家没有看到🏆」(mglog 实证: v123/v124
  * 两局都无 end 信标=没打满 10 题, 是按 🛑 结束的——奖杯只在打满 10 题的
  * 结算卡上, 🛑 出的本局成绩卡没有)。🛑 结束=本局终局, 领先方即赢家:
@@ -74,7 +77,7 @@ const PROG_KEY = 'flip_prog_v1';   // 与 FlipDemo.ts 同源
 const ROUNDS = 10;                 // 每局题数
 const ROUND_SEC = 5;               // 每题倒计时秒数
 const OPT_BOX = 150;               // 选项图 contain-fit 框边长(选项卡 220 高上图下中文)
-const MG_VER_BATTLE = 125;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本; 122=主线/123·124 已用)
+const MG_VER_BATTLE = 126;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本; 122=主线/123~125 已用)
 
 function shuffle(a: any[]): void {
     for (let i = a.length - 1; i > 0; i--) {
@@ -170,10 +173,6 @@ export class Battle {
         const dv = fillRect(900, 5, new Color(140, 122, 100, 120));
         dv.setPosition(0, 0, 0);
         page.addChild(dv);
-
-        const ver = label('v' + MG_VER_BATTLE, 20, C.ink2, false);
-        ver.setPosition(305, -620, 0);
-        page.addChild(ver);
 
         // 中线一排(v85): 玩家1 标识(左, 正立) | 大号🛑结束表情(中, 无文字) |
         // 玩家2 标识(右, 整卡转 180° 给对面玩家看——纯展示节点旋转安全)

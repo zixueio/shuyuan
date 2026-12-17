@@ -373,6 +373,13 @@
  * 588 不碰横幅 615), 列中心=卡阵右缘+40+半宽钳屏右安全边; 词 30px=
  * 左列行2 30px 左右字体一致。竖屏(v148)/窄横屏(v145)零变化。
  * MG_VER 148→149。
+ * v151(2026-12-17): 用户「小游戏只需要在翻卡的页面右下角显示版本号, 其他
+ * 位置不需要都去掉, 尤其开始关卡位置, 那么大不好看」——版本号显示收敛到
+ * 游戏页右下角 verLab(v60 角标)单点: ①开始加载页标题「英语争霸 v150」
+ * 去掉版本号只留「英语争霸」(34px 大字带版本确实突兀); ②对战页右下角
+ * v125 角标删除(翻卡页保留即可覆盖排查需求)。mglog 埋点 ver 字段与
+ * MG_VER/MG_VER_BATTLE 常量不动(埋点识别版本能力零回退)。MG_VER
+ * 150→151。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -397,7 +404,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 150;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 151;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -986,7 +993,7 @@ export class FlipDemo {
         const card = panel(420, 250, C.card, 24, true);
         card.setPosition(0, 20, 0);
         root.addChild(card);
-        const title = label('英语争霸 v' + MG_VER, 34, C.ink, true);
+        const title = label('英语争霸', 34, C.ink, true);
         title.setPosition(0, 62, 0);
         card.addChild(title);
         const track = fillRect(340, 26, C.band);
