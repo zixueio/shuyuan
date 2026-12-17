@@ -124,7 +124,7 @@ export function drawCoinShape(g: Graphics, size: number): void {
     g.fill();
 }
 
-/** v140 旋转横屏态(FlipDemo 每次重排时同步): rotated=内容已旋转 90°,
+/** v143 手机旋转横屏态(FlipDemo 每次重排时同步): rotated=内容已旋转 90°,
  *  effW=旋转后视口的有效设计宽——遮罩/覆盖层必须按它加宽才盖满全屏。 */
 export const landState = { rotated: false, effW: 0 };
 
