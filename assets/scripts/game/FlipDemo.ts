@@ -375,7 +375,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 146;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 147;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -467,7 +467,7 @@ const LAND_MIN_W = 1800;    // 可见设计宽超过此值=横屏(16:9 全屏≈
 const LAND_GAP = 40;        // 横屏卡间距
 const LAND_ZOOM_CAP = 1.45; // 放大上限(384px 缩图在卡面 264px 图框内仍有余量, 不糊)
 const LAND_ROT_MAX = 1280;  // v143 手机专用: 手动横屏且 visW 低于此值=旋转内容 90°(PC 永不旋转)
-const LAND_SIDE_MIN = 2100; // v146 侧栏档阈值: 横屏有效宽≥此值时家具分布两侧(卡阵半宽 677+侧栏净宽)
+const LAND_SIDE_MIN = 1600; // v146 侧栏档阈值(PC 默认窗 1024x768→visW 1707 必须入档), 侧栏净宽不足时卡阵微缩让位(v147)
 const LAND_MARGIN = 80;     // v145 横屏全屏卡阵左右安全边
 const LAND_BUDGET_H = 1160; // v145 横屏全屏卡阵竖向预算(设计高 1280-上下 2x60)
 const LAND_KEY = 'flip_land_v1'; // v139 手动横竖屏选择存档键: {on: 0|1}
@@ -476,8 +476,8 @@ const LAND_KEY = 'flip_land_v1'; // v139 手动横竖屏选择存档键: {on: 0|
  *  词/图槽交替排布(idx 占位 0, startLevel 的词/图独立洗牌负责随机),
  *  缩放=可用宽/需要宽 与 竖向预算/需要高 取 min 再封顶 1.45(v145 全屏
  *  卡阵: availW=W-LAND_MARGIN 预算 LAND_BUDGET_H, 只显示卡片无别的)。 */
-function landSlots(n: number, availW: number, budgetH: number):
-    { slots: Slot[]; zoom: number } {
+function landSlots(n: number, availW: number, budgetH: number,
+    maxHalf?: number): { slots: Slot[]; zoom: number } {
     const cols = n === 1 ? 2 : n;
     const rows = n === 1 ? 1 : 2;
     const slots: Slot[] = [];
@@ -495,7 +495,12 @@ function landSlots(n: number, availW: number, budgetH: number):
     }
     const needW = cols * 300 + (cols - 1) * LAND_GAP;
     const needH = rows * 400 + (rows - 1) * LAND_GAP;
-    const zoom = Math.min(LAND_ZOOM_CAP, availW / needW, budgetH / needH);
+    let zoom = Math.min(LAND_ZOOM_CAP, availW / needW, budgetH / needH);
+    if (maxHalf !== undefined) {
+        // v147 侧栏档: 卡阵半宽让位家具净宽(两侧各留 ~420 设计宽),
+        // 默认 1024x768 窗(visW 1707)也能摆下侧栏家具
+        zoom = Math.min(zoom, maxHalf / (needW / 2));
+    }
     return { slots, zoom };
 }
 
@@ -637,7 +642,7 @@ export class FlipDemo {
         // v43 选关回玩入口: 挪到左上角(原右下角压着「再玩一次」易误触);
         // v146 改裸符号 ↩(左转弯箭头, 28px=⚔/✨ 同号, 无底板只点符号),
         // 🔄 与它并排(见下方 landBtn), 已过关(prog>=2)才显示
-        this.pickBtn = label('↩️', 28, C.ink, false);
+        this.pickBtn = label('↩', 28, C.ink, false);
         this.pickBtn.on(Node.EventType.TOUCH_END, () => {
             sfx('click');
             this.showLevelPicker();
@@ -687,7 +692,7 @@ export class FlipDemo {
         // v145 横竖屏切换钮改裸符号(用户「只保留符号不要周边按钮」, 与
         // ⚔/✨ 入口定版同款: 无底板无边框只点符号本身), 左下角与右下角
         // 版本角标对称; 点击在竖屏⇄横屏间切换并记忆(见 onLandToggle)
-        this.landBtn = label('🔄', 28, C.ink, false);
+        this.landBtn = label('↻', 28, C.ink, false);
         this.landBtn.on(Node.EventType.TOUCH_END, () => this.onLandToggle());
         this.landBtn.setPosition(-255, -605, 0);
         this.root.addChild(this.landBtn);
@@ -800,7 +805,7 @@ export class FlipDemo {
     private placeLevelBtns(): void {
         const W = this.landVisW();
         if (this.landSide()) {
-            const bx = -(W / 2 - 160);
+            const bx = -(W / 2 - 60) + 125;   // v147 左缘+125 对齐列
             if (this.next.active) {
                 this.next.setPosition(bx, -380, 0);
                 this.again.setPosition(bx, -480, 0);
@@ -823,14 +828,23 @@ export class FlipDemo {
         const W = this.landVisW();
         if (this.landSide()) {
             this.zone.setPosition(0, 0, 0);
+            // v147 左列左对齐: 左缘=-(W/2-60), ↩/↻ 一行, 副题锚点左
+            // 移到符号下方同左缘, 过关双钮左缘对齐列(bx=左缘+125)
+            const lx = -(W / 2 - 60);
             this.subLab.node.active = true;
-            this.subLab.node.setPosition(W / 2 - 245, 575, 0);
-            // v146 副题锁 430 宽盒 SHRINK: 长词窗副题不出右缘不压卡角
+            (this.subLab.node as any).anchorX = 0;
+            // v147 注意: 引擎 Label 静态枚举名是 HorizontalAlign(不是
+            // HorizontalTextAlignment, 后者 undefined 取 LEFT 直接抛
+            // TypeError 且被触摸派发静默吞掉 → startLevel 中断黑屏)
+            // (头注释里的 HorizontalTextAlignment 字样仅为历史记录)
+            (this.subLab as any).horizontalAlign =
+                (Label as any).HorizontalAlign.LEFT;
             (this.subLab as any).overflow = (Label as any).Overflow.SHRINK;
-            this.subLab.node.getComponent(UITransform)!.setContentSize(430, 40);
+            this.subLab.node.getComponent(UITransform)!.setContentSize(460, 40);
+            this.subLab.node.setPosition(lx, 515, 0);
             this.banner.setPosition(0, 615, 0);
-            this.pickBtn.setPosition(-(W / 2 - 56), 575, 0);
-            this.landBtn.setPosition(-(W / 2 - 130), 575, 0);
+            this.pickBtn.setPosition(lx + 16, 575, 0);
+            this.landBtn.setPosition(lx + 86, 575, 0);
             this.placeLevelBtns();
             this.verLabN.setPosition(W / 2 - 70, -605, 0);
         } else if (this.landNarrow()) {
@@ -845,6 +859,11 @@ export class FlipDemo {
         } else {
             this.zone.setPosition(0, 0, 0);
             this.subLab.node.active = true;
+            (this.subLab.node as any).anchorX = 0.5;
+            (this.subLab as any).horizontalAlign =
+                (Label as any).HorizontalAlign.CENTER;
+            (this.subLab as any).overflow = (Label as any).Overflow.NONE;
+            this.subLab.node.getComponent(UITransform)!.setContentSize(0, 40);
             this.subLab.node.setPosition(0, 496, 0);
             this.banner.setPosition(0, 385, 0);
             this.placeLevelBtns();
@@ -866,7 +885,8 @@ export class FlipDemo {
         if (this.landCur) {
             const visW = view.getVisibleSize().width;
             const effW = this.rotCur ? Math.round(1280 * 1280 / visW) : visW;
-            const ls = landSlots(n, effW - LAND_MARGIN, LAND_BUDGET_H);
+            const cap = this.landSide() ? effW / 2 - 420 : undefined;
+            const ls = landSlots(n, effW - LAND_MARGIN, LAND_BUDGET_H, cap);
             slots = ls.slots;
             zoom = ls.zoom;
         } else {
@@ -1163,7 +1183,9 @@ export class FlipDemo {
         if (this.landCur) {
             const visW = view.getVisibleSize().width;
             const effW = this.rotCur ? Math.round(1280 * 1280 / visW) : visW;
-            const ls = landSlots(win.length, effW - LAND_MARGIN, LAND_BUDGET_H);
+            const cap = this.landSide() ? effW / 2 - 420 : undefined;
+            const ls = landSlots(win.length, effW - LAND_MARGIN,
+                LAND_BUDGET_H, cap);
             baseSlots = ls.slots;
             this.zoom = ls.zoom;
         } else {
@@ -1752,17 +1774,20 @@ export class FlipDemo {
         box.addComponent(UITransform).setContentSize(640, 200);
         const side = this.landSide();
         if (side) {
-            // v146 侧栏档: 右上列(副题下方), 行距 64 竖排; 列中心=卡阵
-            // 右缘与屏右缘的中点, 盒缩放适配净宽(640 行板, 下限 0.7)——
-            // 卡阵半宽按当前档实际 needW 算(n=1/2 双列 640, n>=3 三列 980)
+            // v146 侧栏档: 右侧列(副题已移左, 进度列独占右侧), 行距 64
+            // 竖排; 列中心=卡阵右缘与屏右缘的中点, 盒缩放适配净宽
+            // (640 行板, 下限 0.7)——卡阵半宽按当前档实际 needW 算
+            // (n=1/2 双列 640, n>=3 三列 980)
             const W = this.landVisW();
             const cols = Math.max(2, n);
             const cardsHalf = (cols * 300 + (cols - 1) * LAND_GAP)
                 * this.zoom / 2;
-            const sc = Math.min(1, Math.max(0.7,
-                (W / 2 - cardsHalf - 40) / 640));
+            const sc = Math.min(1, Math.max(0.55,
+                (W / 2 - cardsHalf - 80) / 640));
             box.setScale(sc, sc, 1);
-            box.setPosition((cardsHalf + W / 2) / 2, 360, 0);
+            const colX = Math.min(cardsHalf + 40 + 320 * sc,
+                W / 2 - 30 - 320 * sc);
+            box.setPosition(colX, 360, 0);
         }
         this.root.addChild(box);
         this.progList = box;
