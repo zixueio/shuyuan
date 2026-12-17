@@ -61,7 +61,7 @@ export class FlipCard {
 
     readonly node: Node;
     readonly word: FlipWord;
-    private readonly kind: 'word' | 'pic';
+    readonly kind: 'word' | 'pic';
     private readonly frontCb: (() => void) | null;
     private readonly backCb: (() => void) | null;
     private readonly backFace: Node;

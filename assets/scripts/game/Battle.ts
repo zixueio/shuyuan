@@ -62,7 +62,7 @@ import { Node, Label, Color, UITransform, Graphics, Vec3,
          Sprite, SpriteFrame, Texture2D, ImageAsset, assetManager } from 'cc';
 import {
     C, uiNode, label, panel, fillRect, button, drawButtonShape,
-    burst, pulse, floatUp, sfx, loadAudio, popIn, getCards,
+    burst, pulse, floatUp, sfx, loadAudio, popIn, getCards, maskW,
 } from './Theme';
 import { FlipWord } from './FlipCard';
 import { SIGHT_WORDS } from './WordData';
@@ -163,8 +163,8 @@ export class Battle {
     private buildShell(): void {
         this.alive = true;
         const page = this.page = uiNode('battle');
-        page.addComponent(UITransform).setContentSize(900, 1500);
-        page.addChild(fillRect(900, 1500, C.bg));
+        page.addComponent(UITransform).setContentSize(maskW(), 1500);
+        page.addChild(fillRect(maskW(), 1500, C.bg));
 
         // 中间划线(横贯, 半透明墨色)
         const dv = fillRect(900, 5, new Color(140, 122, 100, 120));
@@ -590,8 +590,8 @@ export class Battle {
      *  (整卡 180°)/下卡=玩家1 的(正立), 按钮两卡各一份(谁读自己那张谁点)。 */
     private showScorePanel(): void {
         const ov = uiNode('brecord');
-        ov.addComponent(UITransform).setContentSize(900, 1500);
-        ov.addChild(fillRect(900, 1500, C.mask));
+        ov.addComponent(UITransform).setContentSize(maskW(), 1500);
+        ov.addChild(fillRect(maskW(), 1500, C.mask));
         this.buildScoreCard(ov, 270, true);
         this.buildScoreCard(ov, -270, false);
         this.page!.addChild(ov);
@@ -651,8 +651,8 @@ export class Battle {
         this.phase = 'idle';
         mgReport('battle', {phase: 'end', p1: this.p1, p2: this.p2, ver: MG_VER_BATTLE});
         const ov = uiNode('bresult');
-        ov.addComponent(UITransform).setContentSize(900, 1500);
-        ov.addChild(fillRect(900, 1500, C.mask));
+        ov.addComponent(UITransform).setContentSize(maskW(), 1500);
+        ov.addChild(fillRect(maskW(), 1500, C.mask));
         this.buildResultCard(ov, 270, true);
         this.buildResultCard(ov, -270, false);
         this.page!.addChild(ov);

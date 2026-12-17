@@ -14,7 +14,7 @@
 import {
     Node, Label, Graphics, Color, UITransform, Layers, Vec3,
     UIOpacity, tween, Sprite, SpriteFrame, Texture2D, assetManager, AudioClip,
-    HorizontalTextAlignment, VerticalTextAlignment, resources, Rect,
+    HorizontalTextAlignment, VerticalTextAlignment, resources, Rect, view,
 } from 'cc';
 import { loadLocal, saveLocal } from '../api/mgapi';
 
@@ -122,6 +122,16 @@ export function drawCoinShape(g: Graphics, size: number): void {
     g.fillColor = shade(C.gold, 0.45);
     g.roundRect(-q / 2, -q / 2, q, q, 2);
     g.fill();
+}
+
+/** 覆盖层遮罩宽度: 竖屏 720 恒定; 横屏(PC 宽屏)可见设计宽远超 720,
+ *  遮罩/覆盖层必须盖满全宽, 否则两侧露底且点击穿透到底下卡区。 */
+export function maskW(): number {
+    try {
+        return Math.max(720, Math.ceil(view.getVisibleSize().width));
+    } catch (e) {
+        return 720;
+    }
 }
 
 /** 纯色实心矩形(全屏背景等, 无圆角无边) */
