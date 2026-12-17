@@ -159,6 +159,23 @@ def main():
     if not purged:
         print('POST_BUILD: no resources dir on disk (already purged)')
 
+    # 3.45) game.json 声明 PC 大屏适配 displayMode=desktop(v144, 官方
+    #       pc-adapter 指南): 不声明的小游戏在 PC 端窗口被锁死手机尺寸
+    #       414x736 无法拉伸/最大化——用户「点全屏没反应」的真根因, 宽度
+    #       自适应逻辑永远等不到窗口变宽。声明后: 默认 1024x768 可自由
+    #       拉伸(等比例)+最大化/恢复, 基础库 2.26.1+(仅 Windows PC)。
+    #       Cocos 构建不透传该字段, 只能构建后补丁, 幂等。
+    gj_path2 = os.path.join(BUILD, 'game.json')
+    if os.path.isfile(gj_path2):
+        gj2 = json.load(open(gj_path2, encoding='utf-8'))
+        if gj2.get('displayMode') != 'desktop':
+            gj2['displayMode'] = 'desktop'
+            json.dump(gj2, open(gj_path2, 'w', encoding='utf-8'),
+                      ensure_ascii=False, indent=4)
+            print('POST_BUILD: game.json displayMode=desktop (PC 大屏适配)')
+        else:
+            print('POST_BUILD: game.json displayMode already desktop')
+
     # 3.5) project.config.json 关掉「忽略未使用文件」——devtool 静态依赖分析认不出
     #      loadBundle 运行时引用的图片，开着会把 cards 分包里的 webp 全剔除上传包
     #      （实测体积表 cards 只剩 51KB，native/ 图片没进包）。Cocos 每次构建都会
