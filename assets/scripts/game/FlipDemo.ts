@@ -351,6 +351,13 @@
  * 选关钮按 prog 还原; ④侧栏布局/紧凑布局两档删除(LAND_SIDE_MIN/
  * LAND_COL_HW/LAND_ROW_H/LAND_ZONE_X/Y 清除), 横屏只有一种形态。
  * MG_VER 143→145(144 已被 game.json displayMode 补丁提交名占用跳过)。
+ * v148(2026-12-17): 竖屏左上角紧凑化(用户「竖屏模式左上角两个按钮间距
+ * 太远不美观, 选关按钮和下面的其他元素一样左对齐, 和第XX关的'第'字
+ * 对齐; 切换横屏按钮间距整体布局有些稀疏」)——竖屏分支照 v147 横屏
+ * 左列同构: ①副题(第 N 关·…)从屏中居中改左对齐, 锚点左+LEFT+520 宽
+ * SHRINK 盒, 左缘 x=-266 对齐 ↩ 符号左缘, y 496→515 贴符号行下方;
+ * ②↻ 中心距 ↩ 72→50 收紧(-178→-200), ↩ 位置不动。仅动 applyLandFrame
+ * 竖屏分支 4 处摆位, 横屏两档与全部交互零变化。MG_VER 147→148。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -375,7 +382,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 147;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 148;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -859,17 +866,21 @@ export class FlipDemo {
         } else {
             this.zone.setPosition(0, 0, 0);
             this.subLab.node.active = true;
-            (this.subLab.node as any).anchorX = 0.5;
+            // v148 竖屏左上角与横屏左列同构(用户「选关按钮和第XX关的
+            //  '第'字对齐, 两按钮间距太远整体稀疏」): 副题从居中改左对齐,
+            //  左缘对齐 ↩ 符号左缘(-266), y 贴符号行下方; ↻ 中心距
+            //  72→50 收紧; 副题 520 宽 SHRINK 防长词溢出屏
+            (this.subLab.node as any).anchorX = 0;
             (this.subLab as any).horizontalAlign =
-                (Label as any).HorizontalAlign.CENTER;
-            (this.subLab as any).overflow = (Label as any).Overflow.NONE;
-            this.subLab.node.getComponent(UITransform)!.setContentSize(0, 40);
-            this.subLab.node.setPosition(0, 496, 0);
+                (Label as any).HorizontalAlign.LEFT;
+            (this.subLab as any).overflow = (Label as any).Overflow.SHRINK;
+            this.subLab.node.getComponent(UITransform)!.setContentSize(520, 40);
+            this.subLab.node.setPosition(-266, 515, 0);
             this.banner.setPosition(0, 385, 0);
             this.placeLevelBtns();
             this.pickBtn.setPosition(-250, 575, 0);
             this.pickBtn.active = this.prog >= 2;
-            this.landBtn.setPosition(-178, 575, 0);
+            this.landBtn.setPosition(-200, 575, 0);
             this.verLabN.setPosition(250, -605, 0);
         }
     }
