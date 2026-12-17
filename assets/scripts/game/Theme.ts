@@ -124,9 +124,14 @@ export function drawCoinShape(g: Graphics, size: number): void {
     g.fill();
 }
 
+/** v140 旋转横屏态(FlipDemo 每次重排时同步): rotated=内容已旋转 90°,
+ *  effW=旋转后视口的有效设计宽——遮罩/覆盖层必须按它加宽才盖满全屏。 */
+export const landState = { rotated: false, effW: 0 };
+
 /** 覆盖层遮罩宽度: 竖屏 720 恒定; 横屏(PC 宽屏)可见设计宽远超 720,
  *  遮罩/覆盖层必须盖满全宽, 否则两侧露底且点击穿透到底下卡区。 */
 export function maskW(): number {
+    if (landState.rotated) return landState.effW + 80;
     try {
         return Math.max(720, Math.ceil(view.getVisibleSize().width));
     } catch (e) {

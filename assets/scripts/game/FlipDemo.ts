@@ -303,13 +303,27 @@
  * (visW<1500, 手机竖屏)点按只 Toast 指引不切换——手机微信小游戏系统
  * 锁竖屏物理放不下横屏布局, 手机横屏走浏览器开网页版转屏(自动判定
  * 已覆盖)。MG_VER 138→139。
+ * v140(2026-12-17): 切换钮改真旋转(用户 PC 微信小游戏默认手机比例
+ * 窗口 visW<1500 被 v139 窄屏守卫拒绝, 「我电脑上点按钮提示要在电脑
+ * 上用」+点名要「旋转按钮」)——按钮改 🔄 图标钮(96x96 左下角), 点击
+ * 整个 root 旋转 90°(angle=-90, 内容顶边朝屏幕右=转设备顺时针向)
+ * +等比缩放 k=visW/1280 铺满窗口: 竖长窗口/手机微信竖屏全都可以
+ * 旋转到横屏玩(用户横着拿设备/显示器物理竖放即得横向画面), 窄屏
+ * 守卫整个删除; 旋转后有效视口=设计宽 1280/k(横屏布局全代码按
+ * landVisW() 取宽), Theme.landState 同步给 maskW() 让全部覆盖层
+ * 遮罩按旋转视口加宽; 模式选择: 手动开+visW>=1280=自然横屏(不旋转,
+ * 宽窗口大卡阵), 手动开+visW<1280=旋转横屏, 手动关=竖屏, 未选择=
+ * visW>1800 自动自然横屏; root 缩放由 FlipDemo 接管(旋转态 k 覆盖
+ * Boot 的 fitS, 退出旋转恢复 fitS=min(1,visW/720)); 旋转态跳过
+ * 排行榜原生用户信息按钮挂载(设计→屏幕 px 换算不含旋转变换)。
+ * MG_VER 139→140。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
          view } from 'cc';
 import { C, uiNode, label, burst, button, getCards, sfx,
          panel, fillRect, loadAudio, drawButtonShape, pulse,
-         popIn, floatUp, coinFly, maskW } from './Theme';
+         popIn, floatUp, coinFly, maskW, landState } from './Theme';
 import { FlipCard, FlipWord } from './FlipCard';
 import { Battle } from './Battle';
 import { cachedImageSrc, warmImage, cacheStats, setImgEpoch } from './Cache';
@@ -327,7 +341,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 139;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 140;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -422,13 +436,14 @@ const LAND_ZONE_Y = -78;    // 卡区中心 y(横幅下缘 355 与双钮顶缘 -
 const LAND_GAP = 40;        // 横屏卡间距
 const LAND_ZOOM_CAP = 1.15; // 放大上限(384px 缩图在卡面 264px 图框内仍有余量, 不糊)
 const LAND_ROW_H = 88;      // 横屏进度栏行距(恒舒适档)
-const LAND_BTN_MIN = 1500;  // 允许切横屏的最小可见设计宽(更窄物理放不下左栏+卡区)
+const LAND_ROT_MAX = 1280;  // 手动横屏且 visW 低于此值走旋转横屏(更高走自然横屏)
 const LAND_KEY = 'flip_land_v1'; // v139 手动横竖屏选择存档键: {on: 0|1}
 
 /** 横屏卡阵: 2 行 x N 列(N=词窗词数; 1 词单行 2 卡)。
  *  词/图槽交替排布(idx 占位 0, startLevel 的词/图独立洗牌负责随机),
- *  缩放=可用宽( visW-2x栏半宽-60 )/需要宽 与 830px 竖向预算/需要高 取 min。 */
-function landSlots(n: number): { slots: Slot[]; zoom: number } {
+ *  缩放=可用宽( effW-2x栏半宽-60 )/需要宽 与 830px 竖向预算/需要高 取 min
+ *  (effW=landVisW() 有效宽: 自然横屏=可见宽, 旋转横屏=1280/k)。 */
+function landSlots(n: number, effW: number): { slots: Slot[]; zoom: number } {
     const cols = n === 1 ? 2 : n;
     const rows = n === 1 ? 1 : 2;
     const slots: Slot[] = [];
@@ -446,7 +461,7 @@ function landSlots(n: number): { slots: Slot[]; zoom: number } {
     }
     const needW = cols * 300 + (cols - 1) * LAND_GAP;
     const needH = rows * 400 + (rows - 1) * LAND_GAP;
-    const availW = view.getVisibleSize().width - LAND_COL_HW * 2 - 60;
+    const availW = effW - LAND_COL_HW * 2 - 60;
     const zoom = Math.min(LAND_ZOOM_CAP, availW / needW, 830 / needH);
     return { slots, zoom };
 }
@@ -461,9 +476,9 @@ export class FlipDemo {
     private readonly next: Node;
     private readonly pickBtn: Node;         // v34 右下角「选关回玩」常驻按钮
     private readonly verLabN: Node;         // v60 版本角标(横屏跟随屏幕右下角)
-    private readonly landBtn: Node;         // v139 横屏手动切换钮(左下角, 双态文案)
-    private readonly landBtnLab: Label;     // v139 按钮文字(横屏模式⇄竖屏模式)
-    private landCur = false;                // v138 当前横屏态(判定 visW>LAND_MIN_W, resize 时重排)
+    private readonly landBtn: Node;         // v139 横屏手动切换钮(v140 改 🔄 图标钮)
+    private landCur = false;                // v138 当前横屏态(手动选择优先+自动兜底)
+    private rotCur = false;                 // v140 当前旋转横屏态(root 已转 90°+缩放)
     private landPref: number | null = null; // v139 手动选择(null=跟随自动, 1=横屏, 0=竖屏; 存档)
     private allWords: FlipWord[] = [];      // 1667 词全表(168 级展平)
     private level = 1;                      // 屏上第几关(1 起; v34 回玩时可与真实进度不同)
@@ -608,15 +623,13 @@ export class FlipDemo {
             v.setResizeCallback(() => this.onViewportResize());
         }
 
-        // v139 横屏手动切换钮(左下角, 与右下角版本角标对称): 双态文案,
-        // 点击立即切换布局并记忆; 手机窄屏点按只指引(见 onLandToggle)
+        // v140 横竖屏切换钮(左下角, 与右下角版本角标对称): 🔄 图标钮,
+        // 点击在竖屏⇄横屏间旋转切换并记忆(见 onLandToggle)
         this.landBtn = button(
-            this.root, 210, 56, '🖥 横屏模式', C.btnSoft, C.ink,
-            () => this.onLandToggle(), 24,
+            this.root, 96, 96, '🔄', C.btnSoft, C.ink,
+            () => this.onLandToggle(), 44,
         );
         this.landBtn.setPosition(-255, -605, 0);
-        this.landBtnLab = this.landBtn.children[0].getComponent(Label) as Label;
-        this.refreshLandBtn();
     }
 
     // ---- v138 横屏模式 ----
@@ -632,48 +645,73 @@ export class FlipDemo {
         return FlipDemo.isLand();
     }
 
-    /** v139 切换钮: 窄屏(visW<1500)只指引不切换——手机微信小游戏锁竖屏,
-     *  物理放不下横屏布局(左栏+卡区最少 1500 设计宽); 手机横屏=浏览器开
-     *  网页版转屏(自动判定已覆盖)。可切则存档+全量重排(不洗牌保进度)。 */
-    private onLandToggle(): void {
+    /** v140 旋转横屏态: 手动横屏且窗口不够宽(visW<1280)时整个画面旋转 90°
+     *  +缩放铺满——竖长窗口/手机微信竖屏都能横屏玩; 窗口够宽走自然横屏
+     *  (不旋转)。旋转后横屏视口的有效设计宽=1280/k=k 分之一, 横屏布局
+     *  全代码按 landVisW() 取宽。 */
+    private landRot(): boolean {
+        return this.landEff() && view.getVisibleSize().width < LAND_ROT_MAX;
+    }
+
+    /** v140 横屏布局用的有效视口宽: 自然横屏=可见宽; 旋转横屏=1280/k
+     *  (k=visW/1280 缩放铺满后, 设计宽 1280/k 恰好映射满窗口高度)。 */
+    private landVisW(): number {
+        if (!this.rotCur) return view.getVisibleSize().width;
+        return Math.round(1280 * 1280 / view.getVisibleSize().width);
+    }
+
+    /** v140 root 变换: 旋转态 angle=-90(内容顶边朝屏幕右)+缩放 k=visW/1280
+     *  铺满窗口, 并接管 Boot 的 fitS 缩放(退出旋转恢复); 同步 Theme.landState
+     *  让 maskW() 按旋转视口加宽覆盖层遮罩。 */
+    private applyRootTransform(): void {
         const visW = view.getVisibleSize().width;
+        const rot = this.rotCur;
+        const k = rot ? visW / 1280 : 1;
+        const s = rot ? k : Math.min(1, visW / 720);
+        const rn: any = this.root;
+        rn.angle = rot ? -90 : 0;
+        this.root.setScale(s, s, 1);
+        landState.rotated = rot;
+        landState.effW = this.landVisW();
+    }
+
+    /** v140 切换钮(🔄): 任何窗口宽度都可切——窄窗口/手机竖屏走旋转横屏
+     *  (整个画面转 90°+缩放铺满, 用户横着拿设备即得横向画面), 宽窗口走
+     *  自然横屏大卡阵。存档+全量重排(不洗牌保进度)。 */
+    private onLandToggle(): void {
         const goingLand = !this.landEff();
-        if (goingLand && visW < LAND_BTN_MIN) {
-            Toast.show('当前屏幕偏窄, 横屏要在更宽的窗口/平板/电脑上用; 手机可横屏用浏览器打开网页版', C.goldDark);
-            return;
-        }
         this.landPref = goingLand ? 1 : 0;
         saveLocal(LAND_KEY, { on: this.landPref });
         this.landCur = goingLand;
+        this.rotCur = this.landRot();
         this.reflowSlots();
         this.applyLandFrame();
         this.rebuildProgList();
-        this.refreshLandBtn();
-        Toast.show(goingLand ? '已切换横屏模式' : '已切换竖屏模式', C.green);
+        Toast.show(goingLand
+            ? (this.rotCur ? '已旋转到横屏, 横着拿设备即可' : '已切换横屏模式')
+            : '已切换竖屏模式', C.green);
     }
 
-    /** v139 按钮文案双态: 当前竖屏→显示「横屏模式」(点击去向), 反之亦然 */
-    private refreshLandBtn(): void {
-        if (!this.landBtnLab) return;
-        this.landBtnLab.string = this.landEff() ? '📱 竖屏模式' : '🖥 横屏模式';
-    }
-
-    /** 摆位框架: 卡区/副题/横幅/双钮/选关钮/版本角标随横竖屏重摆。
-     *  竖屏=原版坐标; 横屏=副题/横幅/双钮对齐卡区中心(x=330), 进度栏
-     *  独立走 rebuildProgList, 选关钮对齐左栏, 角标贴屏幕右下角。 */
+    /** 摆位框架: root 旋转/缩放变换 + 卡区/副题/横幅/双钮/选关钮/切换钮/
+     *  版本角标随横竖屏重摆。竖屏=原版坐标; 横屏=副题/横幅/双钮对齐卡区
+     *  中心(x=330), 进度栏独立走 rebuildProgList, 选关钮对齐左栏, 角标/
+     *  切换钮贴屏幕(旋转视口)左右下角——横屏坐标全部用 landVisW() 有效宽
+     *  (旋转态=1280/k, 与可见宽解耦)。 */
     private applyLandFrame(): void {
+        this.rotCur = this.landRot();
+        this.applyRootTransform();
         const land = this.landCur;
-        const visW = view.getVisibleSize().width;
+        const effW = this.landVisW();
         if (land) {
-            const colX = -(visW / 2 - LAND_COL_HW);
+            const colX = -(effW / 2 - LAND_COL_HW);
             this.zone.setPosition(LAND_ZONE_X, LAND_ZONE_Y, 0);
             this.subLab.node.setPosition(LAND_ZONE_X, 496, 0);
             this.banner.setPosition(LAND_ZONE_X, 385, 0);
             this.next.setPosition(LAND_ZONE_X + 140, -548, 0);
             this.again.setPosition(LAND_ZONE_X - 140, -548, 0);
             this.pickBtn.setPosition(colX, 575, 0);
-            this.verLabN.setPosition(visW / 2 - 70, -605, 0);
-            this.landBtn.setPosition(-(visW / 2 - 125), -605, 0);
+            this.verLabN.setPosition(effW / 2 - 70, -605, 0);
+            this.landBtn.setPosition(-(effW / 2 - 88), -605, 0);
         } else {
             this.zone.setPosition(0, 0, 0);
             this.subLab.node.setPosition(0, 496, 0);
@@ -695,7 +733,7 @@ export class FlipDemo {
         let slots: Slot[];
         let zoom: number;
         if (this.landCur) {
-            const ls = landSlots(n);
+            const ls = landSlots(n, this.landVisW());
             slots = ls.slots;
             zoom = ls.zoom;
         } else {
@@ -726,7 +764,6 @@ export class FlipDemo {
     private onViewportResize(): void {
         if (!this.root || !this.root.isValid) return;
         this.landCur = this.landEff();
-        this.refreshLandBtn();
         this.reflowSlots();
         this.applyLandFrame();
         this.rebuildProgList();
@@ -991,7 +1028,7 @@ export class FlipDemo {
         this.landCur = this.landEff();
         let baseSlots: Slot[];
         if (this.landCur) {
-            const ls = landSlots(win.length);
+            const ls = landSlots(win.length, this.landVisW());
             baseSlots = ls.slots;
             this.zoom = ls.zoom;
         } else {
@@ -1584,7 +1621,7 @@ export class FlipDemo {
         const box = uiNode('proglist');
         box.addComponent(UITransform).setContentSize(640, 200);
         if (this.landCur) {
-            box.setPosition(-(view.getVisibleSize().width / 2 - LAND_COL_HW), 0, 0);
+            box.setPosition(-(this.landVisW() / 2 - LAND_COL_HW), 0, 0);
         }
         this.root.addChild(box);
         this.progList = box;
@@ -2070,6 +2107,12 @@ export class FlipDemo {
     private mountProfileBtn(): void {
         this.destroyProfileBtn();
         if (!this.meNeedsProfile || !this.lb || !this.lb.isValid) return;
+        // v140 旋转横屏态不挂原生按钮: 设计→屏幕 px 换算不含旋转变换,
+        // 铺上去位置必错(旋转态里点行设置头像走 Toast 指引回竖屏操作)
+        if (this.rotCur) {
+            mgReport('uib', {skip: 'rotated'});
+            return;
+        }
         const wxx: any = typeof wx !== 'undefined' ? wx : null;
         if (!wxx || !wxx.createUserInfoButton || !wxx.getSystemInfoSync) {
             mgReport('uib', {skip: 'no api'});
