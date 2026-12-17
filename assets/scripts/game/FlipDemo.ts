@@ -317,6 +317,14 @@
  * Boot 的 fitS, 退出旋转恢复 fitS=min(1,visW/720)); 旋转态跳过
  * 排行榜原生用户信息按钮挂载(设计→屏幕 px 换算不含旋转变换)。
  * MG_VER 139→140。
+ * v141(2026-12-17): PC 全屏自动横屏修复(用户 v140 实测「旋转过来了, 但
+ * PC 全屏模式下成竖着的了, 是不是应该通过 PC 全屏按钮触发」)——①宽屏
+ * 无条件自然横屏: visW>1800 时 landEff 恒 true, 手动选择(含存档 pref=0)
+ * 只在窄窗口生效——全屏/拖宽窗口必然进自然大卡阵, 竖屏列不再出现在宽
+ * 屏里; ②resize 双保险: view.setResizeCallback 之外直挂 wx.onWindowResize
+ * (PC 微信小游戏全屏切换可能不透传引擎回调)+1.5s 轮询对比可视尺寸变化
+ * 兜底(任何原因丢事件的转屏/全屏/拖拽 1.5s 内补重排), lastVw/Vh 记
+ * 上次尺寸避免空转。MG_VER 140→141。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -341,7 +349,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 140;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 141;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -480,6 +488,8 @@ export class FlipDemo {
     private landCur = false;                // v138 当前横屏态(手动选择优先+自动兜底)
     private rotCur = false;                 // v140 当前旋转横屏态(root 已转 90°+缩放)
     private landPref: number | null = null; // v139 手动选择(null=跟随自动, 1=横屏, 0=竖屏; 存档)
+    private lastVw = 0;                     // v141 轮询兜底: 上次可视宽(round)
+    private lastVh = 0;                     // v141 轮询兜底: 上次可视高(round)
     private allWords: FlipWord[] = [];      // 1667 词全表(168 级展平)
     private level = 1;                      // 屏上第几关(1 起; v34 回玩时可与真实进度不同)
     private prog = 1;                       // 真实进度关(下一关该玩的关号): 存档/上报/续关全走它
@@ -622,6 +632,27 @@ export class FlipDemo {
         if (typeof v.setResizeCallback === 'function') {
             v.setResizeCallback(() => this.onViewportResize());
         }
+        // v141 resize 双保险: PC 微信小游戏全屏切换可能不透传引擎回调——
+        // ①直挂 wx.onWindowResize ②1.5s 轮询可视尺寸变化兜底(任何原因丢
+        // 事件的全屏/转屏/拖拽 1.5s 内补重排)
+        const sz = view.getVisibleSize();
+        this.lastVw = Math.round(sz.width);
+        this.lastVh = Math.round(sz.height);
+        const wxx2: any = typeof wx !== 'undefined' ? wx : null;
+        if (wxx2 && typeof wxx2.onWindowResize === 'function') {
+            try { wxx2.onWindowResize(() => this.onViewportResize()); } catch (e) { /* 忽略 */ }
+        }
+        setInterval(() => {
+            if (!this.root || !this.root.isValid) return;
+            const vs = view.getVisibleSize();
+            const w = Math.round(vs.width);
+            const h = Math.round(vs.height);
+            if (w !== this.lastVw || h !== this.lastVh) {
+                this.lastVw = w;
+                this.lastVh = h;
+                this.onViewportResize();
+            }
+        }, 1500);
 
         // v140 横竖屏切换钮(左下角, 与右下角版本角标对称): 🔄 图标钮,
         // 点击在竖屏⇄横屏间旋转切换并记忆(见 onLandToggle)
@@ -639,10 +670,13 @@ export class FlipDemo {
         return view.getVisibleSize().width > LAND_MIN_W;
     }
 
-    /** v139 有效横屏态: 手动选择优先, 未手动选择时跟随自动判定 */
+    /** v139 有效横屏态; v141 宽屏无条件自然横屏(visW>1800 手动选择也不
+     *  拦——PC 全屏/拖宽窗口必然自动大卡阵), 手动选择只管窄窗口旋转与
+     *  竖屏, 未选择时窄窗口默认竖屏。 */
     private landEff(): boolean {
+        if (FlipDemo.isLand()) return true;
         if (this.landPref !== null) return this.landPref === 1;
-        return FlipDemo.isLand();
+        return false;
     }
 
     /** v140 旋转横屏态: 手动横屏且窗口不够宽(visW<1280)时整个画面旋转 90°
@@ -677,8 +711,10 @@ export class FlipDemo {
 
     /** v140 切换钮(🔄): 任何窗口宽度都可切——窄窗口/手机竖屏走旋转横屏
      *  (整个画面转 90°+缩放铺满, 用户横着拿设备即得横向画面), 宽窗口走
-     *  自然横屏大卡阵。存档+全量重排(不洗牌保进度)。 */
+     *  自然横屏大卡阵(v141 宽屏无条件横屏, 点按钮回竖屏只影响以后窄
+     *  窗口)。存档+全量重排(不洗牌保进度)。 */
     private onLandToggle(): void {
+        const visW = view.getVisibleSize().width;
         const goingLand = !this.landEff();
         this.landPref = goingLand ? 1 : 0;
         saveLocal(LAND_KEY, { on: this.landPref });
@@ -687,6 +723,10 @@ export class FlipDemo {
         this.reflowSlots();
         this.applyLandFrame();
         this.rebuildProgList();
+        if (!goingLand && visW > LAND_MIN_W) {
+            Toast.show('宽屏已自动横屏; 竖屏选择会在窄窗口生效', C.goldDark);
+            return;
+        }
         Toast.show(goingLand
             ? (this.rotCur ? '已旋转到横屏, 横着拿设备即可' : '已切换横屏模式')
             : '已切换竖屏模式', C.green);
