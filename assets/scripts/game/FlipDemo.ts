@@ -397,7 +397,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 149;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 150;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -1840,15 +1840,20 @@ export class FlipDemo {
         if (side) {
             // v149 侧栏档: 右侧柱状行板 380 宽(不再整盒缩放——字号真实
             // 渲染 30px 与左列 Tail 一致, 用户「左右两边字体大小一致美观」);
-            // 列中心=卡阵右缘+40+半宽, 钳屏右安全边; 行距 84 盒中心 340
-            // (6 词顶 588 不碰横幅 615)
+            // 列中心=卡阵右缘+40+半宽, 钳屏右安全边; 行距 84
+            // v150 顶对齐(用户「进度卡没有跟最上一排卡片的上方对齐」):
+            // 盒顶=卡阵顶行卡顶——卡阵 zone 在原点, 顶行卡中心 y=dy/2=220
+            // (n>=2 两行)/单行 0, 卡高 400, 卡顶=(220+200)*zoom=(420*zoom)
+            // 或 200*zoom; 盒中心=卡顶-列表总高/2
             const W = this.landVisW();
             const cols = Math.max(2, n);
             const cardsHalf = (cols * 300 + (cols - 1) * LAND_GAP)
                 * this.zoom / 2;
             box.getComponent(UITransform)!.setContentSize(380, 560);
             const colX = Math.min(cardsHalf + 40 + 190, W / 2 - 30 - 190);
-            box.setPosition(colX, 340, 0);
+            const listH = (n - 1) * 84 + 76;
+            const cardsTopY = (n === 1 ? 200 : 420) * this.zoom;
+            box.setPosition(colX, cardsTopY - listH / 2, 0);
         }
         this.root.addChild(box);
         this.progList = box;
