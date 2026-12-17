@@ -338,6 +338,19 @@
  * PC 手机比例窗口 ~720 即此档: 3 词 6 卡 0.62→~0.69, 1 词 2 卡到
  * ~1.06), 手动关/未选择=竖屏; resize 三重保险照旧(v141)。MG_VER
  * 141→142。
+ * v145(2026-12-17): 横屏极简化+🔄 裸符号(用户「手机上旋转按钮只保留
+ * 符号不要周边按钮; 横屏、PC 全屏模式下只显示六张卡片, 尽量使用好
+ * 屏幕」)——①🔄 改裸符号(label 无底板无边框, 只点符号本身, 同 ⚔/✨
+ * 入口定版惯例, 48px 左下角); ②横屏(手机旋转/PC 全屏自动/手动切)统一
+ * 为全屏只有卡片: 副题/进度列表/玩下一关/再玩一次/选关回玩全部隐藏,
+ * 横幅移顶部 y=600 过关提示不压卡, 卡阵 2 行居中缩放=min(1.45,
+ * (W-80)/需要宽, 1160/需要高)——预算从侧栏档 830/紧凑档 580 放开到
+ * 全屏 1160, 封顶 1.15→1.45(卡面图框 264*1.45=383px 仍不超 384 图源
+ * 不糊): 3 词 6 卡卡面 414x552 几乎占满全高; ③过关双钮/选关钮的激活
+ * 点全部加 !landCur 门(完成关时不再把钮点亮到卡区底下), 竖屏恢复时
+ * 选关钮按 prog 还原; ④侧栏布局/紧凑布局两档删除(LAND_SIDE_MIN/
+ * LAND_COL_HW/LAND_ROW_H/LAND_ZONE_X/Y 清除), 横屏只有一种形态。
+ * MG_VER 143→145(144 已被 game.json displayMode 补丁提交名占用跳过)。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -362,7 +375,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 143;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 145;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -451,20 +464,17 @@ const LAYOUTS: Record<number, { zoom: number; slots: Slot[] }> = {
 
 // ---- v138 横屏模式(PC 宽屏) ----
 const LAND_MIN_W = 1800;    // 可见设计宽超过此值=横屏(16:9 全屏≈2276; 手机≈590 不误伤)
-const LAND_COL_HW = 340;    // 左侧进度栏半宽(行板 640/2 + 边距 20)
-const LAND_ZONE_X = 330;    // 卡区中心 x(左栏右缘 -visW/2+680 与右缘 -visW/2+700..visW/2 净区中点, 与 visW 无关)
-const LAND_ZONE_Y = -78;    // 卡区中心 y(横幅下缘 355 与双钮顶缘 -510 的中点)
 const LAND_GAP = 40;        // 横屏卡间距
-const LAND_ZOOM_CAP = 1.15; // 放大上限(384px 缩图在卡面 264px 图框内仍有余量, 不糊)
-const LAND_ROW_H = 88;      // 横屏进度栏行距(恒舒适档)
-const LAND_SIDE_MIN = 1500; // 横屏且 visW 高于此=侧栏布局, 否则紧凑布局(卡阵居中+进度回底部)
+const LAND_ZOOM_CAP = 1.45; // 放大上限(384px 缩图在卡面 264px 图框内仍有余量, 不糊)
 const LAND_ROT_MAX = 1280;  // v143 手机专用: 手动横屏且 visW 低于此值=旋转内容 90°(PC 永不旋转)
+const LAND_MARGIN = 80;     // v145 横屏全屏卡阵左右安全边
+const LAND_BUDGET_H = 1160; // v145 横屏全屏卡阵竖向预算(设计高 1280-上下 2x60)
 const LAND_KEY = 'flip_land_v1'; // v139 手动横竖屏选择存档键: {on: 0|1}
 
 /** 横屏卡阵: 2 行 x N 列(N=词窗词数; 1 词单行 2 卡), 全部正立。
  *  词/图槽交替排布(idx 占位 0, startLevel 的词/图独立洗牌负责随机),
- *  缩放=可用宽/需要宽 与 竖向预算/需要高 取 min 再封顶(侧栏档
- *  availW=visW-740 预算 830; 紧凑档 availW=visW-40 预算 580)。 */
+ *  缩放=可用宽/需要宽 与 竖向预算/需要高 取 min 再封顶 1.45(v145 全屏
+ *  卡阵: availW=W-LAND_MARGIN 预算 LAND_BUDGET_H, 只显示卡片无别的)。 */
 function landSlots(n: number, availW: number, budgetH: number):
     { slots: Slot[]; zoom: number } {
     const cols = n === 1 ? 2 : n;
@@ -670,13 +680,13 @@ export class FlipDemo {
             }
         }, 1500);
 
-        // v140 横竖屏切换钮(左下角, 与右下角版本角标对称): 🔄 图标钮,
-        // 点击在竖屏⇄横屏间旋转切换并记忆(见 onLandToggle)
-        this.landBtn = button(
-            this.root, 96, 96, '🔄', C.btnSoft, C.ink,
-            () => this.onLandToggle(), 44,
-        );
+        // v145 横竖屏切换钮改裸符号(用户「只保留符号不要周边按钮」, 与
+        // ⚔/✨ 入口定版同款: 无底板无边框只点符号本身), 左下角与右下角
+        // 版本角标对称; 点击在竖屏⇄横屏间切换并记忆(见 onLandToggle)
+        this.landBtn = label('🔄', 48, C.ink2, false);
+        this.landBtn.on(Node.EventType.TOUCH_END, () => this.onLandToggle());
         this.landBtn.setPosition(-255, -605, 0);
+        this.root.addChild(this.landBtn);
     }
 
     // ---- v138 横屏模式 ----
@@ -744,18 +754,11 @@ export class FlipDemo {
         landState.effW = this.landVisW();
     }
 
-    /** v142 侧栏横屏判定: 横屏且(非旋转)窗口够宽(visW>1500)用侧栏大卡阵
-     *  布局, 否则紧凑布局(卡阵居中放大+进度回底部); 手机旋转态走侧栏
-     *  位(用 landVisW 有效宽)。 */
-    private landSide(): boolean {
-        if (this.rotCur) return true;
-        return this.landCur && view.getVisibleSize().width > LAND_SIDE_MIN;
-    }
-
     /** v142 切换钮(🔄): 任何窗口宽度都可切, 画面始终正立只换布局——
      *  宽窗口=侧栏大卡阵, 窄窗口=紧凑横排(卡阵居中放大+进度回底部),
      *  竖屏=原版。存档+全量重排(不洗牌保进度)。 */
     private onLandToggle(): void {
+        sfx('click');   // v145 裸符号不带 button 自带音, 手动补
         const visW = view.getVisibleSize().width;
         const goingLand = !this.landEff();
         this.landPref = goingLand ? 1 : 0;
@@ -774,31 +777,32 @@ export class FlipDemo {
             : '已切换竖屏模式', C.green);
     }
 
-    /** 摆位框架: 手机旋转态(root 变换+侧栏位按有效宽)/PC 侧栏横屏
-     *  (副题/横幅/双钮对齐卡区中心 x=330, 选关钮对齐左栏, 角标/切换钮
-     *  贴屏幕左右下角)/紧凑横屏与竖屏(原版坐标, 差别只在卡阵槽位与
-     *  缩放, 走 startLevel/reflowSlots)。 */
+    /** 摆位框架: 手机旋转态(root 变换) + 全屏卡片形态(v145: 横屏只显示
+     *  卡片——副题/进度列表/过关双钮/选关钮全部隐藏, 横幅移顶部不压卡,
+     *  🔄 裸符号/版本角标贴左右下角; zone 归零居中, 缩放预算走全屏)。
+     *  竖屏=原版坐标原版家具。 */
     private applyLandFrame(): void {
         this.rotCur = this.landRot();
         this.applyRootTransform();
         const W = this.landVisW();
-        if (this.landSide()) {
-            const colX = -(W / 2 - LAND_COL_HW);
-            this.zone.setPosition(LAND_ZONE_X, LAND_ZONE_Y, 0);
-            this.subLab.node.setPosition(LAND_ZONE_X, 496, 0);
-            this.banner.setPosition(LAND_ZONE_X, 385, 0);
-            this.next.setPosition(LAND_ZONE_X + 140, -548, 0);
-            this.again.setPosition(LAND_ZONE_X - 140, -548, 0);
-            this.pickBtn.setPosition(colX, 575, 0);
+        const land = this.landCur;
+        if (land) {
+            this.zone.setPosition(0, 0, 0);
+            this.subLab.node.active = false;
+            this.banner.setPosition(0, 600, 0);
+            this.next.active = false;
+            this.again.active = false;
+            this.pickBtn.active = false;
             this.verLabN.setPosition(W / 2 - 70, -605, 0);
-            this.landBtn.setPosition(-(W / 2 - 88), -605, 0);
+            this.landBtn.setPosition(-(W / 2 - 68), -605, 0);
         } else {
             this.zone.setPosition(0, 0, 0);
-            this.subLab.node.setPosition(0, 496, 0);
+            this.subLab.node.active = true;
             this.banner.setPosition(0, 385, 0);
             this.next.setPosition(140, -548, 0);
             this.again.setPosition(-140, -548, 0);
             this.pickBtn.setPosition(-255, 575, 0);
+            this.pickBtn.active = this.prog >= 2;
             this.verLabN.setPosition(250, -605, 0);
             this.landBtn.setPosition(-255, -605, 0);
         }
@@ -815,10 +819,7 @@ export class FlipDemo {
         if (this.landCur) {
             const visW = view.getVisibleSize().width;
             const effW = this.rotCur ? Math.round(1280 * 1280 / visW) : visW;
-            const side = this.rotCur || visW > LAND_SIDE_MIN;
-            const ls = landSlots(n,
-                side ? effW - LAND_COL_HW * 2 - 60 : visW - 40,
-                side ? 830 : 580);
+            const ls = landSlots(n, effW - LAND_MARGIN, LAND_BUDGET_H);
             slots = ls.slots;
             zoom = ls.zoom;
         } else {
@@ -1046,7 +1047,7 @@ export class FlipDemo {
                     const onProg = this.level === this.prog;
                     this.prog = want;
                     saveLocal(PROG_KEY, { level: this.prog });
-                    this.pickBtn.active = true;
+                    this.pickBtn.active = !this.landCur;
                     if (onProg) {
                         this.level = want;
                         if (started) this.startLevel();   // 已开屏: 立即换到服务器进度关
@@ -1115,10 +1116,7 @@ export class FlipDemo {
         if (this.landCur) {
             const visW = view.getVisibleSize().width;
             const effW = this.rotCur ? Math.round(1280 * 1280 / visW) : visW;
-            const side = this.rotCur || visW > LAND_SIDE_MIN;
-            const ls = landSlots(win.length,
-                side ? effW - LAND_COL_HW * 2 - 60 : visW - 40,
-                side ? 830 : 580);
+            const ls = landSlots(win.length, effW - LAND_MARGIN, LAND_BUDGET_H);
             baseSlots = ls.slots;
             this.zoom = ls.zoom;
         } else {
@@ -1204,7 +1202,7 @@ export class FlipDemo {
             artFail: FlipCard.artFail, auFail: FlipCard.auFail,
             artErr: FlipCard.lastArtErr,
             artHit: cacheStats.hit, artMiss: cacheStats.miss});
-        this.pickBtn.active = this.prog >= 2;   // v34: prog 抬升后按钮立即可用
+        this.pickBtn.active = this.prog >= 2 && !this.landCur;   // v34+v145
         // v41 底部本关词学习进度列表(每词一行 图+词+含义+进度条)
         this.curWin = win;
         // v56: 当前关热身 + 下一关预下(弱网卡面/发音空窗的主修)
@@ -1371,12 +1369,12 @@ export class FlipDemo {
                 this.bannerLab.fontSize = 40;
                 this.bannerLab.string = this.revMode
                     ? '复习完成！' : '第 ' + this.level + ' 关完成！';
-                if (this.level < MAX_LEVEL) this.next.active = true;
+                if (this.level < MAX_LEVEL) this.next.active = !this.landCur;
                 // v62: 下一关=右手(+140), 再玩一次=左手(-140); 末关只剩
                 // 再玩一次时居中(0)——历史重定位坐标必须与 constructor
                 // 保持同步(v63 重叠教训), v69 同步 -140/-548
                 this.again.setPosition(this.level < MAX_LEVEL ? -140 : 0, -548, 0);
-                this.again.active = true;
+                this.again.active = !this.landCur;
                 this.banner.active = true;
                 // v43 通关庆祝: 撒花/星星五点爆开
                 const spots: [number, number][] =
@@ -1690,30 +1688,19 @@ export class FlipDemo {
      *  即时刷新; 词多时(4~6)行距/字号自动收紧不溢出, 词≤3 用舒适档。 */
     private rebuildProgList(): void {
         if (this.progList) { this.progList.destroy(); this.progList = null; }
-        if (!this.curWin.length) return;
-        const n = this.curWin.length;
-        let gap: number;
-        let y0: number;
-        if (this.landSide()) {
-            // v138 侧栏横屏: 列表移屏幕左侧竖排栏(卡区让位放大), 恒舒适档,
-            // 行距 88 竖向居中于卡带(中心 y=LAND_ZONE_Y); v142 紧凑横屏
-            // 走竖屏底部档与竖屏无异
-            gap = LAND_ROW_H;
-            y0 = LAND_ZONE_Y + (n - 1) * (gap / 2);
-        } else {
-            gap = n <= 3 ? 60 : (n === 4 ? 44 : (n === 5 ? 40 : 34));
-            // v53(用户「第二关进度条离卡片过近」): 第 2 关(4 卡 2x2 zoom
-            // 0.7)卡底 -305, 第 3 关(6 卡 zoom 0.62)卡底 -267, 首行统一
-            // -340 时间距 35px vs 73px; n=2 单独下移 -378 对齐 ~73px,
-            // 次行 -438(底缘 -466)不碰底部按钮(-545 顶缘 -510); n=1 卡底
-            // -170 间距 170 不动, n>=3 不动。
-            y0 = n === 2 ? -378 : (n <= 3 ? -340 : -322);
+        if (!this.curWin.length || this.landCur) {
+            return;   // v145 横屏只显示卡片, 进度列表不建
         }
+        const n = this.curWin.length;
+        // v53(用户「第二关进度条离卡片过近」): 第 2 关(4 卡 2x2 zoom
+        // 0.7)卡底 -305, 第 3 关(6 卡 zoom 0.62)卡底 -267, 首行统一
+        // -340 时间距 35px vs 73px; n=2 单独下移 -378 对齐 ~73px,
+        // 次行 -438(底缘 -466)不碰底部按钮(-545 顶缘 -510); n=1 卡底
+        // -170 间距 170 不动, n>=3 不动。(v145 横屏整表不建, 见函数头)
+        const gap = n <= 3 ? 60 : (n === 4 ? 44 : (n === 5 ? 40 : 34));
+        const y0 = n === 2 ? -378 : (n <= 3 ? -340 : -322);
         const box = uiNode('proglist');
         box.addComponent(UITransform).setContentSize(640, 200);
-        if (this.landSide()) {
-            box.setPosition(-(this.landVisW() / 2 - LAND_COL_HW), 0, 0);
-        }
         this.root.addChild(box);
         this.progList = box;
         for (let i = 0; i < n; i++) {
@@ -1730,7 +1717,7 @@ export class FlipDemo {
      *  引擎实测自动缩号两槽永不相压, cX 右移 18~24px 给词槽让位。 */
     private makeWordRow(w: FlipWord): Node {
         const n = this.curWin.length;
-        const small = this.landSide() || n <= 3;
+        const small = n <= 3;
         const rowH = small ? 56 : (n === 4 ? 40 : (n === 5 ? 36 : 30));
         const imgS = small ? 48 : (n === 4 ? 32 : (n === 5 ? 28 : 24));
         const wFs = small ? 20 : (n === 4 ? 17 : (n === 5 ? 15 : 14));

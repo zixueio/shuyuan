@@ -14,9 +14,9 @@ async function clickNode(page, finder) {
         const ccl = window.cc;
         let target = null;
         const walk = (n) => {
-            if (!target && src === 'landBtn' && n.parent
-                && n.parent.parent && n.parent.parent.name === 'root'
-                && n.name === '🔄') target = n;
+            if (!target && src === 'landBtn' && n.name === '🔄'
+                && n.parent && (n.parent.name === 'root'
+                    || (n.parent.parent && n.parent.parent.name === 'root'))) target = n;
             if (!target && src === 'nwGo' && n.getComponent
                 && n.getComponent(ccl.Label)
                 && /开始本关|听完再开始/.test(n.getComponent(ccl.Label).string)) target = n;
