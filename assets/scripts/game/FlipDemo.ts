@@ -358,6 +358,21 @@
  * SHRINK 盒, 左缘 x=-266 对齐 ↩ 符号左缘, y 496→515 贴符号行下方;
  * ②↻ 中心距 ↩ 72→50 收紧(-178→-200), ↩ 位置不动。仅动 applyLandFrame
  * 竖屏分支 4 处摆位, 横屏两档与全部交互零变化。MG_VER 147→148。
+ * v149(2026-12-17): 横屏侧栏档左列分行放大+右列进度改柱状(用户「横屏
+ * 左上角关卡信息被左上角卡牌挡住, 第XX关以及复习词新词分多行展示,
+ * 字体放大; 右上角单词进度条横向显示单词比较小, 要不取消进度条要不
+ * 横屏下改柱状; 左右两边字体大小要一致美观」)——①关卡信息拆两行:
+ * 新增 levelNode(40px 粗体「第 N 关/艾宾浩斯复习」)@左列行1(lx,525),
+ * subLab 变行2 只装复习+新词(30px, 350 宽 SHRINK @(lx,478))——左列
+ * 净宽恒 360(卡阵 maxHalf=W/2-420 让位), 350 盒宽留呼吸永不碰卡
+ * (原 460 盒右缘在 1707 窗伸进卡区 100px=挡卡根因); subtitle 拆
+ * subtitleHead/subtitleTail, 竖屏仍用组合串(subtitle)不受影响;
+ * ②右列进度行改柱状板: 380x76 行(不再整盒缩放, 字号真实渲染)——
+ * 图 48+词 30px/义 20px 两行堆叠+右端竖向学习柱 14x56 自底向上填充
+ * (满档金色), ×N/100 数字随横条一并去掉; 行距 84 盒中心 y=340(6 词顶
+ * 588 不碰横幅 615), 列中心=卡阵右缘+40+半宽钳屏右安全边; 词 30px=
+ * 左列行2 30px 左右字体一致。竖屏(v148)/窄横屏(v145)零变化。
+ * MG_VER 148→149。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -382,7 +397,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 148;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 149;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -520,6 +535,7 @@ export class FlipDemo {
     private readonly again: Node;
     private readonly next: Node;
     private readonly pickBtn: Node;         // v34 右下角「选关回玩」常驻按钮
+    private readonly levelNode: Node;       // v149 侧栏档关卡大标题(第 N 关, 左列行1)
     private readonly verLabN: Node;         // v60 版本角标(横屏跟随屏幕右下角)
     private readonly landBtn: Node;         // v139 横屏手动切换钮(v140 改 🔄 图标钮)
     private landCur = false;                // v138 当前横屏态(手动选择优先+宽屏兜底)
@@ -616,6 +632,15 @@ export class FlipDemo {
         sub.setPosition(0, 496, 0);
         root.addChild(sub);
         this.subLab = sub.getComponent(Label) as Label;
+
+        // v149 侧栏档关卡大标题(第 N 关/艾宾浩斯复习, 40px 行1): 横屏左列
+        // 分行展示(用户「第XX关以及复习词新词分多行展示, 字体放大」),
+        // 竖屏/窄横屏隐藏(applyLandFrame 按档切)
+        const lvN = label('', 40, C.ink, true);
+        lvN.active = false;
+        lvN.setPosition(-266, 525, 0);
+        root.addChild(lvN);
+        this.levelNode = lvN;
 
         // 卡区容器: 统一缩放, 卡片本体保持 scale 1(缩放随关卡档位换)
         this.zone = uiNode('flipzone');
@@ -837,7 +862,14 @@ export class FlipDemo {
             this.zone.setPosition(0, 0, 0);
             // v147 左列左对齐: 左缘=-(W/2-60), ↩/↻ 一行, 副题锚点左
             // 移到符号下方同左缘, 过关双钮左缘对齐列(bx=左缘+125)
+            // v149 分行放大(用户「关卡信息被左上角卡牌挡住, 第XX关以及
+            //  复习词新词分多行展示, 字体放大」): 行1=关卡大标题(levelNode
+            //  40px 粗体), 行2=复习+新词(subLab 30px); 左列净宽恒 360
+            //  (卡阵 maxHalf=W/2-420 让位), 盒宽 350 留呼吸永不碰卡
             const lx = -(W / 2 - 60);
+            this.levelNode.active = true;
+            this.levelNode.setPosition(lx, 525, 0);
+            (this.levelNode.getComponent(UITransform) as any).anchorX = 0;
             this.subLab.node.active = true;
             (this.subLab.node as any).anchorX = 0;
             // v147 注意: 引擎 Label 静态枚举名是 HorizontalAlign(不是
@@ -847,8 +879,10 @@ export class FlipDemo {
             (this.subLab as any).horizontalAlign =
                 (Label as any).HorizontalAlign.LEFT;
             (this.subLab as any).overflow = (Label as any).Overflow.SHRINK;
-            this.subLab.node.getComponent(UITransform)!.setContentSize(460, 40);
-            this.subLab.node.setPosition(lx, 515, 0);
+            (this.subLab as any).fontSize = 30;
+            (this.subLab as any).lineHeight = 38;
+            this.subLab.node.getComponent(UITransform)!.setContentSize(350, 40);
+            this.subLab.node.setPosition(lx, 478, 0);
             this.banner.setPosition(0, 615, 0);
             this.pickBtn.setPosition(lx + 16, 575, 0);
             this.landBtn.setPosition(lx + 86, 575, 0);
@@ -857,6 +891,7 @@ export class FlipDemo {
         } else if (this.landNarrow()) {
             this.zone.setPosition(0, 0, 0);
             this.subLab.node.active = false;
+            this.levelNode.active = false;
             this.banner.setPosition(0, 615, 0);
             this.next.active = false;
             this.again.active = false;
@@ -866,6 +901,7 @@ export class FlipDemo {
         } else {
             this.zone.setPosition(0, 0, 0);
             this.subLab.node.active = true;
+            this.levelNode.active = false;
             // v148 竖屏左上角与横屏左列同构(用户「选关按钮和第XX关的
             //  '第'字对齐, 两按钮间距太远整体稀疏」): 副题从居中改左对齐,
             //  左缘对齐 ↩ 符号左缘(-266), y 贴符号行下方; ↻ 中心距
@@ -874,6 +910,8 @@ export class FlipDemo {
             (this.subLab as any).horizontalAlign =
                 (Label as any).HorizontalAlign.LEFT;
             (this.subLab as any).overflow = (Label as any).Overflow.SHRINK;
+            (this.subLab as any).fontSize = 28;
+            (this.subLab as any).lineHeight = 36;
             this.subLab.node.getComponent(UITransform)!.setContentSize(520, 40);
             this.subLab.node.setPosition(-266, 515, 0);
             this.banner.setPosition(0, 385, 0);
@@ -1238,7 +1276,11 @@ export class FlipDemo {
         }
         this.zone.setScale(this.zoom, this.zoom, 1);
         this.applyLandFrame();
-        this.subLab.string = this.subtitle(win);
+        // v149 侧栏档分行: subLab 只装 Tail(复习+新词), Head 进 levelNode;
+        // 其余档 subLab 装组合串(竖屏单行/5 词折行), levelNode 隐藏
+        this.subLab.string = this.landSide()
+            ? this.subtitleTail(win) : this.subtitle(win);
+        this.levelNode.getComponent(Label)!.string = this.subtitleHead(win);
         this.first = null;
         this.busy = false;
         this.done.clear();
@@ -1298,15 +1340,26 @@ export class FlipDemo {
     }
 
     /** 副题: 词多(>=5)折两行防溢出 —— 行1 关卡信息, 行2 复习+新词
-     *  (v42 按用户要求删「N 词 M 卡」字样); v66 复习关显示复习标识 */
+     *  (v42 按用户要求删「N 词 M 卡」字样); v66 复习关显示复习标识;
+     *  v149 拆 Head/Tail: 侧栏档分行放大(Head 进 levelNode 40px 大标题,
+     *  Tail 进 subLab 30px), 竖屏仍用组合串 */
+    private subtitleHead(win: FlipWord[]): string {
+        return this.revMode ? '艾宾浩斯复习' : '第 ' + this.level + ' 关';
+    }
+
+    private subtitleTail(win: FlipWord[]): string {
+        if (this.revMode) return win.map(x => x.w).join(' ');
+        if (win.length === 1) return '新词 ' + win[0].w;
+        return '复习 ' + win.slice(0, -1).map(x => x.w).join(' ')
+            + ' + 新词 ' + win[win.length - 1].w;
+    }
+
     private subtitle(win: FlipWord[]): string {
         if (this.revMode) {
-            return '艾宾浩斯复习 · ' + win.map(x => x.w).join(' ');
+            return this.subtitleHead(win) + ' · ' + this.subtitleTail(win);
         }
-        const head = '第 ' + this.level + ' 关';
-        if (win.length === 1) return head + ' · 新词 ' + win[0].w;
-        const tail = '复习 ' + win.slice(0, -1).map(x => x.w).join(' ')
-            + ' + 新词 ' + win[win.length - 1].w;
+        const head = this.subtitleHead(win);
+        const tail = this.subtitleTail(win);
         return win.length >= 5 ? head + '\n' + tail : head + ' · ' + tail;
     }
 
@@ -1785,26 +1838,23 @@ export class FlipDemo {
         box.addComponent(UITransform).setContentSize(640, 200);
         const side = this.landSide();
         if (side) {
-            // v146 侧栏档: 右侧列(副题已移左, 进度列独占右侧), 行距 64
-            // 竖排; 列中心=卡阵右缘与屏右缘的中点, 盒缩放适配净宽
-            // (640 行板, 下限 0.7)——卡阵半宽按当前档实际 needW 算
-            // (n=1/2 双列 640, n>=3 三列 980)
+            // v149 侧栏档: 右侧柱状行板 380 宽(不再整盒缩放——字号真实
+            // 渲染 30px 与左列 Tail 一致, 用户「左右两边字体大小一致美观」);
+            // 列中心=卡阵右缘+40+半宽, 钳屏右安全边; 行距 84 盒中心 340
+            // (6 词顶 588 不碰横幅 615)
             const W = this.landVisW();
             const cols = Math.max(2, n);
             const cardsHalf = (cols * 300 + (cols - 1) * LAND_GAP)
                 * this.zoom / 2;
-            const sc = Math.min(1, Math.max(0.55,
-                (W / 2 - cardsHalf - 80) / 640));
-            box.setScale(sc, sc, 1);
-            const colX = Math.min(cardsHalf + 40 + 320 * sc,
-                W / 2 - 30 - 320 * sc);
-            box.setPosition(colX, 360, 0);
+            box.getComponent(UITransform)!.setContentSize(380, 560);
+            const colX = Math.min(cardsHalf + 40 + 190, W / 2 - 30 - 190);
+            box.setPosition(colX, 340, 0);
         }
         this.root.addChild(box);
         this.progList = box;
         for (let i = 0; i < n; i++) {
-            const row = this.makeWordRow(this.curWin[i]);
-            row.setPosition(0, side ? (n - 1) / 2 * 64 - i * 64
+            const row = this.makeWordRow(this.curWin[i], side);
+            row.setPosition(0, side ? (n - 1) / 2 * 84 - i * 84
                                     : y0 - i * gap, 0);
             box.addChild(row);
         }
@@ -1814,8 +1864,75 @@ export class FlipDemo {
      *  行内几何按当前关词数自适应(≤3 舒适档 / 4~6 紧凑档)。
      *  v118: 词/义 label 各锁限盒 SHRINK——长单词(334 关实证)原按原字号
      *  渲染越过含义起点压上去; 现词槽=wX→cX-6/义槽=cX→进度条左缘-6,
-     *  引擎实测自动缩号两槽永不相压, cX 右移 18~24px 给词槽让位。 */
-    private makeWordRow(w: FlipWord): Node {
+     *  引擎实测自动缩号两槽永不相压, cX 右移 18~24px 给词槽让位。
+     *  v149 side=侧栏档柱状行(横屏右列): 380x76 板, 图 48+词 30/义 20
+     *  两行堆叠+右端竖向学习柱(自底向上填充, 满档金色; 用户「进度条横向
+     *  显示单词会比较小, 要不取消要不改柱状」——柱状保留信息, ×N/100
+     *  数字随横条一并去掉, 满档颜色表达), 字号与左列行2 同 30px。 */
+    private makeWordRow(w: FlipWord, side = false): Node {
+        if (side) {
+            const rn = uiNode('prow');
+            rn.addComponent(UITransform).setContentSize(380, 76);
+            const g = rn.addComponent(Graphics);
+            g.fillColor = C.card;
+            g.roundRect(-190, -38, 380, 76, 14);
+            g.fill();
+            g.strokeColor = C.btnSoft;
+            g.lineWidth = 2;
+            g.roundRect(-190, -38, 380, 76, 14);
+            g.stroke();
+            const imgS = 48;
+            const imgN = uiNode('pimg');
+            imgN.addComponent(UITransform).setContentSize(imgS, imgS);
+            imgN.setPosition(-152, 0, 0);
+            rn.addChild(imgN);
+            const phN = uiNode('pph');
+            phN.addComponent(UITransform).setContentSize(imgS, imgS);
+            imgN.addChild(phN);
+            const phg = phN.addComponent(Graphics);
+            phg.fillColor = C.gold;
+            phg.circle(0, 0, imgS * 0.42);
+            phg.fill();
+            const sp = imgN.addComponent(Sprite);
+            sp.sizeMode = Sprite.SizeMode.CUSTOM;
+            this.loadRowArt(phN, imgN, sp, w.art, imgS);
+            const wl = label(w.w, 30, C.en, true);
+            wl.getComponent(UITransform)!.setContentSize(150, 40);
+            (wl.getComponent(Label) as Label).overflow = Label.Overflow.SHRINK;
+            wl.getComponent(UITransform)!.anchorX = 0;
+            wl.setPosition(-118, 13, 0);
+            rn.addChild(wl);
+            const cl = label(w.cn || '', 20, C.ink2);
+            cl.getComponent(UITransform)!.setContentSize(150, 26);
+            (cl.getComponent(Label) as Label).overflow = Label.Overflow.SHRINK;
+            cl.getComponent(UITransform)!.anchorX = 0;
+            cl.setPosition(-118, -15, 0);
+            rn.addChild(cl);
+            const v = this.scores[w.w] || 0;
+            const ratio = Math.max(0, Math.min(1, v / SCORE_CAP));
+            const bw = 14;
+            const bh = 56;
+            const bg = uiNode('pbar');
+            bg.addComponent(UITransform).setContentSize(bw, bh);
+            const bgg = bg.addComponent(Graphics);
+            bgg.fillColor = C.btnSoft;
+            bgg.roundRect(-bw / 2, -bh / 2, bw, bh, bw / 2);
+            bgg.fill();
+            bg.setPosition(165, 0, 0);
+            rn.addChild(bg);
+            if (ratio > 0) {
+                const fh = Math.max(4, Math.round(bh * ratio));
+                const fgn = uiNode('pfill');
+                fgn.addComponent(UITransform).setContentSize(bw, fh);
+                const fg = fgn.addComponent(Graphics);
+                fg.fillColor = v >= SCORE_CAP ? C.gold : C.green;
+                fg.roundRect(-bw / 2, -fh / 2, bw, fh, Math.min(bw, fh) / 2);
+                fg.fill();
+                fgn.setPosition(165, -(bh - fh) / 2, 0);
+                rn.addChild(fgn);
+            }
+            return rn;
+        }
         const n = this.curWin.length;
         const small = n <= 3;
         const rowH = small ? 56 : (n === 4 ? 40 : (n === 5 ? 36 : 30));
