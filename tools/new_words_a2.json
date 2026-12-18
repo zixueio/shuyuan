@@ -19,8 +19,8 @@
   "cn": "广告",
   "py": "guǎng gào",
   "art": "advertisement",
-  "enc": "Wow, what a great advertisement win!",
-  "enc_cn": "哇，广告大胜利！",
+  "enc": "You spotted every advertisement — sharp eyes, champion!",
+  "enc_cn": "你看穿了每一条广告——眼真尖，冠军！",
   "au_new": 0
  },
  {
@@ -31,8 +31,8 @@
   "cn": "广告宣传",
   "py": "guǎng gào xuān chuán",
   "art": "advertising",
-  "enc": "The advertising loves a smart kid like you!",
-  "enc_cn": "广告宣传喜欢像你这样聪明的孩子！",
+  "enc": "Smart players never fall for tricky advertising — you win!",
+  "enc_cn": "聪明的玩家从不上广告宣传的当——你赢啦！",
   "au_new": 0
  },
  {
@@ -79,8 +79,8 @@
   "cn": "航空公司",
   "py": "háng kōng gōng sī",
   "art": "airline",
-  "enc": "The airline loves a smart kid like you!",
-  "enc_cn": "航空公司喜欢像你这样聪明的孩子！",
+  "enc": "You fly through levels like the best airline — first class!",
+  "enc_cn": "你过关像最好的航空公司——全程头等舱！",
   "au_new": 0
  },
  {
@@ -175,8 +175,8 @@
   "cn": "替代选择",
   "py": "tì dài xuǎn zé",
   "art": "alternative",
-  "enc": "A big high-five from the alternative!",
-  "enc_cn": "替代选择和你击个掌！",
+  "enc": "No luck needed — your skill is the better alternative!",
+  "enc_cn": "不用碰运气——你的实力才是更好的选择！",
   "au_new": 0
  },
  {
@@ -211,8 +211,8 @@
   "cn": "数量",
   "py": "shù liàng",
   "art": "amount",
-  "enc": "Look at the amount — you did it!",
-  "enc_cn": "看看数量——你做到啦！",
+  "enc": "A big amount of wins is yours — count them all!",
+  "enc_cn": "大量的胜利都属于你——数都数不完！",
   "au_new": 0
  },
  {
@@ -235,8 +235,8 @@
   "cn": "脚踝",
   "py": "jiǎo huái",
   "art": "ankle",
-  "enc": "A big high-five from the ankle!",
-  "enc_cn": "脚踝和你击个掌！",
+  "enc": "Light on your feet from ankle to toe — what a win!",
+  "enc_cn": "从脚踝到脚尖都轻盈——赢得漂亮！",
   "au_new": 0
  },
  {
@@ -307,8 +307,8 @@
   "cn": "应用程序",
   "py": "yìng yòng chéng xù",
   "art": "app",
-  "enc": "You and the app are best friends now!",
-  "enc_cn": "你和应用程序现在是好朋友啦！",
+  "enc": "This app just met its best player — that is you!",
+  "enc_cn": "这个应用遇到了最好的玩家——就是你！",
   "au_new": 0
  },
  {
@@ -319,8 +319,8 @@
   "cn": "出身",
   "py": "chū shēn",
   "art": "background",
-  "enc": "Look at the background — you did it!",
-  "enc_cn": "看看出身——你做到啦！",
+  "enc": "Any background, any start — you always win big!",
+  "enc_cn": "无论什么出身、什么起点——你都能大胜！",
   "au_new": 0
  },
  {
@@ -343,8 +343,8 @@
   "cn": "棒球运动",
   "py": "bàng qiú yùn dòng",
   "art": "baseball",
-  "enc": "Look at the baseball — you did it!",
-  "enc_cn": "看看棒球运动——你做到啦！",
+  "enc": "You swing at words like a baseball star — home run!",
+  "enc_cn": "你像棒球明星一样挥棒——本垒打！",
   "au_new": 0
  },
  {
@@ -367,8 +367,8 @@
   "cn": "豆",
   "py": "dòu",
   "art": "bean",
-  "enc": "The bean says: well done, champion!",
-  "enc_cn": "豆说：干得好，冠军！",
+  "enc": "Full of beans and full of wins — that is you!",
+  "enc_cn": "精力满满、胜利满满——说的就是你！",
   "au_new": 0
  },
  {
@@ -379,8 +379,8 @@
   "cn": "牛肉",
   "py": "niú ròu",
   "art": "beef",
-  "enc": "Look at the beef — you did it!",
-  "enc_cn": "看看牛肉——你做到啦！",
+  "enc": "You ate this level up like a beef burger — all done!",
+  "enc_cn": "这个关被你像牛肉汉堡一样吃得干干净净！",
   "au_new": 0
  },
  {
@@ -427,8 +427,8 @@
   "cn": "腰带",
   "py": "yāo dài",
   "art": "belt",
-  "enc": "You and the belt are best friends now!",
-  "enc_cn": "你和腰带现在是好朋友啦！",
+  "enc": "Another win on your belt — keep collecting!",
+  "enc_cn": "又一场胜利系在你的腰带上——继续攒！",
   "au_new": 0
  },
  {
@@ -439,8 +439,8 @@
   "cn": "好处",
   "py": "hǎo chù",
   "art": "benefit",
-  "enc": "A big high-five from the benefit!",
-  "enc_cn": "好处和你击个掌！",
+  "enc": "Every new word benefits you — practice has big benefits!",
+  "enc_cn": "每个新词都让你受益——练习的好处真大！",
   "au_new": 0
  },
  {
@@ -451,8 +451,8 @@
   "cn": "十亿",
   "py": "shí yì",
   "art": "billion",
-  "enc": "A big high-five from the billion!",
-  "enc_cn": "十亿和你击个掌！",
+  "enc": "A billion stars could not outshine this win!",
+  "enc_cn": "十亿颗星星也盖不过这场胜利的光芒！",
   "au_new": 0
  },
  {
@@ -463,8 +463,8 @@
   "cn": "垃圾桶",
   "py": "lā jī tǒng",
   "art": "bin",
-  "enc": "A big high-five from the bin!",
-  "enc_cn": "垃圾桶和你击个掌！",
+  "enc": "Wrong answers? Straight in the bin — you win!",
+  "enc_cn": "错误答案？直接扔进垃圾桶——你赢啦！",
   "au_new": 0
  },
  {
@@ -475,8 +475,8 @@
   "cn": "生物学",
   "py": "shēng wù xué",
   "art": "biology",
-  "enc": "A big high-five from the biology!",
-  "enc_cn": "生物学和你击个掌！",
+  "enc": "Even your biology teacher would praise this brain!",
+  "enc_cn": "连生物老师都会夸这颗大脑袋！",
   "au_new": 0
  },
  {
@@ -499,8 +499,8 @@
   "cn": "饼干",
   "py": "bǐng gān",
   "art": "biscuit",
-  "enc": "Wow, what a great biscuit win!",
-  "enc_cn": "哇，饼干大胜利！",
+  "enc": "You snapped this level like a crisp biscuit!",
+  "enc_cn": "这个关被你像脆饼干一样咔嚓掰断啦！",
   "au_new": 0
  },
  {
@@ -511,8 +511,8 @@
   "cn": "一点",
   "py": "yì diǎn",
   "art": "bit",
-  "enc": "A big high-five from the bit!",
-  "enc_cn": "一点和你击个掌！",
+  "enc": "Every little bit of practice made you a champion!",
+  "enc_cn": "一点一点的练习让你成为冠军！",
   "au_new": 0
  },
  {
@@ -535,8 +535,8 @@
   "cn": "吹",
   "py": "chuī",
   "art": "blow",
-  "enc": "Ready, set, blow!",
-  "enc_cn": "预备——吹！",
+  "enc": "One big blow and this level went down like candles!",
+  "enc_cn": "一口气吹过——这个关像蜡烛一样熄灭啦！",
   "au_new": 0
  },
  {
@@ -547,8 +547,8 @@
   "cn": "木板",
   "py": "mù bǎn",
   "art": "board",
-  "enc": "The board says: well done, champion!",
-  "enc_cn": "木板说：干得好，冠军！",
+  "enc": "You nailed every word into the board — carpenter strong!",
+  "enc_cn": "你把每个单词都钉进木板——木工级大力气！",
   "au_new": 0
  },
  {
@@ -559,8 +559,8 @@
   "cn": "沸腾",
   "py": "fèi téng",
   "art": "boil",
-  "enc": "Boil like a champion!",
-  "enc_cn": "像冠军一样沸腾吧！",
+  "enc": "Your winning streak is at a rolling boil!",
+  "enc_cn": "你的连胜正咕嘟咕嘟滚开啦！",
   "au_new": 0
  },
  {
@@ -571,8 +571,8 @@
   "cn": "骨",
   "py": "gǔ",
   "art": "bone",
-  "enc": "Look at the bone — you did it!",
-  "enc_cn": "看看骨——你做到啦！",
+  "enc": "You know these words down to the bone!",
+  "enc_cn": "这些单词你连骨头缝都吃透啦！",
   "au_new": 0
  },
  {
@@ -583,8 +583,8 @@
   "cn": "借入",
   "py": "jiè rù",
   "art": "borrow",
-  "enc": "You borrow, you win — amazing!",
-  "enc_cn": "你借入，你就赢——太厉害啦！",
+  "enc": "Borrow a little courage from past wins — you did it!",
+  "enc_cn": "从过去的胜利借一点勇气——你做到啦！",
   "au_new": 0
  },
  {
@@ -595,8 +595,8 @@
   "cn": "老板",
   "py": "lǎo bǎn",
   "art": "boss",
-  "enc": "A big high-five from the boss!",
-  "enc_cn": "老板和你击个掌！",
+  "enc": "You are the boss of this level — it obeys you!",
+  "enc_cn": "你是这个关的老板——它全听你的！",
   "au_new": 0
  },
  {
@@ -607,8 +607,8 @@
   "cn": "底部",
   "py": "dǐ bù",
   "art": "bottom",
-  "enc": "A big high-five from the bottom!",
-  "enc_cn": "底部和你击个掌！",
+  "enc": "From top to bottom, every word is yours!",
+  "enc_cn": "从头到尾、从上到下——每个词都是你的！",
   "au_new": 0
  },
  {
@@ -619,8 +619,8 @@
   "cn": "碗",
   "py": "wǎn",
   "art": "bowl",
-  "enc": "The bowl says: well done, champion!",
-  "enc_cn": "碗说：干得好，冠军！",
+  "enc": "You emptied this level like a bowl of noodles — yum!",
+  "enc_cn": "这个关像一碗面条被你吃得精光——真棒！",
   "au_new": 0
  },
  {
@@ -631,8 +631,8 @@
   "cn": "大脑",
   "py": "dà nǎo",
   "art": "brain",
-  "enc": "The brain loves a smart kid like you!",
-  "enc_cn": "大脑喜欢像你这样聪明的孩子！",
+  "enc": "Your brain grows bigger with every new word!",
+  "enc_cn": "每学一个新词，你的大脑就更聪明一分！",
   "au_new": 0
  },
  {
@@ -643,8 +643,8 @@
   "cn": "桥",
   "py": "qiáo",
   "art": "bridge",
-  "enc": "You and the bridge are best friends now!",
-  "enc_cn": "你和桥现在是好朋友啦！",
+  "enc": "You build a word bridge to the next level!",
+  "enc_cn": "你架起一座词语桥，通向下一关！",
   "au_new": 0
  },
  {
@@ -655,8 +655,8 @@
   "cn": "明亮的",
   "py": "míng liàng de",
   "art": "bright",
-  "enc": "Bright work — you did it!",
-  "enc_cn": "明亮的的表现——你做到啦！",
+  "enc": "Your future is bright — it just won again!",
+  "enc_cn": "你的未来亮闪闪——刚刚又赢了一场！",
   "au_new": 0
  },
  {
@@ -667,8 +667,8 @@
   "cn": "极好的",
   "py": "jí hǎo de",
   "art": "brilliant",
-  "enc": "Brilliant work — you did it!",
-  "enc_cn": "极好的的表现——你做到啦！",
+  "enc": "A brilliant player like you makes wins look easy!",
+  "enc_cn": "像你这么出色的玩家，赢起来轻松又漂亮！",
   "au_new": 0
  },
  {
@@ -691,8 +691,8 @@
   "cn": "刷子",
   "py": "shuā zi",
   "art": "brush",
-  "enc": "Ready, set, brush!",
-  "enc_cn": "预备——刷子！",
+  "enc": "One stroke of your word brush and this level is spotless!",
+  "enc_cn": "你的单词刷子一挥——这个关一尘不染！",
   "au_new": 0
  },
  {
@@ -703,8 +703,8 @@
   "cn": "燃烧",
   "py": "rán shāo",
   "art": "burn",
-  "enc": "You burn, you win — amazing!",
-  "enc_cn": "你燃烧，你就赢——太厉害啦！",
+  "enc": "You burn like a champion flame — bright and hot!",
+  "enc_cn": "你像冠军的火焰一样燃烧——又亮又旺！",
   "au_new": 0
  },
  {
@@ -715,8 +715,8 @@
   "cn": "商人",
   "py": "shāng rén",
   "art": "businessman",
-  "enc": "The businessman says: well done, champion!",
-  "enc_cn": "商人说：干得好，冠军！",
+  "enc": "You trade words like a clever businessman — deal done!",
+  "enc_cn": "你像精明的商人一样交换词语——成交！",
   "au_new": 0
  },
  {
@@ -727,8 +727,8 @@
   "cn": "按钮",
   "py": "àn niǔ",
   "art": "button",
-  "enc": "The button loves a smart kid like you!",
-  "enc_cn": "按钮喜欢像你这样聪明的孩子！",
+  "enc": "Press the next button proudly — you earned this win!",
+  "enc_cn": "骄傲地按下下一关按钮吧——这胜利是你挣来的！",
   "au_new": 0
  },
  {
@@ -739,8 +739,8 @@
   "cn": "圆",
   "py": "yuán",
   "art": "circle",
-  "enc": "The circle loves a smart kid like you!",
-  "enc_cn": "圆喜欢像你这样聪明的孩子！",
+  "enc": "Winners' circle has a new member — welcome, champion!",
+  "enc_cn": "冠军圆圈迎来了新成员——欢迎你！",
   "au_new": 0
  },
  {
@@ -751,8 +751,8 @@
   "cn": "古典音乐的",
   "py": "gǔ diǎn yīn yuè de",
   "art": "classical",
-  "enc": "Classical work — you did it!",
-  "enc_cn": "古典音乐的的表现——你做到啦！",
+  "enc": "You play words as gracefully as classical music!",
+  "enc_cn": "你玩起词语像古典音乐一样优雅！",
   "au_new": 0
  },
  {
@@ -763,8 +763,8 @@
   "cn": "清楚的",
   "py": "qīng chǔ de",
   "art": "clear",
-  "enc": "Amazing! So clear!",
-  "enc_cn": "太棒啦！真清楚的！",
+  "enc": "Crystal clear — nobody beats you on this level!",
+  "enc_cn": "一清二楚——这个关没人比得过你！",
   "au_new": 0
  },
  {
@@ -787,8 +787,8 @@
   "cn": "聪明的",
   "py": "cōng míng de",
   "art": "clever",
-  "enc": "You are so clever — keep going!",
-  "enc_cn": "你真聪明的——继续加油！",
+  "enc": "What a clever move — that win was all yours!",
+  "enc_cn": "多么聪明的一招——这场胜利全归你！",
   "au_new": 0
  },
  {
@@ -799,8 +799,8 @@
   "cn": "气候",
   "py": "qì hòu",
   "art": "climate",
-  "enc": "You and the climate are best friends now!",
-  "enc_cn": "你和气候现在是好朋友啦！",
+  "enc": "You make your own sunshine in any climate!",
+  "enc_cn": "无论什么气候，你都能造出自己的阳光！",
   "au_new": 0
  },
  {
@@ -823,8 +823,8 @@
   "cn": "衣服",
   "py": "yī fú",
   "art": "clothing",
-  "enc": "The clothing says: well done, champion!",
-  "enc_cn": "衣服说：干得好，冠军！",
+  "enc": "This win fits you like your favorite clothing!",
+  "enc_cn": "这场胜利像你最喜欢的衣服一样合身！",
   "au_new": 0
  },
  {
@@ -835,8 +835,8 @@
   "cn": "云",
   "py": "yún",
   "art": "cloud",
-  "enc": "A big high-five from the cloud!",
-  "enc_cn": "云和你击个掌！",
+  "enc": "No cloud can darken a champion's day — you won!",
+  "enc_cn": "没有乌云能遮住冠军的一天——你赢啦！",
   "au_new": 0
  },
  {
@@ -847,8 +847,8 @@
   "cn": "教练",
   "py": "jiào liàn",
   "art": "coach",
-  "enc": "Look at the coach — you did it!",
-  "enc_cn": "看看教练——你做到啦！",
+  "enc": "Even the best coach would cheer for this win!",
+  "enc_cn": "连最好的教练都会为这场胜利欢呼！",
   "au_new": 0
  },
  {
@@ -859,8 +859,8 @@
   "cn": "海岸",
   "py": "hǎi àn",
   "art": "coast",
-  "enc": "The coast says: well done, champion!",
-  "enc_cn": "海岸说：干得好，冠军！",
+  "enc": "You sail from coast to coast — every level falls!",
+  "enc_cn": "你从海岸驶到海岸——一路过关斩将！",
   "au_new": 0
  },
  {
@@ -871,8 +871,8 @@
   "cn": "代码",
   "py": "dài mǎ",
   "art": "code",
-  "enc": "You and the code are best friends now!",
-  "enc_cn": "你和代码现在是好朋友啦！",
+  "enc": "You cracked the secret code of this level!",
+  "enc_cn": "你破解了这个关的神秘代码！",
   "au_new": 0
  },
  {
@@ -883,8 +883,8 @@
   "cn": "同事",
   "py": "tóng shì",
   "art": "colleague",
-  "enc": "You and the colleague are best friends now!",
-  "enc_cn": "你和同事现在是好朋友啦！",
+  "enc": "Words are your colleagues now — you work great together!",
+  "enc_cn": "单词现在都是你的同事——你们合作超棒！",
   "au_new": 0
  },
  {
@@ -895,8 +895,8 @@
   "cn": "收集",
   "py": "shōu jí",
   "art": "collect",
-  "enc": "Collect like a champion!",
-  "enc_cn": "像冠军一样收集吧！",
+  "enc": "You collect wins like treasures — keep going!",
+  "enc_cn": "你像集宝一样收集胜利——继续加油！",
   "au_new": 0
  },
  {
@@ -907,8 +907,8 @@
   "cn": "竖列",
   "py": "shù liè",
   "art": "column",
-  "enc": "Look at the column — you did it!",
-  "enc_cn": "看看竖列——你做到啦！",
+  "enc": "Straight as a column, your score climbs higher!",
+  "enc_cn": "你的分数像竖列一样笔直向上爬！",
   "au_new": 0
  },
  {
@@ -919,8 +919,8 @@
   "cn": "喜剧",
   "py": "xǐ jù",
   "art": "comedy",
-  "enc": "Wow, what a great comedy win!",
-  "enc_cn": "哇，喜剧大胜利！",
+  "enc": "You turn learning into a comedy — laughs and wins!",
+  "enc_cn": "你把学习变成喜剧——笑声和胜利一起到！",
   "au_new": 0
  },
  {
@@ -931,8 +931,8 @@
   "cn": "舒适的",
   "py": "shū shì de",
   "art": "comfortable",
-  "enc": "You are so comfortable — keep going!",
-  "enc_cn": "你真舒适的——继续加油！",
+  "enc": "You look so comfortable winning — calm as in a soft chair!",
+  "enc_cn": "你赢得从容自在——像坐在软椅上一样！",
   "au_new": 0
  },
  {
@@ -943,8 +943,8 @@
   "cn": "评论",
   "py": "píng lùn",
   "art": "comment",
-  "enc": "Wow, what a great comment win!",
-  "enc_cn": "哇，评论大胜利！",
+  "enc": "Best comment ever: 'What a champion!'",
+  "enc_cn": "史上最佳评论：「真是个冠军！」",
   "au_new": 0
  },
  {
@@ -955,8 +955,8 @@
   "cn": "交流",
   "py": "jiāo liú",
   "art": "communicate",
-  "enc": "I love the way you communicate!",
-  "enc_cn": "我喜欢你交流的样子！",
+  "enc": "You communicate with words like a little diplomat!",
+  "enc_cn": "你用词句交流，像个小外交家！",
   "au_new": 0
  },
  {
@@ -967,8 +967,8 @@
   "cn": "社区",
   "py": "shè qū",
   "art": "community",
-  "enc": "A big high-five from the community!",
-  "enc_cn": "社区和你击个掌！",
+  "enc": "The whole community of words welcomes you — champion!",
+  "enc_cn": "整个单词社区都欢迎你——冠军！",
   "au_new": 0
  },
  {
@@ -979,8 +979,8 @@
   "cn": "竞争",
   "py": "jìng zhēng",
   "art": "compete",
-  "enc": "I love the way you compete!",
-  "enc_cn": "我喜欢你竞争的样子！",
+  "enc": "You compete with joy — and joy always wins!",
+  "enc_cn": "你开心地比赛——开心的人总能赢！",
   "au_new": 0
  },
  {
@@ -991,8 +991,8 @@
   "cn": "竞争",
   "py": "jìng zhēng",
   "art": "competition",
-  "enc": "A big high-five from the competition!",
-  "enc_cn": "竞争和你击个掌！",
+  "enc": "Tough competition? You just left it all behind!",
+  "enc_cn": "对手很强？你把他们全甩在身后啦！",
   "au_new": 0
  },
  {
@@ -1027,8 +1027,8 @@
   "cn": "状况",
   "py": "zhuàng kuàng",
   "art": "condition",
-  "enc": "A big high-five from the condition!",
-  "enc_cn": "状况和你击个掌！",
+  "enc": "In top condition, you cleared this level fast!",
+  "enc_cn": "状态满格的你，飞速通关！",
   "au_new": 0
  },
  {
@@ -1039,8 +1039,8 @@
   "cn": "会议",
   "py": "huì yì",
   "art": "conference",
-  "enc": "The conference says: well done, champion!",
-  "enc_cn": "会议说：干得好，冠军！",
+  "enc": "A victory conference was held: everyone claps for you!",
+  "enc_cn": "胜利大会一致通过：为你鼓掌！",
   "au_new": 0
  },
  {
@@ -1051,8 +1051,8 @@
   "cn": "连接",
   "py": "lián jiē",
   "art": "connect",
-  "enc": "Connect like a champion!",
-  "enc_cn": "像冠军一样连接吧！",
+  "enc": "You connect new words to old ones — super memory!",
+  "enc_cn": "你把新词和旧词连在一起——记性超群！",
   "au_new": 0
  },
  {
@@ -1063,8 +1063,8 @@
   "cn": "连接的",
   "py": "lián jiē de",
   "art": "connected",
-  "enc": "You are so connected — keep going!",
-  "enc_cn": "你真连接的——继续加油！",
+  "enc": "Every word you learn stays connected in your head!",
+  "enc_cn": "你学的每个词都在脑袋里连成一张网！",
   "au_new": 1
  },
  {
@@ -1099,8 +1099,8 @@
   "cn": "背景",
   "py": "bèi jǐng",
   "art": "context",
-  "enc": "Wow, what a great context win!",
-  "enc_cn": "哇，背景大胜利！",
+  "enc": "You know each word by its context — real expert skill!",
+  "enc_cn": "你能从上下文认出每个词——真本事！",
   "au_new": 0
  },
  {
@@ -1123,8 +1123,8 @@
   "cn": "继续",
   "py": "jì xù",
   "art": "continue",
-  "enc": "I love the way you continue!",
-  "enc_cn": "我喜欢你继续的样子！",
+  "enc": "You continue to amaze — next level, here we come!",
+  "enc_cn": "你不断带来惊喜——下一关，冲呀！",
   "au_new": 0
  },
  {
@@ -1147,8 +1147,8 @@
   "cn": "炉灶",
   "py": "lú zào",
   "art": "cooker",
-  "enc": "A big high-five from the cooker!",
-  "enc_cn": "炉灶和你击个掌！",
+  "enc": "This level is fully cooked — you are the star cooker!",
+  "enc_cn": "这个关火候刚好——你是主厨！",
   "au_new": 0
  },
  {
@@ -1159,8 +1159,8 @@
   "cn": "副本",
   "py": "fù běn",
   "art": "copy",
-  "enc": "Wow, what a great copy win!",
-  "enc_cn": "哇，副本大胜利！",
+  "enc": "No copy of you exists — one champion, one of a kind!",
+  "enc_cn": "谁也复制不出第二个你——冠军独一份！",
   "au_new": 0
  },
  {
@@ -1171,8 +1171,8 @@
   "cn": "角落",
   "py": "jiǎo luò",
   "art": "corner",
-  "enc": "A big high-five from the corner!",
-  "enc_cn": "角落和你击个掌！",
+  "enc": "Every corner of this level is conquered — all yours!",
+  "enc_cn": "这个关的每个角落都被你征服啦！",
   "au_new": 0
  },
  {
@@ -1195,8 +1195,8 @@
   "cn": "数",
   "py": "shù",
   "art": "count",
-  "enc": "I love the way you count!",
-  "enc_cn": "我喜欢你数的样子！",
+  "enc": "Count your wins — the number keeps growing!",
+  "enc_cn": "数数你的胜利吧——数字一直在涨！",
   "au_new": 0
  },
  {
@@ -1207,8 +1207,8 @@
   "cn": "夫妇",
   "py": "fū fù",
   "art": "couple",
-  "enc": "Look at the couple — you did it!",
-  "enc_cn": "看看夫妇——你做到啦！",
+  "enc": "What a pair: you and winning, the perfect couple!",
+  "enc_cn": "你和胜利真是天生一对！",
   "au_new": 0
  },
  {
@@ -1219,8 +1219,8 @@
   "cn": "覆盖",
   "py": "fù gài",
   "art": "cover",
-  "enc": "You cover, you win — amazing!",
-  "enc_cn": "你覆盖，你就赢——太厉害啦！",
+  "enc": "You cover the whole board — no word escapes you!",
+  "enc_cn": "整个棋盘都被你覆盖——没一个词逃得掉！",
   "au_new": 0
  },
  {
@@ -1231,8 +1231,8 @@
   "cn": "荒唐的",
   "py": "huāng táng de",
   "art": "crazy",
-  "enc": "Crazy work — you did it!",
-  "enc_cn": "荒唐的的表现——你做到啦！",
+  "enc": "Crazy good! This level never stood a chance!",
+  "enc_cn": "好得离谱！这个关根本不是你的对手！",
   "au_new": 0
  },
  {
@@ -1243,8 +1243,8 @@
   "cn": "有创造力的",
   "py": "yǒu chuàng zào lì de",
   "art": "creative",
-  "enc": "You are so creative — keep going!",
-  "enc_cn": "你真有创造力的——继续加油！",
+  "enc": "What a creative mind — you make words dance!",
+  "enc_cn": "多有创造力的脑袋——你让单词跳起舞来！",
   "au_new": 0
  },
  {
@@ -1255,8 +1255,8 @@
   "cn": "赊购",
   "py": "shē gòu",
   "art": "credit",
-  "enc": "Wow, what a great credit win!",
-  "enc_cn": "哇，赊购大胜利！",
+  "enc": "Credit this win to your hard practice — paid in full!",
+  "enc_cn": "这场胜利记在练习账上——已全额付清！",
   "au_new": 0
  },
  {
@@ -1291,8 +1291,8 @@
   "cn": "穿过",
   "py": "chuān guò",
   "art": "cross",
-  "enc": "Cross like a champion!",
-  "enc_cn": "像冠军一样穿过吧！",
+  "enc": "You cross every level like a bridge master!",
+  "enc_cn": "你像过桥高手一样闯过每一关！",
   "au_new": 0
  },
  {
@@ -1303,8 +1303,8 @@
   "cn": "人群",
   "py": "rén qún",
   "art": "crowd",
-  "enc": "You and the crowd are best friends now!",
-  "enc_cn": "你和人群现在是好朋友啦！",
+  "enc": "The imaginary crowd roars: 'Champion! Champion!'",
+  "enc_cn": "欢呼人群沸腾了：「冠军！冠军！」",
   "au_new": 0
  },
  {
@@ -1315,8 +1315,8 @@
   "cn": "拥挤的",
   "py": "yōng jǐ de",
   "art": "crowded",
-  "enc": "Amazing! So crowded!",
-  "enc_cn": "太棒啦！真拥挤的！",
+  "enc": "Your trophy shelf is getting crowded — nice work!",
+  "enc_cn": "你的奖杯架都要挤满啦——干得漂亮！",
   "au_new": 0
  },
  {
@@ -1339,8 +1339,8 @@
   "cn": "橱柜",
   "py": "chú guì",
   "art": "cupboard",
-  "enc": "The cupboard loves a smart kid like you!",
-  "enc_cn": "橱柜喜欢像你这样聪明的孩子！",
+  "enc": "Your head is a cupboard full of word treasures!",
+  "enc_cn": "你的脑袋是一个装满单词宝贝的橱柜！",
   "au_new": 0
  },
  {
@@ -1351,8 +1351,8 @@
   "cn": "卷曲的",
   "py": "juǎn qū de",
   "art": "curly",
-  "enc": "Curly work — you did it!",
-  "enc_cn": "卷曲的的表现——你做到啦！",
+  "enc": "Curly or straight, your path always leads to wins!",
+  "enc_cn": "路不管是弯是直，终点都是胜利！",
   "au_new": 0
  },
  {
@@ -1363,8 +1363,8 @@
   "cn": "循环",
   "py": "xún huán",
   "art": "cycle",
-  "enc": "Look at the cycle — you did it!",
-  "enc_cn": "看看循环——你做到啦！",
+  "enc": "Win, learn, repeat — your champion cycle never stops!",
+  "enc_cn": "赢、学、再来——你的冠军循环停不下来！",
   "au_new": 0
  },
  {
@@ -1423,8 +1423,8 @@
   "cn": "交易",
   "py": "jiāo yì",
   "art": "deal",
-  "enc": "Deal like a champion!",
-  "enc_cn": "像冠军一样交易吧！",
+  "enc": "Deal yourself another win — you are great at this!",
+  "enc_cn": "再给自己发一场胜利——你最擅长这个啦！",
   "au_new": 0
  },
  {
@@ -1447,8 +1447,8 @@
   "cn": "决定",
   "py": "jué dìng",
   "art": "decision",
-  "enc": "Look at the decision — you did it!",
-  "enc_cn": "看看决定——你做到啦！",
+  "enc": "The smartest decision today: keep playing like you!",
+  "enc_cn": "今天最聪明的决定：像你这样坚持玩下去！",
   "au_new": 0
  },
  {
@@ -1483,8 +1483,8 @@
   "cn": "学位",
   "py": "xué wèi",
   "art": "degree",
-  "enc": "The degree loves a smart kid like you!",
-  "enc_cn": "学位喜欢像你这样聪明的孩子！",
+  "enc": "At this speed you will earn a word degree!",
+  "enc_cn": "照这个速度，你能拿下单词学位！",
   "au_new": 0
  },
  {
@@ -1495,8 +1495,8 @@
   "cn": "牙医",
   "py": "yá yī",
   "art": "dentist",
-  "enc": "A big high-five from the dentist!",
-  "enc_cn": "牙医和你击个掌！",
+  "enc": "Even the dentist will smile at your bright win!",
+  "enc_cn": "连牙医都会为你的胜利咧嘴笑！",
   "au_new": 0
  },
  {
@@ -1507,8 +1507,8 @@
   "cn": "部门",
   "py": "bù mén",
   "art": "department",
-  "enc": "The department loves a smart kid like you!",
-  "enc_cn": "部门喜欢像你这样聪明的孩子！",
+  "enc": "The win department reports: you are the star!",
+  "enc_cn": "胜利部门刚发通告：你是最棒的！",
   "au_new": 0
  },
  {
@@ -1531,8 +1531,8 @@
   "cn": "沙漠",
   "py": "shā mò",
   "art": "desert",
-  "enc": "Wow, what a great desert win!",
-  "enc_cn": "哇，沙漠大胜利！",
+  "enc": "You crossed the desert of hard words without a drop of sweat!",
+  "enc_cn": "困难单词的沙漠，你一滴汗都没流就穿过去啦！",
   "au_new": 0
  },
  {
@@ -1543,8 +1543,8 @@
   "cn": "设计师",
   "py": "shè jì shī",
   "art": "designer",
-  "enc": "You and the designer are best friends now!",
-  "enc_cn": "你和设计师现在是好朋友啦！",
+  "enc": "You design your wins step by step — great designer!",
+  "enc_cn": "你一步一步设计出胜利——了不起的设计师！",
   "au_new": 0
  },
  {
@@ -1555,8 +1555,8 @@
   "cn": "餐后甜点",
   "py": "cān hòu tián diǎn",
   "art": "dessert",
-  "enc": "Look at the dessert — you did it!",
-  "enc_cn": "看看餐后甜点——你做到啦！",
+  "enc": "This win is sweeter than your favorite dessert!",
+  "enc_cn": "这场胜利比你最爱的甜点还甜！",
   "au_new": 0
  },
  {
@@ -1579,8 +1579,8 @@
   "cn": "警探",
   "py": "jǐng tàn",
   "art": "detective",
-  "enc": "You and the detective are best friends now!",
-  "enc_cn": "你和警探现在是好朋友啦！",
+  "enc": "Sharp detective! You found every matching pair!",
+  "enc_cn": "好个机灵警探！每对卡都被你找出来啦！",
   "au_new": 0
  },
  {
@@ -1591,8 +1591,8 @@
   "cn": "发展",
   "py": "fā zhǎn",
   "art": "develop",
-  "enc": "You develop, you win — amazing!",
-  "enc_cn": "你发展，你就赢——太厉害啦！",
+  "enc": "Keep going — your skills develop faster every day!",
+  "enc_cn": "继续加油——你的本领一天比一天强！",
   "au_new": 0
  },
  {
@@ -1603,8 +1603,8 @@
   "cn": "装置",
   "py": "zhuāng zhì",
   "art": "device",
-  "enc": "Look at the device — you did it!",
-  "enc_cn": "看看装置——你做到啦！",
+  "enc": "No device is smarter than a kid who just won!",
+  "enc_cn": "再聪明的机器也比不上刚赢一场的孩子！",
   "au_new": 0
  },
  {
@@ -1615,8 +1615,8 @@
   "cn": "日记",
   "py": "rì jì",
   "art": "diary",
-  "enc": "You and the diary are best friends now!",
-  "enc_cn": "你和日记现在是好朋友啦！",
+  "enc": "Write it in your diary: today, level cleared!",
+  "enc_cn": "在日记里记下：今天，又通关啦！",
   "au_new": 0
  },
  {
@@ -1639,8 +1639,8 @@
   "cn": "数字技术的",
   "py": "shù zì jì shù de",
   "art": "digital",
-  "enc": "You are so digital — keep going!",
-  "enc_cn": "你真数字技术的——继续加油！",
+  "enc": "You master digital words like a digital wizard!",
+  "enc_cn": "你玩转数字词，像个数字小巫师！",
   "au_new": 0
  },
  {
@@ -1651,8 +1651,8 @@
   "cn": "直接的",
   "py": "zhí jiē de",
   "art": "direct",
-  "enc": "You are so direct — keep going!",
-  "enc_cn": "你真直接的——继续加油！",
+  "enc": "Direct and brave — you went straight to the win!",
+  "enc_cn": "直接又勇敢——你直奔胜利而去！",
   "au_new": 0
  },
  {
@@ -1663,8 +1663,8 @@
   "cn": "方向",
   "py": "fāng xiàng",
   "art": "direction",
-  "enc": "A big high-five from the direction!",
-  "enc_cn": "方向和你击个掌！",
+  "enc": "You always pick the right direction — forward!",
+  "enc_cn": "你总能选对方向——一路向前！",
   "au_new": 0
  },
  {
@@ -1675,8 +1675,8 @@
   "cn": "主管",
   "py": "zhǔ guǎn",
   "art": "director",
-  "enc": "The director loves a smart kid like you!",
-  "enc_cn": "主管喜欢像你这样聪明的孩子！",
+  "enc": "You are the director here — and the star player too!",
+  "enc_cn": "这里你说了算——你还是主角明星！",
   "au_new": 0
  },
  {
@@ -1723,8 +1723,8 @@
   "cn": "发现",
   "py": "fā xiàn",
   "art": "discover",
-  "enc": "You discover, you win — amazing!",
-  "enc_cn": "你发现，你就赢——太厉害啦！",
+  "enc": "What did you discover this time? Another win!",
+  "enc_cn": "这次你又发现了什么？又一场胜利！",
   "au_new": 0
  },
  {
@@ -1735,8 +1735,8 @@
   "cn": "发现",
   "py": "fā xiàn",
   "art": "discovery",
-  "enc": "Look at the discovery — you did it!",
-  "enc_cn": "看看发现——你做到啦！",
+  "enc": "Today's great discovery: you are really good!",
+  "enc_cn": "今天的重大发现：你真的很厉害！",
   "au_new": 0
  },
  {
@@ -1747,8 +1747,8 @@
   "cn": "讨论",
   "py": "tǎo lùn",
   "art": "discussion",
-  "enc": "Look at the discussion — you did it!",
-  "enc_cn": "看看讨论——你做到啦！",
+  "enc": "After much discussion, we agree: you are the best!",
+  "enc_cn": "经过热烈讨论，大家一致同意：你最棒！",
   "au_new": 0
  },
  {
@@ -1771,8 +1771,8 @@
   "cn": "距离",
   "py": "jù lí",
   "art": "distance",
-  "enc": "You and the distance are best friends now!",
-  "enc_cn": "你和距离现在是好朋友啦！",
+  "enc": "No distance is too long for a champion like you!",
+  "enc_cn": "对你这样的冠军来说，距离从来不是问题！",
   "au_new": 0
  },
  {
@@ -1795,8 +1795,8 @@
   "cn": "文件",
   "py": "wén jiàn",
   "art": "document",
-  "enc": "Wow, what a great document win!",
-  "enc_cn": "哇，文件大胜利！",
+  "enc": "File this win in your champion documents!",
+  "enc_cn": "把这场胜利归档进你的冠军文件夹！",
   "au_new": 0
  },
  {
@@ -1819,8 +1819,8 @@
   "cn": "下载",
   "py": "xià zài",
   "art": "download",
-  "enc": "Ready, set, download!",
-  "enc_cn": "预备——下载！",
+  "enc": "Download complete: one more win stored in your brain!",
+  "enc_cn": "下载完成：又一场胜利存进大脑！",
   "au_new": 0
  },
  {
@@ -1831,8 +1831,8 @@
   "cn": "戏剧",
   "py": "xì jù",
   "art": "drama",
-  "enc": "A big high-five from the drama!",
-  "enc_cn": "戏剧和你击个掌！",
+  "enc": "What a drama — and you are the winning hero!",
+  "enc_cn": "多精彩的一出戏——赢家主角就是你！",
   "au_new": 0
  },
  {
@@ -1843,8 +1843,8 @@
   "cn": "图画",
   "py": "tú huà",
   "art": "drawing",
-  "enc": "The drawing says: well done, champion!",
-  "enc_cn": "图画说：干得好，冠军！",
+  "enc": "Your win deserves a gold star drawing!",
+  "enc_cn": "这场胜利值得画上一颗金星！",
   "au_new": 0
  },
  {
@@ -1855,8 +1855,8 @@
   "cn": "梦",
   "py": "mèng",
   "art": "dream",
-  "enc": "Wow, what a great dream win!",
-  "enc_cn": "哇，梦大胜利！",
+  "enc": "You dream big and win big — keep going!",
+  "enc_cn": "你敢做梦也敢赢——继续加油！",
   "au_new": 0
  },
  {
@@ -1867,8 +1867,8 @@
   "cn": "驾驶",
   "py": "jià shǐ",
   "art": "driving",
-  "enc": "Wow, what a great driving win!",
-  "enc_cn": "哇，驾驶大胜利！",
+  "enc": "You keep driving forward — no level slows you down!",
+  "enc_cn": "你一路勇往直前——没有关卡拖得住你！",
   "au_new": 0
  },
  {
@@ -1915,8 +1915,8 @@
   "cn": "挣得",
   "py": "zhēng dé",
   "art": "earn",
-  "enc": "Earn like a champion!",
-  "enc_cn": "像冠军一样挣得吧！",
+  "enc": "You earn every win with honest practice!",
+  "enc_cn": "你的每场胜利都是认真练出来的！",
   "au_new": 0
  },
  {
@@ -1927,8 +1927,8 @@
   "cn": "地球",
   "py": "dì qiú",
   "art": "earth",
-  "enc": "The earth says: well done, champion!",
-  "enc_cn": "地球说：干得好，冠军！",
+  "enc": "The best player on Earth? Right here, that's you!",
+  "enc_cn": "地球上最棒的玩家？就在这里——是你！",
   "au_new": 0
  },
  {
@@ -1951,8 +1951,8 @@
   "cn": "教育",
   "py": "jiào yù",
   "art": "education",
-  "enc": "The education loves a smart kid like you!",
-  "enc_cn": "教育喜欢像你这样聪明的孩子！",
+  "enc": "You turn every game into your own education!",
+  "enc_cn": "你把每场游戏都变成自己的课堂！",
   "au_new": 0
  },
  {
@@ -1963,8 +1963,8 @@
   "cn": "影响",
   "py": "yǐng xiǎng",
   "art": "effect",
-  "enc": "You and the effect are best friends now!",
-  "enc_cn": "你和影响现在是好朋友啦！",
+  "enc": "One more win — that is the effect of practice!",
+  "enc_cn": "又赢一场——这就是练习的魔力！",
   "au_new": 0
  },
  {
@@ -1987,8 +1987,8 @@
   "cn": "电的",
   "py": "diàn de",
   "art": "electric",
-  "enc": "Amazing! So electric!",
-  "enc_cn": "太棒啦！真电的！",
+  "enc": "Your smile is electric — it lights the whole game!",
+  "enc_cn": "你的笑容带电——点亮了整个游戏！",
   "au_new": 0
  },
  {
@@ -1999,8 +1999,8 @@
   "cn": "电的",
   "py": "diàn de",
   "art": "electrical",
-  "enc": "Electrical work — you did it!",
-  "enc_cn": "电的的表现——你做到啦！",
+  "enc": "Your brain is an electrical power station — full power!",
+  "enc_cn": "你的大脑像电站一样——电力全开！",
   "au_new": 0
  },
  {
@@ -2011,8 +2011,8 @@
   "cn": "电",
   "py": "diàn",
   "art": "electricity",
-  "enc": "You and the electricity are best friends now!",
-  "enc_cn": "你和电现在是好朋友啦！",
+  "enc": "You have the electricity of a hundred light bulbs!",
+  "enc_cn": "你有一百个灯泡那么亮的能量！",
   "au_new": 0
  },
  {
@@ -2023,8 +2023,8 @@
   "cn": "电子的",
   "py": "diàn zi de",
   "art": "electronic",
-  "enc": "You are so electronic — keep going!",
-  "enc_cn": "你真电子的——继续加油！",
+  "enc": "Even clever electronic gadgets lose to your brain!",
+  "enc_cn": "再聪明的电子产品也比不上你的脑袋！",
   "au_new": 0
  },
  {
@@ -2047,8 +2047,8 @@
   "cn": "雇员",
   "py": "gù yuán",
   "art": "employee",
-  "enc": "Look at the employee — you did it!",
-  "enc_cn": "看看雇员——你做到啦！",
+  "enc": "Best employee award goes to: you, word collector!",
+  "enc_cn": "最佳员工奖颁给你——单词收藏家！",
   "au_new": 0
  },
  {
@@ -2059,8 +2059,8 @@
   "cn": "雇主",
   "py": "gù zhǔ",
   "art": "employer",
-  "enc": "A big high-five from the employer!",
-  "enc_cn": "雇主和你击个掌！",
+  "enc": "Any employer would be lucky to have a winner like you!",
+  "enc_cn": "谁雇到你这样的赢家都是好运气！",
   "au_new": 0
  },
  {
@@ -2083,8 +2083,8 @@
   "cn": "结尾",
   "py": "jié wěi",
   "art": "ending",
-  "enc": "Wow, what a great ending win!",
-  "enc_cn": "哇，结尾大胜利！",
+  "enc": "What a happy ending — you cleared the level!",
+  "enc_cn": "多圆满的结局——你通关啦！",
   "au_new": 0
  },
  {
@@ -2095,8 +2095,8 @@
   "cn": "精力",
   "py": "jīng lì",
   "art": "energy",
-  "enc": "The energy loves a smart kid like you!",
-  "enc_cn": "精力喜欢像你这样聪明的孩子！",
+  "enc": "You have the energy of ten champions combined!",
+  "enc_cn": "你有十个冠军加在一起的精力！",
   "au_new": 0
  },
  {
@@ -2107,8 +2107,8 @@
   "cn": "发动机",
   "py": "fā dòng jī",
   "art": "engine",
-  "enc": "Look at the engine — you did it!",
-  "enc_cn": "看看发动机——你做到啦！",
+  "enc": "Your word engine runs at full speed — vroom!",
+  "enc_cn": "你的词语发动机全速运转——呜呜！",
   "au_new": 0
  },
  {
@@ -2119,8 +2119,8 @@
   "cn": "工程师",
   "py": "gōng chéng shī",
   "art": "engineer",
-  "enc": "Wow, what a great engineer win!",
-  "enc_cn": "哇，工程师大胜利！",
+  "enc": "You engineer victories like a true builder!",
+  "enc_cn": "你像真正的工程师一样造出胜利！",
   "au_new": 0
  },
  {
@@ -2131,8 +2131,8 @@
   "cn": "巨大的",
   "py": "jù dà de",
   "art": "enormous",
-  "enc": "Amazing! So enormous!",
-  "enc_cn": "太棒啦！真巨大的！",
+  "enc": "Enormous win! This level never stood a chance!",
+  "enc_cn": "特大的胜利！这个关根本不是对手！",
   "au_new": 0
  },
  {
@@ -2143,8 +2143,8 @@
   "cn": "进入",
   "py": "jìn rù",
   "art": "enter",
-  "enc": "Enter like a champion!",
-  "enc_cn": "像冠军一样进入吧！",
+  "enc": "You enter every level like a fearless explorer!",
+  "enc_cn": "你像无畏的探险家一样闯进每一关！",
   "au_new": 0
  },
  {
@@ -2155,8 +2155,8 @@
   "cn": "自然环境",
   "py": "zì rán huán jìng",
   "art": "environment",
-  "enc": "Wow, what a great environment win!",
-  "enc_cn": "哇，自然环境大胜利！",
+  "enc": "You make any environment brighter just by winning!",
+  "enc_cn": "只要你赢，任何环境都亮起来！",
   "au_new": 0
  },
  {
@@ -2167,8 +2167,8 @@
   "cn": "设备",
   "py": "shè bèi",
   "art": "equipment",
-  "enc": "Look at the equipment — you did it!",
-  "enc_cn": "看看设备——你做到啦！",
+  "enc": "Your best equipment is your focus — fully loaded!",
+  "enc_cn": "你最好的装备就是专心——已经满载！",
   "au_new": 0
  },
  {
@@ -2203,8 +2203,8 @@
   "cn": "论说文",
   "py": "lùn shuō wén",
   "art": "essay",
-  "enc": "You and the essay are best friends now!",
-  "enc_cn": "你和论说文现在是好朋友啦！",
+  "enc": "Your wins could fill a whole essay — page one today!",
+  "enc_cn": "你的胜利能写满一篇论说文——今天是第一页！",
   "au_new": 0
  },
  {
@@ -2239,8 +2239,8 @@
   "cn": "证据",
   "py": "zhèng jù",
   "art": "evidence",
-  "enc": "A big high-five from the evidence!",
-  "enc_cn": "证据和你击个掌！",
+  "enc": "The evidence is clear: you are a word champion!",
+  "enc_cn": "证据确凿：你就是单词冠军！",
   "au_new": 0
  },
  {
@@ -2251,8 +2251,8 @@
   "cn": "精确的",
   "py": "jīng què de",
   "art": "exact",
-  "enc": "You are so exact — keep going!",
-  "enc_cn": "你真精确的——继续加油！",
+  "enc": "Exact match, exact win — nothing slips past you!",
+  "enc_cn": "精确配对，精准获胜——谁都骗不过你！",
   "au_new": 0
  },
  {
@@ -2275,8 +2275,8 @@
   "cn": "极好的",
   "py": "jí hǎo de",
   "art": "excellent",
-  "enc": "Excellent work — you did it!",
-  "enc_cn": "极好的的表现——你做到啦！",
+  "enc": "Excellent! This level just met its master!",
+  "enc_cn": "太出色了！这个关遇上主人啦！",
   "au_new": 0
  },
  {
@@ -2323,8 +2323,8 @@
   "cn": "经验",
   "py": "jīng yàn",
   "art": "experience",
-  "enc": "The experience loves a smart kid like you!",
-  "enc_cn": "经验喜欢像你这样聪明的孩子！",
+  "enc": "Every game adds experience — and experience wins!",
+  "enc_cn": "每场游戏都在攒经验——经验就是胜利！",
   "au_new": 0
  },
  {
@@ -2335,8 +2335,8 @@
   "cn": "实验",
   "py": "shí yàn",
   "art": "experiment",
-  "enc": "You and the experiment are best friends now!",
-  "enc_cn": "你和实验现在是好朋友啦！",
+  "enc": "This experiment is a success: practice makes you win!",
+  "enc_cn": "实验成功：练习让你赢啦！",
   "au_new": 0
  },
  {
@@ -2347,8 +2347,8 @@
   "cn": "专家",
   "py": "zhuān jiā",
   "art": "expert",
-  "enc": "The expert says: well done, champion!",
-  "enc_cn": "专家说：干得好，冠军！",
+  "enc": "Word expert at work — stand back and admire!",
+  "enc_cn": "单词专家正在营业——请围观点赞！",
   "au_new": 0
  },
  {
@@ -2359,8 +2359,8 @@
   "cn": "解释",
   "py": "jiě shì",
   "art": "explanation",
-  "enc": "Wow, what a great explanation win!",
-  "enc_cn": "哇，解释大胜利！",
+  "enc": "No explanation needed — everyone can see you are great!",
+  "enc_cn": "不需要解释——谁都看得出你真棒！",
   "au_new": 0
  },
  {
@@ -2371,8 +2371,8 @@
   "cn": "表达",
   "py": "biǎo dá",
   "art": "express",
-  "enc": "Express like a champion!",
-  "enc_cn": "像冠军一样表达吧！",
+  "enc": "You express yourself like a little poet!",
+  "enc_cn": "你表达自己的想法，像个小诗人！",
   "au_new": 0
  },
  {
@@ -2383,8 +2383,8 @@
   "cn": "表达",
   "py": "biǎo dá",
   "art": "expression",
-  "enc": "Look at the expression — you did it!",
-  "enc_cn": "看看表达——你做到啦！",
+  "enc": "That winning expression suits you — wear it always!",
+  "enc_cn": "这副胜利的表情真适合你——一直戴着吧！",
   "au_new": 0
  },
  {
@@ -2395,8 +2395,8 @@
   "cn": "极度的",
   "py": "jí dù de",
   "art": "extreme",
-  "enc": "Amazing! So extreme!",
-  "enc_cn": "太棒啦！真极度的！",
+  "enc": "You have extreme speed and extreme smarts!",
+  "enc_cn": "你有超快的速度和超强的智慧！",
   "au_new": 0
  },
  {
@@ -2419,8 +2419,8 @@
   "cn": "因素",
   "py": "yīn sù",
   "art": "factor",
-  "enc": "You and the factor are best friends now!",
-  "enc_cn": "你和因素现在是好朋友啦！",
+  "enc": "The secret factor of your wins: you never give up!",
+  "enc_cn": "你胜利的秘诀因子：从不放弃！",
   "au_new": 0
  },
  {
@@ -2431,8 +2431,8 @@
   "cn": "工厂",
   "py": "gōng chǎng",
   "art": "factory",
-  "enc": "The factory says: well done, champion!",
-  "enc_cn": "工厂说：干得好，冠军！",
+  "enc": "Your head is a word factory — today's output: one win!",
+  "enc_cn": "你的脑袋是单词工厂——今日产量：胜利一场！",
   "au_new": 0
  },
  {
@@ -2455,8 +2455,8 @@
   "cn": "公平的",
   "py": "gōng píng de",
   "art": "fair",
-  "enc": "Fair work — you did it!",
-  "enc_cn": "公平的的表现——你做到啦！",
+  "enc": "Fair play, fair win — you earned it honestly!",
+  "enc_cn": "公平地玩，公平地赢——这份胜利问心无愧！",
   "au_new": 0
  },
  {
@@ -2467,8 +2467,8 @@
   "cn": "迷",
   "py": "mí",
   "art": "fan",
-  "enc": "You and the fan are best friends now!",
-  "enc_cn": "你和迷现在是好朋友啦！",
+  "enc": "Your number one fan here: me — you were amazing!",
+  "enc_cn": "你的头号粉丝在这里：我——你太棒啦！",
   "au_new": 0
  },
  {
@@ -2479,8 +2479,8 @@
   "cn": "农业",
   "py": "nóng yè",
   "art": "farming",
-  "enc": "The farming loves a smart kid like you!",
-  "enc_cn": "农业喜欢像你这样聪明的孩子！",
+  "enc": "Your word farming skill grows win after win!",
+  "enc_cn": "你的单词农耕本领一茬一茬收胜利！",
   "au_new": 0
  },
  {
@@ -2491,8 +2491,8 @@
   "cn": "时尚",
   "py": "shí shàng",
   "art": "fashion",
-  "enc": "Look at the fashion — you did it!",
-  "enc_cn": "看看时尚——你做到啦！",
+  "enc": "Winning never goes out of fashion — especially yours!",
+  "enc_cn": "赢永远不会过时——尤其是你赢！",
   "au_new": 0
  },
  {
@@ -2515,8 +2515,8 @@
   "cn": "特点",
   "py": "tè diǎn",
   "art": "feature",
-  "enc": "The feature says: well done, champion!",
-  "enc_cn": "特点说：干得好，冠军！",
+  "enc": "Your best feature: you never stop trying!",
+  "enc_cn": "你最大的特点：从不停止尝试！",
   "au_new": 0
  },
  {
@@ -2527,8 +2527,8 @@
   "cn": "喂养",
   "py": "wèi yǎng",
   "art": "feed",
-  "enc": "Ready, set, feed!",
-  "enc_cn": "预备——喂养！",
+  "enc": "You feed your brain new words every single day!",
+  "enc_cn": "你每天都在给大脑喂新单词！",
   "au_new": 0
  },
  {
@@ -2563,8 +2563,8 @@
   "cn": "田地",
   "py": "tián dì",
   "art": "field",
-  "enc": "Look at the field — you did it!",
-  "enc_cn": "看看田地——你做到啦！",
+  "enc": "Your word field is full of gold — harvest time!",
+  "enc_cn": "你的词语田地金灿灿——到了丰收的时候！",
   "au_new": 0
  },
  {
@@ -2575,8 +2575,8 @@
   "cn": "打架",
   "py": "dǎ jià",
   "art": "fight",
-  "enc": "Fight like a champion!",
-  "enc_cn": "像冠军一样打架吧！",
+  "enc": "You fight for every word like a true champion!",
+  "enc_cn": "你像真冠军一样为每个单词而战！",
   "au_new": 0
  },
  {
@@ -2587,8 +2587,8 @@
   "cn": "数字",
   "py": "shù zì",
   "art": "figure",
-  "enc": "Look at the figure — you did it!",
-  "enc_cn": "看看数字——你做到啦！",
+  "enc": "Your win figures keep climbing — what numbers!",
+  "enc_cn": "你的胜利数字一路攀升——厉害了！",
   "au_new": 0
  },
  {
@@ -2611,8 +2611,8 @@
   "cn": "手指",
   "py": "shǒu zhǐ",
   "art": "finger",
-  "enc": "Wow, what a great finger win!",
-  "enc_cn": "哇，手指大胜利！",
+  "enc": "Your quick fingers never miss a match!",
+  "enc_cn": "你的小手指点卡从不出错！",
   "au_new": 0
  },
  {
@@ -2635,8 +2635,8 @@
   "cn": "钓鱼",
   "py": "diào yú",
   "art": "fishing",
-  "enc": "Look at the fishing — you did it!",
-  "enc_cn": "看看钓鱼——你做到啦！",
+  "enc": "Fishing for words? You caught them all!",
+  "enc_cn": "钓单词啦？你把它们一网打尽！",
   "au_new": 0
  },
  {
@@ -2659,8 +2659,8 @@
   "cn": "修理",
   "py": "xiū lǐ",
   "art": "fix",
-  "enc": "You fix, you win — amazing!",
-  "enc_cn": "你修理，你就赢——太厉害啦！",
+  "enc": "You can fix any mistake — that is how champions win!",
+  "enc_cn": "你能修好每个错误——冠军就是这么赢的！",
   "au_new": 0
  },
  {
@@ -2695,8 +2695,8 @@
   "cn": "集中注意力",
   "py": "jí zhōng zhù yì lì",
   "art": "focus",
-  "enc": "Ready, set, focus!",
-  "enc_cn": "预备——集中注意力！",
+  "enc": "Full focus, full speed, full win — well done!",
+  "enc_cn": "全神贯注，全速前进，大获全胜！",
   "au_new": 0
  },
  {
@@ -2731,8 +2731,8 @@
   "cn": "森林",
   "py": "sēn lín",
   "art": "forest",
-  "enc": "Wow, what a great forest win!",
-  "enc_cn": "哇，森林大胜利！",
+  "enc": "You explore the word forest and win every trail!",
+  "enc_cn": "你闯进单词森林，赢下每一条小路！",
   "au_new": 0
  },
  {
@@ -2743,8 +2743,8 @@
   "cn": "餐叉",
   "py": "cān chā",
   "art": "fork",
-  "enc": "The fork loves a smart kid like you!",
-  "enc_cn": "餐叉喜欢像你这样聪明的孩子！",
+  "enc": "Fork in hand, you ate this level for dinner!",
+  "enc_cn": "叉子一举，这个关被你当晚饭吃掉啦！",
   "au_new": 0
  },
  {
@@ -2755,8 +2755,8 @@
   "cn": "正式的",
   "py": "zhèng shì de",
   "art": "formal",
-  "enc": "You are so formal — keep going!",
-  "enc_cn": "你真正式的——继续加油！",
+  "enc": "Formal announcement: you are officially amazing!",
+  "enc_cn": "正式宣布：你正式地了不起！",
   "au_new": 0
  },
  {
@@ -2791,8 +2791,8 @@
   "cn": "新鲜的",
   "py": "xīn xiān de",
   "art": "fresh",
-  "enc": "You are so fresh — keep going!",
-  "enc_cn": "你真新鲜的——继续加油！",
+  "enc": "Fresh words, fresh wins — you are on fire!",
+  "enc_cn": "新鲜的词，新鲜的胜利——你火力全开！",
   "au_new": 0
  },
  {
@@ -2803,8 +2803,8 @@
   "cn": "冰箱",
   "py": "bīng xiāng",
   "art": "fridge",
-  "enc": "A big high-five from the fridge!",
-  "enc_cn": "冰箱和你击个掌！",
+  "enc": "Cool as a fridge, sharp as ice — you win!",
+  "enc_cn": "冰箱一样酷，冰块一样利——你赢啦！",
   "au_new": 0
  },
  {
@@ -2815,8 +2815,8 @@
   "cn": "青蛙",
   "py": "qīng wā",
   "art": "frog",
-  "enc": "The frog says: well done, champion!",
-  "enc_cn": "青蛙说：干得好，冠军！",
+  "enc": "You leap from win to win like a happy frog!",
+  "enc_cn": "你像开心的小青蛙，从一场胜利蹦向下一场！",
   "au_new": 0
  },
  {
@@ -2827,8 +2827,8 @@
   "cn": "家具",
   "py": "jiā jù",
   "art": "furniture",
-  "enc": "Look at the furniture — you did it!",
-  "enc_cn": "看看家具——你做到啦！",
+  "enc": "You placed every word like fine furniture — perfectly!",
+  "enc_cn": "你像摆放精致家具一样把每个词放得恰到好处！",
   "au_new": 0
  },
  {
@@ -2851,8 +2851,8 @@
   "cn": "画廊",
   "py": "huà láng",
   "art": "gallery",
-  "enc": "The gallery loves a smart kid like you!",
-  "enc_cn": "画廊喜欢像你这样聪明的孩子！",
+  "enc": "Your wins deserve a place in the gold gallery!",
+  "enc_cn": "你的胜利值得挂进金色画廊！",
   "au_new": 0
  },
  {
@@ -2887,8 +2887,8 @@
   "cn": "大门",
   "py": "dà mén",
   "art": "gate",
-  "enc": "You and the gate are best friends now!",
-  "enc_cn": "你和大门现在是好朋友啦！",
+  "enc": "Open the gate — the champion is coming through!",
+  "enc_cn": "大门打开——冠军来啦！",
   "au_new": 0
  },
  {
@@ -2911,8 +2911,8 @@
   "cn": "礼物",
   "py": "lǐ wù",
   "art": "gift",
-  "enc": "Look at the gift — you did it!",
-  "enc_cn": "看看礼物——你做到啦！",
+  "enc": "Every new word is a gift you unwrap with a win!",
+  "enc_cn": "每个新词都是你赢来的礼物！",
   "au_new": 0
  },
  {
@@ -2947,8 +2947,8 @@
   "cn": "金",
   "py": "jīn",
   "art": "gold",
-  "enc": "The gold loves a smart kid like you!",
-  "enc_cn": "金喜欢像你这样聪明的孩子！",
+  "enc": "Pure gold performance — this win shines!",
+  "enc_cn": "纯金表现——这场胜利闪闪发光！",
   "au_new": 0
  },
  {
@@ -2959,8 +2959,8 @@
   "cn": "高尔夫球运动",
   "py": "gāo ěr fū qiú yùn dòng",
   "art": "golf",
-  "enc": "The golf says: well done, champion!",
-  "enc_cn": "高尔夫球运动说：干得好，冠军！",
+  "enc": "One swing, one strike — you play words like golf!",
+  "enc_cn": "一杆进洞——你打单词像打高尔夫！",
   "au_new": 0
  },
  {
@@ -2971,8 +2971,8 @@
   "cn": "政府",
   "py": "zhèng fǔ",
   "art": "government",
-  "enc": "A big high-five from the government!",
-  "enc_cn": "政府和你击个掌！",
+  "enc": "The word kingdom's government honors you today!",
+  "enc_cn": "单词王国政府向你致敬！",
   "au_new": 0
  },
  {
@@ -2995,8 +2995,8 @@
   "cn": "客人",
   "py": "kè rén",
   "art": "guest",
-  "enc": "Look at the guest — you did it!",
-  "enc_cn": "看看客人——你做到啦！",
+  "enc": "Even as a guest, you play like the host — winner!",
+  "enc_cn": "哪怕做客人，你也玩得像主人——赢家！",
   "au_new": 0
  },
  {
@@ -3007,8 +3007,8 @@
   "cn": "导游",
   "py": "dǎo yóu",
   "art": "guide",
-  "enc": "The guide says: well done, champion!",
-  "enc_cn": "导游说：干得好，冠军！",
+  "enc": "You guide every word to its right place!",
+  "enc_cn": "你把每个词都领到自己的位置！",
   "au_new": 0
  },
  {
@@ -3031,8 +3031,8 @@
   "cn": "男人",
   "py": "nán rén",
   "art": "guy",
-  "enc": "Wow, what a great guy win!",
-  "enc_cn": "哇，男人大胜利！",
+  "enc": "Any guy in town would envy a win like yours!",
+  "enc_cn": "城里任何家伙都会羡慕你这场胜利！",
   "au_new": 0
  },
  {
@@ -3043,8 +3043,8 @@
   "cn": "习惯",
   "py": "xí guàn",
   "art": "habit",
-  "enc": "The habit says: well done, champion!",
-  "enc_cn": "习惯说：干得好，冠军！",
+  "enc": "Winning is your habit — and what a good one!",
+  "enc_cn": "赢已经成为你的习惯——还是个好习惯！",
   "au_new": 0
  },
  {
@@ -3055,8 +3055,8 @@
   "cn": "门厅",
   "py": "mén tīng",
   "art": "hall",
-  "enc": "You and the hall are best friends now!",
-  "enc_cn": "你和门厅现在是好朋友啦！",
+  "enc": "The hall of fame just added your name!",
+  "enc_cn": "名人堂里刚刚写上了你的名字！",
   "au_new": 0
  },
  {
@@ -3091,8 +3091,8 @@
   "cn": "心脏",
   "py": "xīn zàng",
   "art": "heart",
-  "enc": "The heart says: well done, champion!",
-  "enc_cn": "心脏说：干得好，冠军！",
+  "enc": "You played with all your heart — and won!",
+  "enc_cn": "你全心全意地玩——然后赢了！",
   "au_new": 0
  },
  {
@@ -3103,8 +3103,8 @@
   "cn": "热",
   "py": "rè",
   "art": "heat",
-  "enc": "The heat says: well done, champion!",
-  "enc_cn": "热说：干得好，冠军！",
+  "enc": "You turned up the heat — and this level melted!",
+  "enc_cn": "你火力一开——这个关融化啦！",
   "au_new": 0
  },
  {
@@ -3115,8 +3115,8 @@
   "cn": "沉重的",
   "py": "chén zhòng de",
   "art": "heavy",
-  "enc": "Heavy work — you did it!",
-  "enc_cn": "沉重的的表现——你做到啦！",
+  "enc": "Heavy words are no heavy burden for you!",
+  "enc_cn": "难词对你来说一点也不重！",
   "au_new": 0
  },
  {
@@ -3127,8 +3127,8 @@
   "cn": "高度",
   "py": "gāo dù",
   "art": "height",
-  "enc": "You and the height are best friends now!",
-  "enc_cn": "你和高度现在是好朋友啦！",
+  "enc": "You reach heights other players only dream of!",
+  "enc_cn": "你到达了别人做梦都想的高度！",
   "au_new": 0
  },
  {
@@ -3139,8 +3139,8 @@
   "cn": "有帮助的",
   "py": "yǒu bāng zhù de",
   "art": "helpful",
-  "enc": "You are so helpful — keep going!",
-  "enc_cn": "你真有帮助的——继续加油！",
+  "enc": "All that practice was helpful — another win!",
+  "enc_cn": "练习果然有用——又赢了一场！",
   "au_new": 0
  },
  {
@@ -3151,8 +3151,8 @@
   "cn": "英雄",
   "py": "yīng xióng",
   "art": "hero",
-  "enc": "The hero says: well done, champion!",
-  "enc_cn": "英雄说：干得好，冠军！",
+  "enc": "A true hero never quits — and neither do you!",
+  "enc_cn": "真英雄从不放弃——你也是！",
   "au_new": 0
  },
  {
@@ -3187,8 +3187,8 @@
   "cn": "隐藏",
   "py": "yǐn cáng",
   "art": "hide",
-  "enc": "Hide like a champion!",
-  "enc_cn": "像冠军一样隐藏吧！",
+  "enc": "No word can hide from your sharp eyes!",
+  "enc_cn": "没有单词能躲过你的火眼金睛！",
   "au_new": 0
  },
  {
@@ -3199,8 +3199,8 @@
   "cn": "远足",
   "py": "yuǎn zú",
   "art": "hike",
-  "enc": "You and the hike are best friends now!",
-  "enc_cn": "你和远足现在是好朋友啦！",
+  "enc": "What a hike — you climbed straight to the top!",
+  "enc_cn": "好一次远足——你一路爬到了山顶！",
   "au_new": 0
  },
  {
@@ -3223,8 +3223,8 @@
   "cn": "击打",
   "py": "jī dǎ",
   "art": "hit",
-  "enc": "I love the way you hit!",
-  "enc_cn": "我喜欢你击打的样子！",
+  "enc": "A perfect hit! Every card matched at once!",
+  "enc_cn": "完美一击！每张卡一次配对成功！",
   "au_new": 0
  },
  {
@@ -3235,8 +3235,8 @@
   "cn": "曲棍球",
   "py": "qū gùn qiú",
   "art": "hockey",
-  "enc": "A big high-five from the hockey!",
-  "enc_cn": "曲棍球和你击个掌！",
+  "enc": "You shoot words like hockey pucks — goal!",
+  "enc_cn": "你把单词当冰球射——进球啦！",
   "au_new": 0
  },
  {
@@ -3247,8 +3247,8 @@
   "cn": "洞",
   "py": "dòng",
   "art": "hole",
-  "enc": "The hole says: well done, champion!",
-  "enc_cn": "洞说：干得好，冠军！",
+  "enc": "Hole in one! This level is done in a blink!",
+  "enc_cn": "一杆进洞！这个关眨眼就通关！",
   "au_new": 0
  },
  {
@@ -3295,8 +3295,8 @@
   "cn": "识别",
   "py": "shí bié",
   "art": "identify",
-  "enc": "Ready, set, identify!",
-  "enc_cn": "预备——识别！",
+  "enc": "You identify every word at first glance!",
+  "enc_cn": "每个单词你一眼就认出来！",
   "au_new": 0
  },
  {
@@ -3331,8 +3331,8 @@
   "cn": "图像",
   "py": "tú xiàng",
   "art": "image",
-  "enc": "Wow, what a great image win!",
-  "enc_cn": "哇，图像大胜利！",
+  "enc": "The image of a champion: it looks just like you!",
+  "enc_cn": "冠军的样子——看，跟你一模一样！",
   "au_new": 0
  },
  {
@@ -3391,8 +3391,8 @@
   "cn": "增加",
   "py": "zēng jiā",
   "art": "increase",
-  "enc": "Increase like a champion!",
-  "enc_cn": "像冠军一样增加吧！",
+  "enc": "Watch your wins increase — higher and higher!",
+  "enc_cn": "看你的胜利不断增加——越来越高！",
   "au_new": 0
  },
  {
@@ -3439,8 +3439,8 @@
   "cn": "工业",
   "py": "gōng yè",
   "art": "industry",
-  "enc": "The industry says: well done, champion!",
-  "enc_cn": "工业说：干得好，冠军！",
+  "enc": "You work like a whole industry — nonstop wins!",
+  "enc_cn": "你一个人干活像一座工厂——胜利不停！",
   "au_new": 0
  },
  {
@@ -3475,8 +3475,8 @@
   "cn": "昆虫",
   "py": "kūn chóng",
   "art": "insect",
-  "enc": "The insect says: well done, champion!",
-  "enc_cn": "昆虫说：干得好，冠军！",
+  "enc": "Quick as an insect, you catch every word!",
+  "enc_cn": "你像小昆虫一样机灵，抓住每个单词！",
   "au_new": 0
  },
  {
@@ -3523,8 +3523,8 @@
   "cn": "指示",
   "py": "zhǐ shì",
   "art": "instruction",
-  "enc": "Look at the instruction — you did it!",
-  "enc_cn": "看看指示——你做到啦！",
+  "enc": "You followed every instruction — perfect play!",
+  "enc_cn": "每条指示你都照做——完美通关！",
   "au_new": 0
  },
  {
@@ -3535,8 +3535,8 @@
   "cn": "教练",
   "py": "jiào liàn",
   "art": "instructor",
-  "enc": "A big high-five from the instructor!",
-  "enc_cn": "教练和你击个掌！",
+  "enc": "Any instructor would say: 'Now that is talent!'",
+  "enc_cn": "任何教练都会说：「这才是天才！」",
   "au_new": 0
  },
  {
@@ -3547,8 +3547,8 @@
   "cn": "乐器",
   "py": "yuè qì",
   "art": "instrument",
-  "enc": "You and the instrument are best friends now!",
-  "enc_cn": "你和乐器现在是好朋友啦！",
+  "enc": "You play words like a fine instrument!",
+  "enc_cn": "你演奏单词，像演奏一件好乐器！",
   "au_new": 0
  },
  {
@@ -3559,8 +3559,8 @@
   "cn": "聪明的",
   "py": "cōng míng de",
   "art": "intelligent",
-  "enc": "Intelligent work — you did it!",
-  "enc_cn": "聪明的的表现——你做到啦！",
+  "enc": "Intelligent move after intelligent move — you win!",
+  "enc_cn": "一步聪明，又一步聪明——你赢啦！",
   "au_new": 0
  },
  {
@@ -3571,8 +3571,8 @@
   "cn": "国际的",
   "py": "guó jì de",
   "art": "international",
-  "enc": "You are so international — keep going!",
-  "enc_cn": "你真国际的——继续加油！",
+  "enc": "Your talent is international — world-class win!",
+  "enc_cn": "你的才华走向国际——世界级的胜利！",
   "au_new": 0
  },
  {
@@ -3583,8 +3583,8 @@
   "cn": "介绍",
   "py": "jiè shào",
   "art": "introduction",
-  "enc": "Look at the introduction — you did it!",
-  "enc_cn": "看看介绍——你做到啦！",
+  "enc": "No introduction needed — everyone knows you win!",
+  "enc_cn": "不用介绍——谁都知道你会赢！",
   "au_new": 0
  },
  {
@@ -3595,8 +3595,8 @@
   "cn": "发明",
   "py": "fā míng",
   "art": "invent",
-  "enc": "Ready, set, invent!",
-  "enc_cn": "预备——发明！",
+  "enc": "You invent new ways to win every day!",
+  "enc_cn": "你每天都在发明新的赢法！",
   "au_new": 0
  },
  {
@@ -3607,8 +3607,8 @@
   "cn": "发明物",
   "py": "fā míng wù",
   "art": "invention",
-  "enc": "The invention loves a smart kid like you!",
-  "enc_cn": "发明物喜欢像你这样聪明的孩子！",
+  "enc": "Your greatest invention: the winning smile!",
+  "enc_cn": "你最伟大的发明：胜利的微笑！",
   "au_new": 0
  },
  {
@@ -3619,8 +3619,8 @@
   "cn": "邀请",
   "py": "yāo qǐng",
   "art": "invitation",
-  "enc": "A big high-five from the invitation!",
-  "enc_cn": "邀请和你击个掌！",
+  "enc": "The next level sends you an invitation — come win!",
+  "enc_cn": "下一关向你发出邀请——来赢吧！",
   "au_new": 0
  },
  {
@@ -3631,8 +3631,8 @@
   "cn": "邀请",
   "py": "yāo qǐng",
   "art": "invite",
-  "enc": "You invite, you win — amazing!",
-  "enc_cn": "你邀请，你就赢——太厉害啦！",
+  "enc": "You invite success every time you play!",
+  "enc_cn": "你每次上场都在邀请成功！",
   "au_new": 0
  },
  {
@@ -3655,8 +3655,8 @@
   "cn": "一件物品",
   "py": "yī jiàn wù pǐn",
   "art": "item",
-  "enc": "Wow, what a great item win!",
-  "enc_cn": "哇，一件物品大胜利！",
+  "enc": "Every item on the board obeyed you — cleared!",
+  "enc_cn": "板上每件物品都听你的——通关！",
   "au_new": 0
  },
  {
@@ -3667,8 +3667,8 @@
   "cn": "它自己",
   "py": "tā zì jǐ",
   "art": "itself",
-  "enc": "The game itself says: you are great!",
-  "enc_cn": "游戏本尊都说：你真棒！",
+  "enc": "The game itself feels easier when you play!",
+  "enc_cn": "你一上场，游戏本身都变简单了！",
   "au_new": 1
  },
  {
@@ -3679,8 +3679,8 @@
   "cn": "果酱",
   "py": "guǒ jiàng",
   "art": "jam",
-  "enc": "Look at the jam — you did it!",
-  "enc_cn": "看看果酱——你做到啦！",
+  "enc": "You spread through this level like jam on toast!",
+  "enc_cn": "你像果酱涂面包一样，把整个关铺满啦！",
   "au_new": 0
  },
  {
@@ -3691,8 +3691,8 @@
   "cn": "爵士乐",
   "py": "jué shì yuè",
   "art": "jazz",
-  "enc": "You and the jazz are best friends now!",
-  "enc_cn": "你和爵士乐现在是好朋友啦！",
+  "enc": "You play this game like cool jazz — smooth!",
+  "enc_cn": "你玩这个游戏像爵士乐——行云流水！",
   "au_new": 0
  },
  {
@@ -3703,8 +3703,8 @@
   "cn": "珠宝",
   "py": "zhū bǎo",
   "art": "jewellery",
-  "enc": "A big high-five from the jewellery!",
-  "enc_cn": "珠宝和你击个掌！",
+  "enc": "Your wins are jewels — the finest jewellery!",
+  "enc_cn": "你的胜利都是宝石——最贵重的珠宝！",
   "au_new": 0
  },
  {
@@ -3715,8 +3715,8 @@
   "cn": "笑话",
   "py": "xiào huà",
   "art": "joke",
-  "enc": "Wow, what a great joke win!",
-  "enc_cn": "哇，笑话大胜利！",
+  "enc": "This level was no joke — and you still won!",
+  "enc_cn": "这个关可不是开玩笑的——你还是赢了！",
   "au_new": 0
  },
  {
@@ -3727,8 +3727,8 @@
   "cn": "新闻记者",
   "py": "xīn wén jì zhě",
   "art": "journalist",
-  "enc": "A big high-five from the journalist!",
-  "enc_cn": "新闻记者和你击个掌！",
+  "enc": "A journalist would headline this: 'Local kid wins big!'",
+  "enc_cn": "记者都会这样写头条：「本地小孩大获全胜！」",
   "au_new": 0
  },
  {
@@ -3739,8 +3739,8 @@
   "cn": "小孩",
   "py": "xiǎo hái",
   "art": "kid",
-  "enc": "Look at the kid — you did it!",
-  "enc_cn": "看看小孩——你做到啦！",
+  "enc": "No kid plays this well — you are one of a kind!",
+  "enc_cn": "没有哪个小孩玩得这么好——你独一无二！",
   "au_new": 0
  },
  {
@@ -3763,8 +3763,8 @@
   "cn": "国王",
   "py": "guó wáng",
   "art": "king",
-  "enc": "Wow, what a great king win!",
-  "enc_cn": "哇，国王大胜利！",
+  "enc": "Bow to the word king — that crown fits you!",
+  "enc_cn": "向单词国王鞠躬吧——王冠正适合你！",
   "au_new": 0
  },
  {
@@ -3775,8 +3775,8 @@
   "cn": "膝盖",
   "py": "xī gài",
   "art": "knee",
-  "enc": "Wow, what a great knee win!",
-  "enc_cn": "哇，膝盖大胜利！",
+  "enc": "Even your knees are jumping for joy — you won!",
+  "enc_cn": "连膝盖都在为胜利欢呼跳跃——你赢啦！",
   "au_new": 0
  },
  {
@@ -3799,8 +3799,8 @@
   "cn": "敲",
   "py": "qiāo",
   "art": "knock",
-  "enc": "Knock like a champion!",
-  "enc_cn": "像冠军一样敲吧！",
+  "enc": "You knock on every door — and every level opens!",
+  "enc_cn": "你敲开每一扇门——每一关都为你敞开！",
   "au_new": 0
  },
  {
@@ -3811,8 +3811,8 @@
   "cn": "知识",
   "py": "zhī shí",
   "art": "knowledge",
-  "enc": "Look at the knowledge — you did it!",
-  "enc_cn": "看看知识——你做到啦！",
+  "enc": "Your knowledge grows with every single win!",
+  "enc_cn": "你的知识随着每场胜利一起长大！",
   "au_new": 0
  },
  {
@@ -3823,8 +3823,8 @@
   "cn": "实验室",
   "py": "shí yàn shì",
   "art": "lab",
-  "enc": "You and the lab are best friends now!",
-  "enc_cn": "你和实验室现在是好朋友啦！",
+  "enc": "Word lab report: subject shows amazing progress!",
+  "enc_cn": "单词实验室报告：样本进步惊人！",
   "au_new": 0
  },
  {
@@ -3835,8 +3835,8 @@
   "cn": "女士",
   "py": "nǚ shì",
   "art": "lady",
-  "enc": "Look at the lady — you did it!",
-  "enc_cn": "看看女士——你做到啦！",
+  "enc": "Even the queen and every lady in the game cheer for you!",
+  "enc_cn": "连女王和游戏里的每位女士都为你欢呼！",
   "au_new": 0
  },
  {
@@ -3847,8 +3847,8 @@
   "cn": "湖",
   "py": "hú",
   "art": "lake",
-  "enc": "Wow, what a great lake win!",
-  "enc_cn": "哇，湖大胜利！",
+  "enc": "Deep as a lake, calm as water — you win!",
+  "enc_cn": "像湖水一样深、一样静——你赢啦！",
   "au_new": 0
  },
  {
@@ -3859,8 +3859,8 @@
   "cn": "灯",
   "py": "dēng",
   "art": "lamp",
-  "enc": "Look at the lamp — you did it!",
-  "enc_cn": "看看灯——你做到啦！",
+  "enc": "You light up this game like a bright lamp!",
+  "enc_cn": "你像一盏明灯，照亮整个游戏！",
   "au_new": 0
  },
  {
@@ -3871,8 +3871,8 @@
   "cn": "笔记本电脑",
   "py": "bǐ jì běn diàn nǎo",
   "art": "laptop",
-  "enc": "The laptop loves a smart kid like you!",
-  "enc_cn": "笔记本电脑喜欢像你这样聪明的孩子！",
+  "enc": "Even the fastest laptop cannot beat your brain!",
+  "enc_cn": "最快的笔记本电脑也比不过你的脑袋！",
   "au_new": 0
  },
  {
@@ -3883,8 +3883,8 @@
   "cn": "笑",
   "py": "xiào",
   "art": "laughter",
-  "enc": "The laughter loves a smart kid like you!",
-  "enc_cn": "笑喜欢像你这样聪明的孩子！",
+  "enc": "Your wins fill the house with laughter!",
+  "enc_cn": "你的胜利让全家笑声不断！",
   "au_new": 0
  },
  {
@@ -3895,8 +3895,8 @@
   "cn": "法律",
   "py": "fǎ lǜ",
   "art": "law",
-  "enc": "Look at the law — you did it!",
-  "enc_cn": "看看法律——你做到啦！",
+  "enc": "The first law of winning: practice like you do!",
+  "enc_cn": "胜利第一定律：像你这样坚持练习！",
   "au_new": 0
  },
  {
@@ -3907,8 +3907,8 @@
   "cn": "律师",
   "py": "lǜ shī",
   "art": "lawyer",
-  "enc": "Look at the lawyer — you did it!",
-  "enc_cn": "看看律师——你做到啦！",
+  "enc": "A lawyer would rest the case: the champion is you!",
+  "enc_cn": "律师都可以结案了：冠军就是你！",
   "au_new": 0
  },
  {
@@ -3931,8 +3931,8 @@
   "cn": "带领",
   "py": "dài lǐng",
   "art": "lead",
-  "enc": "Lead like a champion!",
-  "enc_cn": "像冠军一样带领吧！",
+  "enc": "You lead the way — and the whole game follows!",
+  "enc_cn": "你带路——整个游戏都跟着你走！",
   "au_new": 0
  },
  {
@@ -3943,8 +3943,8 @@
   "cn": "领导者",
   "py": "lǐng dǎo zhě",
   "art": "leader",
-  "enc": "You and the leader are best friends now!",
-  "enc_cn": "你和领导者现在是好朋友啦！",
+  "enc": "A true leader never leaves a word behind!",
+  "enc_cn": "真正的领队不会丢下任何一个单词！",
   "au_new": 0
  },
  {
@@ -3955,8 +3955,8 @@
   "cn": "学习",
   "py": "xué xí",
   "art": "learning",
-  "enc": "The learning loves a smart kid like you!",
-  "enc_cn": "学习喜欢像你这样聪明的孩子！",
+  "enc": "Learning with you looks easy — you make it fun!",
+  "enc_cn": "跟你一起学习真轻松——你把它变好玩了！",
   "au_new": 0
  },
  {
@@ -3979,8 +3979,8 @@
   "cn": "讲座",
   "py": "jiǎng zuò",
   "art": "lecture",
-  "enc": "Look at the lecture — you did it!",
-  "enc_cn": "看看讲座——你做到啦！",
+  "enc": "This level gave you a lecture — and you taught it back!",
+  "enc_cn": "这个关想给你上课——结果被你反过来教了一遍！",
   "au_new": 0
  },
  {
@@ -3991,8 +3991,8 @@
   "cn": "柠檬",
   "py": "níng méng",
   "art": "lemon",
-  "enc": "Wow, what a great lemon win!",
-  "enc_cn": "哇，柠檬大胜利！",
+  "enc": "No lemon days for you — only sweet wins!",
+  "enc_cn": "你的日子里没有酸柠檬——只有甜胜利！",
   "au_new": 0
  },
  {
@@ -4003,8 +4003,8 @@
   "cn": "借出",
   "py": "jiè chū",
   "art": "lend",
-  "enc": "You lend, you win — amazing!",
-  "enc_cn": "你借出，你就赢——太厉害啦！",
+  "enc": "You lend courage to words — they win with you!",
+  "enc_cn": "你把勇气借给单词——它们跟你一起赢！",
   "au_new": 0
  },
  {
@@ -4027,8 +4027,8 @@
   "cn": "水平",
   "py": "shuǐ píng",
   "art": "level",
-  "enc": "The level loves a smart kid like you!",
-  "enc_cn": "水平喜欢像你这样聪明的孩子！",
+  "enc": "Your level of skill keeps rising — top class!",
+  "enc_cn": "你的水平不断上升——顶级！",
   "au_new": 0
  },
  {
@@ -4039,8 +4039,8 @@
   "cn": "生活方式",
   "py": "shēng huó fāng shì",
   "art": "lifestyle",
-  "enc": "Wow, what a great lifestyle win!",
-  "enc_cn": "哇，生活方式大胜利！",
+  "enc": "A winning lifestyle suits you perfectly!",
+  "enc_cn": "胜利者的生活方式最适合你啦！",
   "au_new": 0
  },
  {
@@ -4051,8 +4051,8 @@
   "cn": "举起",
   "py": "jǔ qǐ",
   "art": "lift",
-  "enc": "You lift, you win — amazing!",
-  "enc_cn": "你举起，你就赢——太厉害啦！",
+  "enc": "You lift this trophy with one hand — strong!",
+  "enc_cn": "你单手举起奖杯——真有力气！",
   "au_new": 0
  },
  {
@@ -4063,8 +4063,8 @@
   "cn": "联系",
   "py": "lián xì",
   "art": "link",
-  "enc": "The link says: well done, champion!",
-  "enc_cn": "联系说：干得好，冠军！",
+  "enc": "Every win is a link in your golden chain!",
+  "enc_cn": "每场胜利都是你金链上的一环！",
   "au_new": 0
  },
  {
@@ -4075,8 +4075,8 @@
   "cn": "听者",
   "py": "tīng zhě",
   "art": "listener",
-  "enc": "Look at the listener — you did it!",
-  "enc_cn": "看看听者——你做到啦！",
+  "enc": "You are a great listener — every word is your friend now!",
+  "enc_cn": "你是最好的听众——每个单词都成了朋友！",
   "au_new": 0
  },
  {
@@ -4099,8 +4099,8 @@
   "cn": "卡车",
   "py": "kǎ chē",
   "art": "lorry",
-  "enc": "The lorry says: well done, champion!",
-  "enc_cn": "卡车说：干得好，冠军！",
+  "enc": "Your wins arrive like a lorry — big and heavy!",
+  "enc_cn": "你的胜利像大卡车一样——又大又沉！",
   "au_new": 0
  },
  {
@@ -4147,8 +4147,8 @@
   "cn": "美丽的",
   "py": "měi lì de",
   "art": "lovely",
-  "enc": "Lovely work — you did it!",
-  "enc_cn": "美丽的的表现——你做到啦！",
+  "enc": "What a lovely win — clean, quick and bright!",
+  "enc_cn": "多么漂亮的胜利——干净利落又闪亮！",
   "au_new": 0
  },
  {
@@ -4183,8 +4183,8 @@
   "cn": "幸运的",
   "py": "xìng yùn de",
   "art": "lucky",
-  "enc": "Amazing! So lucky!",
-  "enc_cn": "太棒啦！真幸运的！",
+  "enc": "Lucky you? No — skilled you! You earned this!",
+  "enc_cn": "是运气吗？不是——是实力！你挣来的！",
   "au_new": 0
  },
  {
@@ -4195,8 +4195,8 @@
   "cn": "邮件",
   "py": "yóu jiàn",
   "art": "mail",
-  "enc": "Wow, what a great mail win!",
-  "enc_cn": "哇，邮件大胜利！",
+  "enc": "Special mail delivery: one big win for you!",
+  "enc_cn": "特别邮件投递：你的大胜利一封！",
   "au_new": 0
  },
  {
@@ -4231,8 +4231,8 @@
   "cn": "设法做到",
   "py": "shè fǎ zuò dào",
   "art": "manage",
-  "enc": "I love the way you manage!",
-  "enc_cn": "我喜欢你设法做到的样子！",
+  "enc": "You manage the hardest words with ease!",
+  "enc_cn": "最难的单词你也轻松搞定！",
   "au_new": 0
  },
  {
@@ -4243,8 +4243,8 @@
   "cn": "经理",
   "py": "jīng lǐ",
   "art": "manager",
-  "enc": "Wow, what a great manager win!",
-  "enc_cn": "哇，经理大胜利！",
+  "enc": "You manage this level like a top manager — done!",
+  "enc_cn": "你像金牌经理一样管理这个关——搞定！",
   "au_new": 0
  },
  {
@@ -4255,8 +4255,8 @@
   "cn": "方式",
   "py": "fāng shì",
   "art": "manner",
-  "enc": "Wow, what a great manner win!",
-  "enc_cn": "哇，方式大胜利！",
+  "enc": "You win in the kindest manner — well done!",
+  "enc_cn": "你赢得这么有风度——真棒！",
   "au_new": 0
  },
  {
@@ -4267,8 +4267,8 @@
   "cn": "痕迹",
   "py": "hén jì",
   "art": "mark",
-  "enc": "You mark, you win — amazing!",
-  "enc_cn": "你痕迹，你就赢——太厉害啦！",
+  "enc": "You left your mark on this level — a gold star!",
+  "enc_cn": "你在这个关留下了记号——一颗金星！",
   "au_new": 0
  },
  {
@@ -4291,8 +4291,8 @@
   "cn": "材料",
   "py": "cái liào",
   "art": "material",
-  "enc": "A big high-five from the material!",
-  "enc_cn": "材料和你击个掌！",
+  "enc": "Champions are made of practice — you have the right material!",
+  "enc_cn": "冠军用练习做成——你的材料选对了！",
   "au_new": 0
  },
  {
@@ -4303,8 +4303,8 @@
   "cn": "数学",
   "py": "shù xué",
   "art": "mathematics",
-  "enc": "The mathematics says: well done, champion!",
-  "enc_cn": "数学说：干得好，冠军！",
+  "enc": "Quick mathematics: you plus practice equals champion!",
+  "enc_cn": "快速算一算：你加练习等于冠军！",
   "au_new": 0
  },
  {
@@ -4315,8 +4315,8 @@
   "cn": "数学",
   "py": "shù xué",
   "art": "maths",
-  "enc": "A big high-five from the maths!",
-  "enc_cn": "数学和你击个掌！",
+  "enc": "Simple maths: your effort times two equals a win!",
+  "enc_cn": "简单的数学：你的努力乘以二就是胜利！",
   "au_new": 0
  },
  {
@@ -4327,8 +4327,8 @@
   "cn": "事情",
   "py": "shì qíng",
   "art": "matter",
-  "enc": "Wow, what a great matter win!",
-  "enc_cn": "哇，事情大胜利！",
+  "enc": "No matter how hard, you always finish strong!",
+  "enc_cn": "不管多难，你都能漂亮收尾！",
   "au_new": 0
  },
  {
@@ -4339,8 +4339,8 @@
   "cn": "大众传播媒介",
   "py": "dà zhòng chuán bō méi jiè",
   "art": "media",
-  "enc": "The media loves a smart kid like you!",
-  "enc_cn": "大众传播媒介喜欢像你这样聪明的孩子！",
+  "enc": "The media would love this story: kid beats every level!",
+  "enc_cn": "媒体会喜欢这个新闻：小孩通关所有关卡！",
   "au_new": 0
  },
  {
@@ -4375,8 +4375,8 @@
   "cn": "记忆力",
   "py": "jì yì lì",
   "art": "memory",
-  "enc": "Wow, what a great memory win!",
-  "enc_cn": "哇，记忆力大胜利！",
+  "enc": "What a memory! Every card stayed in your head!",
+  "enc_cn": "好记性！每张卡都牢牢记在你脑里！",
   "au_new": 0
  },
  {
@@ -4387,8 +4387,8 @@
   "cn": "提到",
   "py": "tí dào",
   "art": "mention",
-  "enc": "Mention like a champion!",
-  "enc_cn": "像冠军一样提到吧！",
+  "enc": "Everyone will mention your name as the winner!",
+  "enc_cn": "大家都会提起你的名字——赢家！",
   "au_new": 0
  },
  {
@@ -4399,8 +4399,8 @@
   "cn": "金属",
   "py": "jīn shǔ",
   "art": "metal",
-  "enc": "You and the metal are best friends now!",
-  "enc_cn": "你和金属现在是好朋友啦！",
+  "enc": "Strong as metal, shiny as gold — that's your will!",
+  "enc_cn": "像金属一样坚强，像金子一样闪亮——这就是你！",
   "au_new": 0
  },
  {
@@ -4411,8 +4411,8 @@
   "cn": "方法",
   "py": "fāng fǎ",
   "art": "method",
-  "enc": "Wow, what a great method win!",
-  "enc_cn": "哇，方法大胜利！",
+  "enc": "Your method works: try, learn, win, repeat!",
+  "enc_cn": "你的方法奏效了：试、学、赢、再来！",
   "au_new": 0
  },
  {
@@ -4423,8 +4423,8 @@
   "cn": "中间",
   "py": "zhōng jiān",
   "art": "middle",
-  "enc": "Wow, what a great middle win!",
-  "enc_cn": "哇，中间大胜利！",
+  "enc": "From the middle of trouble, you fought to the top!",
+  "enc_cn": "从困难正中间，你一路打到顶端！",
   "au_new": 0
  },
  {
@@ -4447,8 +4447,8 @@
   "cn": "头脑",
   "py": "tóu nǎo",
   "art": "mind",
-  "enc": "The mind says: well done, champion!",
-  "enc_cn": "头脑说：干得好，冠军！",
+  "enc": "A champion mind lives in your head!",
+  "enc_cn": "冠军的头脑就住在你的脑袋里！",
   "au_new": 0
  },
  {
@@ -4471,8 +4471,8 @@
   "cn": "镜子",
   "py": "jìng zi",
   "art": "mirror",
-  "enc": "A big high-five from the mirror!",
-  "enc_cn": "镜子和你击个掌！",
+  "enc": "Look in the mirror: that is a winner's face!",
+  "enc_cn": "照照镜子吧：那是一张赢家的脸！",
   "au_new": 0
  },
  {
@@ -4495,8 +4495,8 @@
   "cn": "可移动的",
   "py": "kě yí dòng de",
   "art": "mobile",
-  "enc": "You are so mobile — keep going!",
-  "enc_cn": "你真可移动的——继续加油！",
+  "enc": "You stay mobile and fast — no level catches you!",
+  "enc_cn": "你灵活又迅速——没有关卡追得上你！",
   "au_new": 0
  },
  {
@@ -4507,8 +4507,8 @@
   "cn": "猴子",
   "py": "hóu zi",
   "art": "monkey",
-  "enc": "Wow, what a great monkey win!",
-  "enc_cn": "哇，猴子大胜利！",
+  "enc": "You swing through levels like a clever monkey!",
+  "enc_cn": "你像机灵的猴子一样荡过每一关！",
   "au_new": 0
  },
  {
@@ -4519,8 +4519,8 @@
   "cn": "月亮",
   "py": "yuè liàng",
   "art": "moon",
-  "enc": "You and the moon are best friends now!",
-  "enc_cn": "你和月亮现在是好朋友啦！",
+  "enc": "You shine brighter than the moon tonight!",
+  "enc_cn": "今晚你比月亮还要亮！",
   "au_new": 0
  },
  {
@@ -4543,8 +4543,8 @@
   "cn": "摩托车",
   "py": "mó tuō chē",
   "art": "motorcycle",
-  "enc": "You and the motorcycle are best friends now!",
-  "enc_cn": "你和摩托车现在是好朋友啦！",
+  "enc": "You speed through words like a motorcycle!",
+  "enc_cn": "你像摩托车一样飞驰过单词！",
   "au_new": 0
  },
  {
@@ -4555,8 +4555,8 @@
   "cn": "移动",
   "py": "yí dòng",
   "art": "movement",
-  "enc": "Wow, what a great movement win!",
-  "enc_cn": "哇，移动大胜利！",
+  "enc": "Every movement you make is quick and smart!",
+  "enc_cn": "你的每一步移动都又快又灵！",
   "au_new": 0
  },
  {
@@ -4579,8 +4579,8 @@
   "cn": "音乐家",
   "py": "yīn yuè jiā",
   "art": "musician",
-  "enc": "Wow, what a great musician win!",
-  "enc_cn": "哇，音乐家大胜利！",
+  "enc": "You play words like a talented musician!",
+  "enc_cn": "你演奏单词，像有才华的音乐家！",
   "au_new": 0
  },
  {
@@ -4615,8 +4615,8 @@
   "cn": "大自然",
   "py": "dà zì rán",
   "art": "nature",
-  "enc": "A big high-five from the nature!",
-  "enc_cn": "大自然和你击个掌！",
+  "enc": "Even nature cheers: sunshine claps, wind whistles — you win!",
+  "enc_cn": "连大自然都在喝彩：阳光鼓掌，风声吹哨——你赢啦！",
   "au_new": 0
  },
  {
@@ -4639,8 +4639,8 @@
   "cn": "必要的",
   "py": "bì yào de",
   "art": "necessary",
-  "enc": "Necessary work — you did it!",
-  "enc_cn": "必要的的表现——你做到啦！",
+  "enc": "Practice is necessary — and you never skip it!",
+  "enc_cn": "练习是必要的——而你从不偷懒！",
   "au_new": 0
  },
  {
@@ -4675,8 +4675,8 @@
   "cn": "网络",
   "py": "wǎng luò",
   "art": "network",
-  "enc": "The network says: well done, champion!",
-  "enc_cn": "网络说：干得好，冠军！",
+  "enc": "You connect a whole network of words in your head!",
+  "enc_cn": "你在脑袋里连起了整张单词网！",
   "au_new": 0
  },
  {
@@ -4687,8 +4687,8 @@
   "cn": "噪音",
   "py": "zào yīn",
   "art": "noise",
-  "enc": "The noise loves a smart kid like you!",
-  "enc_cn": "噪音喜欢像你这样聪明的孩子！",
+  "enc": "You make the best kind of noise: cheers for a win!",
+  "enc_cn": "你制造了最好听的噪音：胜利的欢呼！",
   "au_new": 0
  },
  {
@@ -4699,8 +4699,8 @@
   "cn": "嘈杂的",
   "py": "cáo zá de",
   "art": "noisy",
-  "enc": "Noisy work — you did it!",
-  "enc_cn": "嘈杂的的表现——你做到啦！",
+  "enc": "Even the noisy crowd quieted down to watch you win!",
+  "enc_cn": "嘈杂的人群都安静下来，看你赢下这一场！",
   "au_new": 0
  },
  {
@@ -4723,8 +4723,8 @@
   "cn": "正常的",
   "py": "zhèng cháng de",
   "art": "normal",
-  "enc": "Normal work — you did it!",
-  "enc_cn": "正常的的表现——你做到啦！",
+  "enc": "For you, winning is just a normal day!",
+  "enc_cn": "对你来说，赢就像平常的日子！",
   "au_new": 0
  },
  {
@@ -4747,8 +4747,8 @@
   "cn": "注意到",
   "py": "zhù yì dào",
   "art": "notice",
-  "enc": "Notice like a champion!",
-  "enc_cn": "像冠军一样注意到吧！",
+  "enc": "Did you notice? You just got better again!",
+  "enc_cn": "注意到了吗？你又变强啦！",
   "au_new": 0
  },
  {
@@ -4759,8 +4759,8 @@
   "cn": "长篇小说",
   "py": "cháng piān xiǎo shuō",
   "art": "novel",
-  "enc": "The novel loves a smart kid like you!",
-  "enc_cn": "长篇小说喜欢像你这样聪明的孩子！",
+  "enc": "Your wins could fill a whole novel — best story ever!",
+  "enc_cn": "你的胜利能写满一部长篇小说——最精彩的故事！",
   "au_new": 0
  },
  {
@@ -4783,8 +4783,8 @@
   "cn": "坚果",
   "py": "jiān guǒ",
   "art": "nut",
-  "enc": "A big high-five from the nut!",
-  "enc_cn": "坚果和你击个掌！",
+  "enc": "Tough as a nut to crack — and you cracked it!",
+  "enc_cn": "硬得像坚果——照样被你敲开啦！",
   "au_new": 0
  },
  {
@@ -4795,8 +4795,8 @@
   "cn": "海洋",
   "py": "hǎi yáng",
   "art": "ocean",
-  "enc": "The ocean loves a smart kid like you!",
-  "enc_cn": "海洋喜欢像你这样聪明的孩子！",
+  "enc": "Your talent is deep as the ocean!",
+  "enc_cn": "你的才华像大海一样深！",
   "au_new": 0
  },
  {
@@ -4807,8 +4807,8 @@
   "cn": "主动提供",
   "py": "zhǔ dòng tí gōng",
   "art": "offer",
-  "enc": "Offer like a champion!",
-  "enc_cn": "像冠军一样主动提供吧！",
+  "enc": "You never refuse when a level offers a challenge!",
+  "enc_cn": "关卡递来挑战，你从不拒绝！",
   "au_new": 0
  },
  {
@@ -4819,8 +4819,8 @@
   "cn": "警察",
   "py": "jǐng chá",
   "art": "officer",
-  "enc": "The officer loves a smart kid like you!",
-  "enc_cn": "警察喜欢像你这样聪明的孩子！",
+  "enc": "The police officer salutes: case solved, level cleared!",
+  "enc_cn": "警察敬礼：案子破了，关卡通了！",
   "au_new": 0
  },
  {
@@ -4831,8 +4831,8 @@
   "cn": "官方的",
   "py": "guān fāng de",
   "art": "official",
-  "enc": "Official work — you did it!",
-  "enc_cn": "官方的的表现——你做到啦！",
+  "enc": "It is official: you are the level champion!",
+  "enc_cn": "官方认证：你就是本关冠军！",
   "au_new": 0
  },
  {
@@ -4843,8 +4843,8 @@
   "cn": "石油",
   "py": "shí yóu",
   "art": "oil",
-  "enc": "Look at the oil — you did it!",
-  "enc_cn": "看看石油——你做到啦！",
+  "enc": "Your practice is the oil that keeps you running!",
+  "enc_cn": "练习就是你前进的燃油！",
   "au_new": 0
  },
  {
@@ -4867,8 +4867,8 @@
   "cn": "机会",
   "py": "jī huì",
   "art": "opportunity",
-  "enc": "You and the opportunity are best friends now!",
-  "enc_cn": "你和机会现在是好朋友啦！",
+  "enc": "You turn every opportunity into a victory!",
+  "enc_cn": "你把每个机会都变成胜利！",
   "au_new": 0
  },
  {
@@ -4879,8 +4879,8 @@
   "cn": "可选方案",
   "py": "kě xuǎn fāng àn",
   "art": "option",
-  "enc": "Wow, what a great option win!",
-  "enc_cn": "哇，可选方案大胜利！",
+  "enc": "Every option you pick turns out right!",
+  "enc_cn": "你选的每个方案都对！",
   "au_new": 0
  },
  {
@@ -4903,8 +4903,8 @@
   "cn": "组织",
   "py": "zǔ zhī",
   "art": "organization",
-  "enc": "Wow, what a great organization win!",
-  "enc_cn": "哇，组织大胜利！",
+  "enc": "What an organization of cards — you matched them all!",
+  "enc_cn": "卡片组织得多整齐——你全部配对成功！",
   "au_new": 0
  },
  {
@@ -4915,8 +4915,8 @@
   "cn": "组织",
   "py": "zǔ zhī",
   "art": "organize",
-  "enc": "You organize, you win — amazing!",
-  "enc_cn": "你组织，你就赢——太厉害啦！",
+  "enc": "You organize your wins like trophies on a shelf!",
+  "enc_cn": "你把胜利整理得像架上的奖杯！",
   "au_new": 0
  },
  {
@@ -4927,8 +4927,8 @@
   "cn": "最初的",
   "py": "zuì chū de",
   "art": "original",
-  "enc": "Original work — you did it!",
-  "enc_cn": "最初的的表现——你做到啦！",
+  "enc": "You are the original — no one wins quite like you!",
+  "enc_cn": "你就是原版——没人能赢得像你一样！",
   "au_new": 0
  },
  {
@@ -4951,8 +4951,8 @@
   "cn": "烤箱",
   "py": "kǎo xiāng",
   "art": "oven",
-  "enc": "The oven loves a smart kid like you!",
-  "enc_cn": "烤箱喜欢像你这样聪明的孩子！",
+  "enc": "You baked this level in the oven — perfectly done!",
+  "enc_cn": "这个关在你的烤箱里烤得刚刚好！",
   "au_new": 0
  },
  {
@@ -4963,8 +4963,8 @@
   "cn": "包裹",
   "py": "bāo guǒ",
   "art": "pack",
-  "enc": "You pack, you win — amazing!",
-  "enc_cn": "你包裹，你就赢——太厉害啦！",
+  "enc": "You pack every win with pride — champion style!",
+  "enc_cn": "你把每场胜利都打包上骄傲——冠军范儿！",
   "au_new": 1
  },
  {
@@ -4987,8 +4987,8 @@
   "cn": "画家",
   "py": "huà jiā",
   "art": "painter",
-  "enc": "Wow, what a great painter win!",
-  "enc_cn": "哇，画家大胜利！",
+  "enc": "Like a painter, you colored this level with wins!",
+  "enc_cn": "你像画家一样，给这个关涂满胜利的颜色！",
   "au_new": 0
  },
  {
@@ -4999,8 +4999,8 @@
   "cn": "王宫",
   "py": "wáng gōng",
   "art": "palace",
-  "enc": "The palace loves a smart kid like you!",
-  "enc_cn": "王宫喜欢像你这样聪明的孩子！",
+  "enc": "The word palace opens its gates for you!",
+  "enc_cn": "单词王宫为你敞开大门！",
   "au_new": 0
  },
  {
@@ -5011,8 +5011,8 @@
   "cn": "裤子",
   "py": "kù zi",
   "art": "pants",
-  "enc": "The pants says: well done, champion!",
-  "enc_cn": "裤子说：干得好，冠军！",
+  "enc": "Victory pants fit you perfectly — wear them proudly!",
+  "enc_cn": "胜利之裤正合身——骄傲地穿上吧！",
   "au_new": 0
  },
  {
@@ -5035,8 +5035,8 @@
   "cn": "乘客",
   "py": "chéng kè",
   "art": "passenger",
-  "enc": "The passenger loves a smart kid like you!",
-  "enc_cn": "乘客喜欢像你这样聪明的孩子！",
+  "enc": "You are no passenger — you drive this game yourself!",
+  "enc_cn": "你可不是乘客——这游戏是你自己开的！",
   "au_new": 0
  },
  {
@@ -5047,8 +5047,8 @@
   "cn": "病人",
   "py": "bìng rén",
   "art": "patient",
-  "enc": "A big high-five from the patient!",
-  "enc_cn": "病人和你击个掌！",
+  "enc": "The doctor's patient smiled wide when they heard you won!",
+  "enc_cn": "医生的病人听到你赢球，笑得合不拢嘴！",
   "au_new": 0
  },
  {
@@ -5059,8 +5059,8 @@
   "cn": "模式",
   "py": "mó shì",
   "art": "pattern",
-  "enc": "The pattern says: well done, champion!",
-  "enc_cn": "模式说：干得好，冠军！",
+  "enc": "You found the pattern — every card fell into place!",
+  "enc_cn": "你找到了规律——每张卡都各归其位！",
   "au_new": 0
  },
  {
@@ -5071,8 +5071,8 @@
   "cn": "和平",
   "py": "hé píng",
   "art": "peace",
-  "enc": "Look at the peace — you did it!",
-  "enc_cn": "看看和平——你做到啦！",
+  "enc": "Victory brings peace — enjoy your champion rest!",
+  "enc_cn": "胜利带来安宁——好好享受冠军的休息吧！",
   "au_new": 0
  },
  {
@@ -5083,8 +5083,8 @@
   "cn": "便士",
   "py": "biàn shì",
   "art": "penny",
-  "enc": "The penny loves a smart kid like you!",
-  "enc_cn": "便士喜欢像你这样聪明的孩子！",
+  "enc": "Every penny of effort turned into gold today!",
+  "enc_cn": "每一分努力今天都变成了金子！",
   "au_new": 0
  },
  {
@@ -5119,8 +5119,8 @@
   "cn": "表演",
   "py": "biǎo yǎn",
   "art": "perform",
-  "enc": "You perform, you win — amazing!",
-  "enc_cn": "你表演，你就赢——太厉害啦！",
+  "enc": "What a show! You perform like a little star!",
+  "enc_cn": "演出真棒！你像小明星一样表演！",
   "au_new": 0
  },
  {
@@ -5143,8 +5143,8 @@
   "cn": "许可",
   "py": "xǔ kě",
   "art": "permission",
-  "enc": "Wow, what a great permission win!",
-  "enc_cn": "哇，许可大胜利！",
+  "enc": "Permission granted: proceed straight to the next level!",
+  "enc_cn": "许可通过：直接前往下一关！",
   "au_new": 0
  },
  {
@@ -5155,8 +5155,8 @@
   "cn": "个性",
   "py": "gè xìng",
   "art": "personality",
-  "enc": "The personality says: well done, champion!",
-  "enc_cn": "个性说：干得好，冠军！",
+  "enc": "Your winning personality makes the game brighter!",
+  "enc_cn": "你阳光的个性让游戏都亮了起来！",
   "au_new": 0
  },
  {
@@ -5167,8 +5167,8 @@
   "cn": "宠物",
   "py": "chǒng wù",
   "art": "pet",
-  "enc": "Wow, what a great pet win!",
-  "enc_cn": "哇，宠物大胜利！",
+  "enc": "Even your pet would be proud of this win!",
+  "enc_cn": "连你的宠物都会为这场胜利骄傲！",
   "au_new": 0
  },
  {
@@ -5179,8 +5179,8 @@
   "cn": "汽油",
   "py": "qì yóu",
   "art": "petrol",
-  "enc": "The petrol loves a smart kid like you!",
-  "enc_cn": "汽油喜欢像你这样聪明的孩子！",
+  "enc": "Full tank of petrol, full heart of courage — go!",
+  "enc_cn": "油箱满格，勇气满心——出发！",
   "au_new": 0
  },
  {
@@ -5203,8 +5203,8 @@
   "cn": "物理学",
   "py": "wù lǐ xué",
   "art": "physics",
-  "enc": "You and the physics are best friends now!",
-  "enc_cn": "你和物理学现在是好朋友啦！",
+  "enc": "Your speed breaks physics — simply unstoppable!",
+  "enc_cn": "你的速度打破物理定律——根本挡不住！",
   "au_new": 0
  },
  {
@@ -5215,8 +5215,8 @@
   "cn": "飞行员",
   "py": "fēi xíng yuán",
   "art": "pilot",
-  "enc": "Look at the pilot — you did it!",
-  "enc_cn": "看看飞行员——你做到啦！",
+  "enc": "You fly this level like a brave pilot — smooth landing!",
+  "enc_cn": "你像勇敢的飞行员——平稳降落，顺利通关！",
   "au_new": 0
  },
  {
@@ -5227,8 +5227,8 @@
   "cn": "行星",
   "py": "xíng xīng",
   "art": "planet",
-  "enc": "The planet loves a smart kid like you!",
-  "enc_cn": "行星喜欢像你这样聪明的孩子！",
+  "enc": "The best player on this planet — that is you!",
+  "enc_cn": "这颗星球上最棒的玩家——就是你！",
   "au_new": 0
  },
  {
@@ -5239,8 +5239,8 @@
   "cn": "塑料",
   "py": "sù liào",
   "art": "plastic",
-  "enc": "The plastic loves a smart kid like you!",
-  "enc_cn": "塑料喜欢像你这样聪明的孩子！",
+  "enc": "You bend like plastic and never break!",
+  "enc_cn": "你像塑料一样柔韧，怎么都折不断！",
   "au_new": 0
  },
  {
@@ -5251,8 +5251,8 @@
   "cn": "盘子",
   "py": "pán zi",
   "art": "plate",
-  "enc": "Look at the plate — you did it!",
-  "enc_cn": "看看盘子——你做到啦！",
+  "enc": "You cleaned this level like an empty plate!",
+  "enc_cn": "这个关像盘子一样被你清理得干干净净！",
   "au_new": 0
  },
  {
@@ -5263,8 +5263,8 @@
   "cn": "站台",
   "py": "zhàn tái",
   "art": "platform",
-  "enc": "Wow, what a great platform win!",
-  "enc_cn": "哇，站台大胜利！",
+  "enc": "You catch every train of words — platform master!",
+  "enc_cn": "每班单词列车你都赶上了——站台大师！",
   "au_new": 0
  },
  {
@@ -5275,8 +5275,8 @@
   "cn": "高兴的",
   "py": "gāo xìng de",
   "art": "pleased",
-  "enc": "You are so pleased — keep going!",
-  "enc_cn": "你真高兴的——继续加油！",
+  "enc": "Pleased with yourself? You should be — great win!",
+  "enc_cn": "为自己高兴吗？应该的——赢得太棒！",
   "au_new": 0
  },
  {
@@ -5287,8 +5287,8 @@
   "cn": "口袋",
   "py": "kǒu dài",
   "art": "pocket",
-  "enc": "The pocket says: well done, champion!",
-  "enc_cn": "口袋说：干得好，冠军！",
+  "enc": "Another win goes straight into your pocket!",
+  "enc_cn": "又一场胜利直接装进你的口袋！",
   "au_new": 0
  },
  {
@@ -5299,8 +5299,8 @@
   "cn": "有礼貌的",
   "py": "yǒu lǐ mào de",
   "art": "polite",
-  "enc": "You are so polite — keep going!",
-  "enc_cn": "你真有礼貌的——继续加油！",
+  "enc": "Polite and strong — the champion way to win!",
+  "enc_cn": "又礼貌又坚强——这才是冠军的赢法！",
   "au_new": 0
  },
  {
@@ -5335,8 +5335,8 @@
   "cn": "人口",
   "py": "rén kǒu",
   "art": "population",
-  "enc": "A big high-five from the population!",
-  "enc_cn": "人口和你击个掌！",
+  "enc": "The whole population would cheer for you!",
+  "enc_cn": "全城的人都会为你欢呼！",
   "au_new": 0
  },
  {
@@ -5347,8 +5347,8 @@
   "cn": "位置",
   "py": "wèi zhì",
   "art": "position",
-  "enc": "You and the position are best friends now!",
-  "enc_cn": "你和位置现在是好朋友啦！",
+  "enc": "First position on the leaderboard — yours!",
+  "enc_cn": "排行榜第一名——是你的！",
   "au_new": 0
  },
  {
@@ -5359,8 +5359,8 @@
   "cn": "财物，拥有",
   "py": "cái wù ， yōng yǒu",
   "art": "possession",
-  "enc": "Look at the possession — you did it!",
-  "enc_cn": "看看财物，拥有——你做到啦！",
+  "enc": "This win is your prized possession — keep it!",
+  "enc_cn": "这场胜利是你的珍藏——好好留着！",
   "au_new": 1
  },
  {
@@ -5371,8 +5371,8 @@
   "cn": "可能性",
   "py": "kě néng xìng",
   "art": "possibility",
-  "enc": "Wow, what a great possibility win!",
-  "enc_cn": "哇，可能性大胜利！",
+  "enc": "You explored every possibility and found the win!",
+  "enc_cn": "你试遍了每种可能，最后找到了胜利！",
   "au_new": 0
  },
  {
@@ -5383,8 +5383,8 @@
   "cn": "海报",
   "py": "hǎi bào",
   "art": "poster",
-  "enc": "You and the poster are best friends now!",
-  "enc_cn": "你和海报现在是好朋友啦！",
+  "enc": "Your face belongs on the champion poster!",
+  "enc_cn": "冠军海报上就该印你的脸！",
   "au_new": 0
  },
  {
@@ -5395,8 +5395,8 @@
   "cn": "权力",
   "py": "quán lì",
   "art": "power",
-  "enc": "Wow, what a great power win!",
-  "enc_cn": "哇，权力大胜利！",
+  "enc": "You have the power — the power of practice!",
+  "enc_cn": "你有力量——练习给你的力量！",
   "au_new": 0
  },
  {
@@ -5407,8 +5407,8 @@
   "cn": "预测",
   "py": "yù cè",
   "art": "predict",
-  "enc": "You predict, you win — amazing!",
-  "enc_cn": "你预测，你就赢——太厉害啦！",
+  "enc": "I predict more wins — you never let us down!",
+  "enc_cn": "我预测：你会一直赢下去——从不让人失望！",
   "au_new": 0
  },
  {
@@ -5419,8 +5419,8 @@
   "cn": "总统",
   "py": "zǒng tǒng",
   "art": "president",
-  "enc": "The president loves a smart kid like you!",
-  "enc_cn": "总统喜欢像你这样聪明的孩子！",
+  "enc": "The president of word champions — that is you!",
+  "enc_cn": "单词冠军总统——非你莫属！",
   "au_new": 0
  },
  {
@@ -5443,8 +5443,8 @@
   "cn": "印刷",
   "py": "yìn shuā",
   "art": "print",
-  "enc": "I love the way you print!",
-  "enc_cn": "我喜欢你印刷的样子！",
+  "enc": "Print this day in gold: another perfect win!",
+  "enc_cn": "把今天用金色印下来：又一场完美胜利！",
   "au_new": 0
  },
  {
@@ -5455,8 +5455,8 @@
   "cn": "打印机",
   "py": "dǎ yìn jī",
   "art": "printer",
-  "enc": "The printer says: well done, champion!",
-  "enc_cn": "打印机说：干得好，冠军！",
+  "enc": "You keep printing wins like a busy printer!",
+  "enc_cn": "你像忙碌的打印机，一张接一张印出胜利！",
   "au_new": 0
  },
  {
@@ -5479,8 +5479,8 @@
   "cn": "奖品",
   "py": "jiǎng pǐn",
   "art": "prize",
-  "enc": "The prize loves a smart kid like you!",
-  "enc_cn": "奖品喜欢像你这样聪明的孩子！",
+  "enc": "The first prize was made for you — take it!",
+  "enc_cn": "一等奖就是为你做的——拿好！",
   "au_new": 0
  },
  {
@@ -5491,8 +5491,8 @@
   "cn": "过程",
   "py": "guò chéng",
   "art": "process",
-  "enc": "Wow, what a great process win!",
-  "enc_cn": "哇，过程大胜利！",
+  "enc": "You enjoyed the process — and the process gave you gold!",
+  "enc_cn": "你享受了过程——过程也回报你金子！",
   "au_new": 0
  },
  {
@@ -5503,8 +5503,8 @@
   "cn": "生产",
   "py": "shēng chǎn",
   "art": "produce",
-  "enc": "Produce like a champion!",
-  "enc_cn": "像冠军一样生产吧！",
+  "enc": "You produce wins faster than a word factory!",
+  "enc_cn": "你生产胜利比单词工厂还快！",
   "au_new": 0
  },
  {
@@ -5527,8 +5527,8 @@
   "cn": "教授",
   "py": "jiào shòu",
   "art": "professor",
-  "enc": "Wow, what a great professor win!",
-  "enc_cn": "哇，教授大胜利！",
+  "enc": "Any professor would be proud of this brain!",
+  "enc_cn": "任何教授都会为这个脑袋骄傲！",
   "au_new": 0
  },
  {
@@ -5539,8 +5539,8 @@
   "cn": "计算机程序",
   "py": "jì suàn jī chéng xù",
   "art": "program",
-  "enc": "The program says: well done, champion!",
-  "enc_cn": "计算机程序说：干得好，冠军！",
+  "enc": "You ran the winning program — level complete!",
+  "enc_cn": "你运行了胜利程序——关卡完成！",
   "au_new": 0
  },
  {
@@ -5551,8 +5551,8 @@
   "cn": "进步",
   "py": "jìn bù",
   "art": "progress",
-  "enc": "You and the progress are best friends now!",
-  "enc_cn": "你和进步现在是好朋友啦！",
+  "enc": "Every day you make progress — today was huge!",
+  "enc_cn": "你每天都在进步——今天进步巨大！",
   "au_new": 0
  },
  {
@@ -5563,8 +5563,8 @@
   "cn": "承诺",
   "py": "chéng nuò",
   "art": "promise",
-  "enc": "You promise, you win — amazing!",
-  "enc_cn": "你承诺，你就赢——太厉害啦！",
+  "enc": "A champion's promise: never stop trying — kept!",
+  "enc_cn": "冠军的承诺：永不停止尝试——说到做到！",
   "au_new": 0
  },
  {
@@ -5575,8 +5575,8 @@
   "cn": "发音",
   "py": "fā yīn",
   "art": "pronounce",
-  "enc": "I love the way you pronounce!",
-  "enc_cn": "我喜欢你发音的样子！",
+  "enc": "You pronounce every word like a pro!",
+  "enc_cn": "每个单词你都读得像专业人士！",
   "au_new": 0
  },
  {
@@ -5587,8 +5587,8 @@
   "cn": "保护",
   "py": "bǎo hù",
   "art": "protect",
-  "enc": "I love the way you protect!",
-  "enc_cn": "我喜欢你保护的样子！",
+  "enc": "You protect your streak like a treasure!",
+  "enc_cn": "你像守护宝藏一样守着你的连胜！",
   "au_new": 0
  },
  {
@@ -5599,8 +5599,8 @@
   "cn": "提供",
   "py": "tí gōng",
   "art": "provide",
-  "enc": "I love the way you provide!",
-  "enc_cn": "我喜欢你提供的样子！",
+  "enc": "Hard work provides wins — you proved it again!",
+  "enc_cn": "努力带来胜利——你又证明了一遍！",
   "au_new": 0
  },
  {
@@ -5635,8 +5635,8 @@
   "cn": "出版",
   "py": "chū bǎn",
   "art": "publish",
-  "enc": "You publish, you win — amazing!",
-  "enc_cn": "你出版，你就赢——太厉害啦！",
+  "enc": "You could publish a book of wins — bestseller for sure!",
+  "enc_cn": "你都能出版一本胜利之书——肯定是畅销书！",
   "au_new": 0
  },
  {
@@ -5647,8 +5647,8 @@
   "cn": "目的",
   "py": "mù dì",
   "art": "purpose",
-  "enc": "The purpose loves a smart kid like you!",
-  "enc_cn": "目的喜欢像你这样聪明的孩子！",
+  "enc": "You play with purpose — and purpose always wins!",
+  "enc_cn": "你带着目标上场——有目标的人总会赢！",
   "au_new": 0
  },
  {
@@ -5659,8 +5659,8 @@
   "cn": "推",
   "py": "tuī",
   "art": "push",
-  "enc": "Ready, set, push!",
-  "enc_cn": "预备——推！",
+  "enc": "You push through every hard word — champion!",
+  "enc_cn": "每个难词你都推过去了——冠军！",
   "au_new": 0
  },
  {
@@ -5671,8 +5671,8 @@
   "cn": "质量",
   "py": "zhì liàng",
   "art": "quality",
-  "enc": "You and the quality are best friends now!",
-  "enc_cn": "你和质量现在是好朋友啦！",
+  "enc": "Top quality play from a top quality player!",
+  "enc_cn": "顶配玩家的顶配表现！",
   "au_new": 0
  },
  {
@@ -5683,8 +5683,8 @@
   "cn": "数量",
   "py": "shù liàng",
   "art": "quantity",
-  "enc": "A big high-five from the quantity!",
-  "enc_cn": "数量和你击个掌！",
+  "enc": "The quantity of your wins keeps on growing!",
+  "enc_cn": "你胜利的数量一直在涨！",
   "au_new": 0
  },
  {
@@ -5695,8 +5695,8 @@
   "cn": "女王",
   "py": "nǚ wáng",
   "art": "queen",
-  "enc": "The queen loves a smart kid like you!",
-  "enc_cn": "女王喜欢像你这样聪明的孩子！",
+  "enc": "The queen would knight you — word champion!",
+  "enc_cn": "女王都会为你封爵——单词冠军！",
   "au_new": 0
  },
  {
@@ -5719,8 +5719,8 @@
   "cn": "速度比赛",
   "py": "sù dù bǐ sài",
   "art": "race",
-  "enc": "You and the race are best friends now!",
-  "enc_cn": "你和速度比赛现在是好朋友啦！",
+  "enc": "You won this race before it even started!",
+  "enc_cn": "这场比赛还没开始你就赢啦！",
   "au_new": 0
  },
  {
@@ -5731,8 +5731,8 @@
   "cn": "铁路",
   "py": "tiě lù",
   "art": "railway",
-  "enc": "Wow, what a great railway win!",
-  "enc_cn": "哇，铁路大胜利！",
+  "enc": "Your wins roll in like trains on a railway!",
+  "enc_cn": "你的胜利像铁轨上的列车一列列开来！",
   "au_new": 0
  },
  {
@@ -5743,8 +5743,8 @@
   "cn": "提高",
   "py": "tí gāo",
   "art": "raise",
-  "enc": "Ready, set, raise!",
-  "enc_cn": "预备——提高！",
+  "enc": "You raise your game every single day!",
+  "enc_cn": "你每天都把自己的水平往上提！",
   "au_new": 0
  },
  {
@@ -5755,8 +5755,8 @@
   "cn": "比率",
   "py": "bǐ lǜ",
   "art": "rate",
-  "enc": "The rate loves a smart kid like you!",
-  "enc_cn": "比率喜欢像你这样聪明的孩子！",
+  "enc": "Your win rate is simply out of this world!",
+  "enc_cn": "你的胜率高得离谱！",
   "au_new": 0
  },
  {
@@ -5779,8 +5779,8 @@
   "cn": "到达",
   "py": "dào dá",
   "art": "reach",
-  "enc": "You reach, you win — amazing!",
-  "enc_cn": "你到达，你就赢——太厉害啦！",
+  "enc": "You reach every goal you set — unbelievable!",
+  "enc_cn": "你定下的每个目标都够得到——了不起！",
   "au_new": 0
  },
  {
@@ -5791,8 +5791,8 @@
   "cn": "作出反应",
   "py": "zuò chū fǎn yìng",
   "art": "react",
-  "enc": "You react, you win — amazing!",
-  "enc_cn": "你作出反应，你就赢——太厉害啦！",
+  "enc": "You react so fast — even lightning is jealous!",
+  "enc_cn": "你的反应快得连闪电都嫉妒！",
   "au_new": 0
  },
  {
@@ -5803,8 +5803,8 @@
   "cn": "意识到",
   "py": "yì shí dào",
   "art": "realize",
-  "enc": "Ready, set, realize!",
-  "enc_cn": "预备——意识到！",
+  "enc": "Realize this: you are getting better every day!",
+  "enc_cn": "请意识到：你每天都在变强！",
   "au_new": 0
  },
  {
@@ -5815,8 +5815,8 @@
   "cn": "收到",
   "py": "shōu dào",
   "art": "receive",
-  "enc": "You receive, you win — amazing!",
-  "enc_cn": "你收到，你就赢——太厉害啦！",
+  "enc": "You receive a medal today: 'Fastest Learner!'",
+  "enc_cn": "今天你收到一枚奖牌：「最快学习者！」",
   "au_new": 0
  },
  {
@@ -5851,8 +5851,8 @@
   "cn": "接待处",
   "py": "jiē dài chù",
   "art": "reception",
-  "enc": "You and the reception are best friends now!",
-  "enc_cn": "你和接待处现在是好朋友啦！",
+  "enc": "The reception desk has a message: 'Welcome, champion!'",
+  "enc_cn": "接待处有留言：「欢迎你，冠军！」",
   "au_new": 0
  },
  {
@@ -5863,8 +5863,8 @@
   "cn": "食谱",
   "py": "shí pǔ",
   "art": "recipe",
-  "enc": "The recipe loves a smart kid like you!",
-  "enc_cn": "食谱喜欢像你这样聪明的孩子！",
+  "enc": "Your recipe for winning: focus plus fun!",
+  "enc_cn": "你的胜利食谱：专心加乐趣！",
   "au_new": 0
  },
  {
@@ -5875,8 +5875,8 @@
   "cn": "认出",
   "py": "rèn chū",
   "art": "recognize",
-  "enc": "Recognize like a champion!",
-  "enc_cn": "像冠军一样认出吧！",
+  "enc": "Everyone will recognize you as the true champion!",
+  "enc_cn": "谁都会认出你——真正的冠军！",
   "au_new": 0
  },
  {
@@ -5887,8 +5887,8 @@
   "cn": "推荐",
   "py": "tuī jiàn",
   "art": "recommend",
-  "enc": "Recommend like a champion!",
-  "enc_cn": "像冠军一样推荐吧！",
+  "enc": "I recommend you to everyone: best player around!",
+  "enc_cn": "我要把你推荐给所有人：这里最棒的玩家！",
   "au_new": 0
  },
  {
@@ -5899,8 +5899,8 @@
   "cn": "记录",
   "py": "jì lù",
   "art": "record",
-  "enc": "You and the record are best friends now!",
-  "enc_cn": "你和记录现在是好朋友啦！",
+  "enc": "A new record falls — and you are the record holder!",
+  "enc_cn": "新纪录诞生——保持者就是你！",
   "au_new": 0
  },
  {
@@ -5911,8 +5911,8 @@
   "cn": "录音",
   "py": "lù yīn",
   "art": "recording",
-  "enc": "You and the recording are best friends now!",
-  "enc_cn": "你和录音现在是好朋友啦！",
+  "enc": "This victory deserves a recording — play it loud!",
+  "enc_cn": "这场胜利值得录下来——大声播放吧！",
   "au_new": 0
  },
  {
@@ -5923,8 +5923,8 @@
   "cn": "回收利用",
   "py": "huí shōu lì yòng",
   "art": "recycle",
-  "enc": "You recycle, you win — amazing!",
-  "enc_cn": "你回收利用，你就赢——太厉害啦！",
+  "enc": "You recycle every mistake into a new win!",
+  "enc_cn": "你把每个错误都回收成新的胜利！",
   "au_new": 0
  },
  {
@@ -5935,8 +5935,8 @@
   "cn": "减少",
   "py": "jiǎn shǎo",
   "art": "reduce",
-  "enc": "Ready, set, reduce!",
-  "enc_cn": "预备——减少！",
+  "enc": "You can reduce any big challenge to zero!",
+  "enc_cn": "多大的挑战你都能把它减到零！",
   "au_new": 0
  },
  {
@@ -5947,8 +5947,8 @@
   "cn": "提及",
   "py": "tí jí",
   "art": "refer",
-  "enc": "Ready, set, refer!",
-  "enc_cn": "预备——提及！",
+  "enc": "Everyone will refer to you as the word master!",
+  "enc_cn": "大家都会称你为单词大师！",
   "au_new": 0
  },
  {
@@ -5971,8 +5971,8 @@
   "cn": "地区",
   "py": "dì qū",
   "art": "region",
-  "enc": "The region loves a smart kid like you!",
-  "enc_cn": "地区喜欢像你这样聪明的孩子！",
+  "enc": "You are the champion of every region you play!",
+  "enc_cn": "你玩到的每个地区，冠军都是你！",
   "au_new": 0
  },
  {
@@ -5983,8 +5983,8 @@
   "cn": "定期的",
   "py": "dìng qī de",
   "art": "regular",
-  "enc": "Regular work — you did it!",
-  "enc_cn": "定期的的表现——你做到啦！",
+  "enc": "Regular practice, regular wins — your golden rule!",
+  "enc_cn": "定期练习，定期胜利——你的黄金法则！",
   "au_new": 0
  },
  {
@@ -5995,8 +5995,8 @@
   "cn": "人际关系",
   "py": "rén jì guān xì",
   "art": "relationship",
-  "enc": "The relationship loves a smart kid like you!",
-  "enc_cn": "人际关系喜欢像你这样聪明的孩子！",
+  "enc": "You built a great relationship with every word!",
+  "enc_cn": "你和每个单词都处成了好朋友！",
   "au_new": 0
  },
  {
@@ -6007,8 +6007,8 @@
   "cn": "移走",
   "py": "yí zǒu",
   "art": "remove",
-  "enc": "Remove like a champion!",
-  "enc_cn": "像冠军一样移走吧！",
+  "enc": "You remove every obstacle from your path!",
+  "enc_cn": "你把路上的每块绊脚石都搬走！",
   "au_new": 0
  },
  {
@@ -6019,8 +6019,8 @@
   "cn": "修理",
   "py": "xiū lǐ",
   "art": "repair",
-  "enc": "You repair, you win — amazing!",
-  "enc_cn": "你修理，你就赢——太厉害啦！",
+  "enc": "You repair every little slip and finish strong!",
+  "enc_cn": "你修好每个小失误，漂亮收尾！",
   "au_new": 0
  },
  {
@@ -6031,8 +6031,8 @@
   "cn": "替换",
   "py": "tì huàn",
   "art": "replace",
-  "enc": "Ready, set, replace!",
-  "enc_cn": "预备——替换！",
+  "enc": "No one can replace you at the top spot!",
+  "enc_cn": "第一名位置上没人能替代你！",
   "au_new": 0
  },
  {
@@ -6043,8 +6043,8 @@
   "cn": "回答",
   "py": "huí dá",
   "art": "reply",
-  "enc": "Ready, set, reply!",
-  "enc_cn": "预备——回答！",
+  "enc": "Your quick reply to every challenge: 'Watch me win!'",
+  "enc_cn": "你对每个挑战的回答：「看我赢！」",
   "au_new": 0
  },
  {
@@ -6055,8 +6055,8 @@
   "cn": "记者",
   "py": "jì zhě",
   "art": "reporter",
-  "enc": "A big high-five from the reporter!",
-  "enc_cn": "记者和你击个掌！",
+  "enc": "A reporter would ask: 'How do you win so much?'",
+  "enc_cn": "记者会问：「你怎么赢这么多？」",
   "au_new": 0
  },
  {
@@ -6067,8 +6067,8 @@
   "cn": "请求",
   "py": "qǐng qiú",
   "art": "request",
-  "enc": "You and the request are best friends now!",
-  "enc_cn": "你和请求现在是好朋友啦！",
+  "enc": "Your only request: harder levels, please!",
+  "enc_cn": "你唯一的请求：来点更难的关卡吧！",
   "au_new": 0
  },
  {
@@ -6079,8 +6079,8 @@
   "cn": "研究",
   "py": "yán jiū",
   "art": "research",
-  "enc": "Wow, what a great research win!",
-  "enc_cn": "哇，研究大胜利！",
+  "enc": "Deep research skill — you studied every card!",
+  "enc_cn": "顶尖研究本领——每张卡你都研究透了！",
   "au_new": 0
  },
  {
@@ -6091,8 +6091,8 @@
   "cn": "研究人员",
   "py": "yán jiū rén yuán",
   "art": "researcher",
-  "enc": "The researcher says: well done, champion!",
-  "enc_cn": "研究人员说：干得好，冠军！",
+  "enc": "Top researcher finding words — discovery after discovery!",
+  "enc_cn": "顶尖研究员找单词——一个发现接一个发现！",
   "au_new": 0
  },
  {
@@ -6103,8 +6103,8 @@
   "cn": "回答",
   "py": "huí dá",
   "art": "response",
-  "enc": "You and the response are best friends now!",
-  "enc_cn": "你和回答现在是好朋友啦！",
+  "enc": "What a fast response — the board is cleared!",
+  "enc_cn": "反应真快——棋盘清空啦！",
   "au_new": 0
  },
  {
@@ -6115,8 +6115,8 @@
   "cn": "休息",
   "py": "xiū xī",
   "art": "rest",
-  "enc": "The rest loves a smart kid like you!",
-  "enc_cn": "休息喜欢像你这样聪明的孩子！",
+  "enc": "Even champions need rest — you earned this break!",
+  "enc_cn": "冠军也要休息——这个歇是你挣来的！",
   "au_new": 0
  },
  {
@@ -6127,8 +6127,8 @@
   "cn": "评论",
   "py": "píng lùn",
   "art": "review",
-  "enc": "The review says: well done, champion!",
-  "enc_cn": "评论说：干得好，冠军！",
+  "enc": "Five-star review for today's play: outstanding!",
+  "enc_cn": "今日表现五星好评：出色！",
   "au_new": 0
  },
  {
@@ -6139,8 +6139,8 @@
   "cn": "上升",
   "py": "shàng shēng",
   "art": "rise",
-  "enc": "You rise, you win — amazing!",
-  "enc_cn": "你上升，你就赢——太厉害啦！",
+  "enc": "Your scores rise like a rocket — whoosh!",
+  "enc_cn": "你的分数像火箭一样往上蹿——咻！",
   "au_new": 0
  },
  {
@@ -6151,8 +6151,8 @@
   "cn": "岩石",
   "py": "yán shí",
   "art": "rock",
-  "enc": "Wow, what a great rock win!",
-  "enc_cn": "哇，岩石大胜利！",
+  "enc": "Solid as a rock, you never slip!",
+  "enc_cn": "你像岩石一样稳，从不失手！",
   "au_new": 0
  },
  {
@@ -6163,8 +6163,8 @@
   "cn": "作用",
   "py": "zuò yòng",
   "art": "role",
-  "enc": "The role loves a smart kid like you!",
-  "enc_cn": "作用喜欢像你这样聪明的孩子！",
+  "enc": "You play the leading role in every game!",
+  "enc_cn": "每场游戏的主角都是你！",
   "au_new": 0
  },
  {
@@ -6175,8 +6175,8 @@
   "cn": "屋顶",
   "py": "wū dǐng",
   "art": "roof",
-  "enc": "Look at the roof — you did it!",
-  "enc_cn": "看看屋顶——你做到啦！",
+  "enc": "You raised the roof with that win — hooray!",
+  "enc_cn": "这场胜利把屋顶都掀翻啦——万岁！",
   "au_new": 0
  },
  {
@@ -6187,8 +6187,8 @@
   "cn": "路线",
   "py": "lù xiàn",
   "art": "route",
-  "enc": "A big high-five from the route!",
-  "enc_cn": "路线和你击个掌！",
+  "enc": "You chose the winning route again!",
+  "enc_cn": "你又选对了通往胜利的路线！",
   "au_new": 0
  },
  {
@@ -6223,8 +6223,8 @@
   "cn": "跑步者",
   "py": "pǎo bù zhě",
   "art": "runner",
-  "enc": "Look at the runner — you did it!",
-  "enc_cn": "看看跑步者——你做到啦！",
+  "enc": "Fastest runner in the word race — you!",
+  "enc_cn": "单词赛跑的最快选手——就是你！",
   "au_new": 0
  },
  {
@@ -6235,8 +6235,8 @@
   "cn": "跑步",
   "py": "pǎo bù",
   "art": "running",
-  "enc": "A big high-five from the running!",
-  "enc_cn": "跑步和你击个掌！",
+  "enc": "You keep running through levels — no stopping!",
+  "enc_cn": "你一路奔跑过关——根本停不下来！",
   "au_new": 0
  },
  {
@@ -6259,8 +6259,8 @@
   "cn": "安全的",
   "py": "ān quán de",
   "art": "safe",
-  "enc": "Safe work — you did it!",
-  "enc_cn": "安全的的表现——你做到啦！",
+  "enc": "Your win is safe in your hands — well kept!",
+  "enc_cn": "胜利放在你手里最安全——好好收着！",
   "au_new": 0
  },
  {
@@ -6271,8 +6271,8 @@
   "cn": "航行",
   "py": "háng xíng",
   "art": "sail",
-  "enc": "I love the way you sail!",
-  "enc_cn": "我喜欢你航行的样子！",
+  "enc": "You sail through hard words like a swift boat!",
+  "enc_cn": "难词的风浪里，你像快船一样穿行！",
   "au_new": 0
  },
  {
@@ -6283,8 +6283,8 @@
   "cn": "帆船运动",
   "py": "fān chuán yùn dòng",
   "art": "sailing",
-  "enc": "Wow, what a great sailing win!",
-  "enc_cn": "哇，帆船运动大胜利！",
+  "enc": "Smooth sailing all the way — level cleared!",
+  "enc_cn": "一路顺风——关卡通过！",
   "au_new": 0
  },
  {
@@ -6295,8 +6295,8 @@
   "cn": "薪水",
   "py": "xīn shuǐ",
   "art": "salary",
-  "enc": "The salary says: well done, champion!",
-  "enc_cn": "薪水说：干得好，冠军！",
+  "enc": "Your practice pays a champion's salary — rich in wins!",
+  "enc_cn": "练习给你发冠军薪水——胜利让你变富翁！",
   "au_new": 0
  },
  {
@@ -6307,8 +6307,8 @@
   "cn": "出售",
   "py": "chū shòu",
   "art": "sale",
-  "enc": "A big high-five from the sale!",
-  "enc_cn": "出售和你击个掌！",
+  "enc": "No sale could price this win — it is priceless!",
+  "enc_cn": "这场胜利是无价之宝——卖多贵都不卖！",
   "au_new": 0
  },
  {
@@ -6319,8 +6319,8 @@
   "cn": "酱",
   "py": "jiàng",
   "art": "sauce",
-  "enc": "A big high-five from the sauce!",
-  "enc_cn": "酱和你击个掌！",
+  "enc": "Your win is the special sauce of the day — tasty!",
+  "enc_cn": "你的胜利是今天的特调酱——回味真甜！",
   "au_new": 0
  },
  {
@@ -6331,8 +6331,8 @@
   "cn": "挽救",
   "py": "wǎn jiù",
   "art": "save",
-  "enc": "You save, you win — amazing!",
-  "enc_cn": "你挽救，你就赢——太厉害啦！",
+  "enc": "You save the hardest level for last — and win it!",
+  "enc_cn": "你把最难的关留到最后——还赢了它！",
   "au_new": 0
  },
  {
@@ -6367,8 +6367,8 @@
   "cn": "场面",
   "py": "chǎng miàn",
   "art": "scene",
-  "enc": "The scene says: well done, champion!",
-  "enc_cn": "场面说：干得好，冠军！",
+  "enc": "What a winning scene — everyone claps for you!",
+  "enc_cn": "多美的胜利场面——大家都为你鼓掌！",
   "au_new": 0
  },
  {
@@ -6379,8 +6379,8 @@
   "cn": "日程表",
   "py": "rì chéng biǎo",
   "art": "schedule",
-  "enc": "Wow, what a great schedule win!",
-  "enc_cn": "哇，日程表大胜利！",
+  "enc": "Your schedule today: play, win, shine!",
+  "enc_cn": "你今天的日程表：玩、赢、发光！",
   "au_new": 0
  },
  {
@@ -6391,8 +6391,8 @@
   "cn": "得分",
   "py": "dé fēn",
   "art": "score",
-  "enc": "Ready, set, score!",
-  "enc_cn": "预备——得分！",
+  "enc": "What a score — the best you have ever made!",
+  "enc_cn": "好高的分数——你有史以来最棒的一次！",
   "au_new": 0
  },
  {
@@ -6403,8 +6403,8 @@
   "cn": "屏幕",
   "py": "píng mù",
   "art": "screen",
-  "enc": "The screen says: well done, champion!",
-  "enc_cn": "屏幕说：干得好，冠军！",
+  "enc": "You are the brightest thing on this screen!",
+  "enc_cn": "这块屏幕上最闪亮的就是你！",
   "au_new": 0
  },
  {
@@ -6415,8 +6415,8 @@
   "cn": "搜索",
   "py": "sōu suǒ",
   "art": "search",
-  "enc": "Look at the search — you did it!",
-  "enc_cn": "看看搜索——你做到啦！",
+  "enc": "Your search for the right match never fails!",
+  "enc_cn": "你搜寻正确配对，从不出错！",
   "au_new": 1
  },
  {
@@ -6427,8 +6427,8 @@
   "cn": "季节",
   "py": "jì jié",
   "art": "season",
-  "enc": "A big high-five from the season!",
-  "enc_cn": "季节和你击个掌！",
+  "enc": "Every season is your winning season!",
+  "enc_cn": "一年四季，都是你的胜利季！",
   "au_new": 0
  },
  {
@@ -6439,8 +6439,8 @@
   "cn": "座位",
   "py": "zuò wèi",
   "art": "seat",
-  "enc": "You and the seat are best friends now!",
-  "enc_cn": "你和座位现在是好朋友啦！",
+  "enc": "The champion's seat is saved for you!",
+  "enc_cn": "冠军宝座一直为你留着！",
   "au_new": 0
  },
  {
@@ -6463,8 +6463,8 @@
   "cn": "秘密的",
   "py": "mì mì de",
   "art": "secret",
-  "enc": "Secret work — you did it!",
-  "enc_cn": "秘密的的表现——你做到啦！",
+  "enc": "The secret is out: you are amazing!",
+  "enc_cn": "秘密公开：你实在太棒啦！",
   "au_new": 0
  },
  {
@@ -6475,8 +6475,8 @@
   "cn": "秘书",
   "py": "mì shū",
   "art": "secretary",
-  "enc": "Look at the secretary — you did it!",
-  "enc_cn": "看看秘书——你做到啦！",
+  "enc": "The secretary notes it down: 'Another perfect win!'",
+  "enc_cn": "秘书记下：又一场完美胜利！",
   "au_new": 0
  },
  {
@@ -6499,8 +6499,8 @@
   "cn": "感官",
   "py": "gǎn guān",
   "art": "sense",
-  "enc": "The sense loves a smart kid like you!",
-  "enc_cn": "感官喜欢像你这样聪明的孩子！",
+  "enc": "You have a great sense for matching pairs!",
+  "enc_cn": "你配对的感觉特别灵！",
   "au_new": 0
  },
  {
@@ -6511,8 +6511,8 @@
   "cn": "分开的",
   "py": "fēn kāi de",
   "art": "separate",
-  "enc": "Separate work — you did it!",
-  "enc_cn": "分开的的表现——你做到啦！",
+  "enc": "You never separate from your winning spirit!",
+  "enc_cn": "你和必胜的劲头从不分开！",
   "au_new": 0
  },
  {
@@ -6523,8 +6523,8 @@
   "cn": "一系列",
   "py": "yī xì liè",
   "art": "series",
-  "enc": "You and the series are best friends now!",
-  "enc_cn": "你和一系列现在是好朋友啦！",
+  "enc": "A whole series of wins — and still counting!",
+  "enc_cn": "一整串的胜利——还在接着数！",
   "au_new": 0
  },
  {
@@ -6535,8 +6535,8 @@
   "cn": "严重的",
   "py": "yán zhòng de",
   "art": "serious",
-  "enc": "Serious work — you did it!",
-  "enc_cn": "严重的的表现——你做到啦！",
+  "enc": "You are serious about winning — and it shows!",
+  "enc_cn": "你对胜利是认真的——看得出来！",
   "au_new": 0
  },
  {
@@ -6547,8 +6547,8 @@
   "cn": "端上",
   "py": "duān shàng",
   "art": "serve",
-  "enc": "I love the way you serve!",
-  "enc_cn": "我喜欢你端上的样子！",
+  "enc": "You serve up wins like hot pancakes!",
+  "enc_cn": "你像端热煎饼一样端出胜利！",
   "au_new": 0
  },
  {
@@ -6559,8 +6559,8 @@
   "cn": "服务",
   "py": "fú wù",
   "art": "service",
-  "enc": "You and the service are best friends now!",
-  "enc_cn": "你和服务现在是好朋友啦！",
+  "enc": "Top service, top play — five gold stars!",
+  "enc_cn": "五星服务，五星表现——金星五颗！",
   "au_new": 0
  },
  {
@@ -6583,8 +6583,8 @@
   "cn": "摇动",
   "py": "yáo dòng",
   "art": "shake",
-  "enc": "Ready, set, shake!",
-  "enc_cn": "预备——摇动！",
+  "enc": "You can shake the whole board with a win like that!",
+  "enc_cn": "这样的胜利能把整个棋盘都摇动啦！",
   "au_new": 0
  },
  {
@@ -6595,8 +6595,8 @@
   "cn": "形状",
   "py": "xíng zhuàng",
   "art": "shape",
-  "enc": "A big high-five from the shape!",
-  "enc_cn": "形状和你击个掌！",
+  "enc": "You are in winning shape today!",
+  "enc_cn": "你今天的胜利状态满分！",
   "au_new": 0
  },
  {
@@ -6607,8 +6607,8 @@
   "cn": "床单",
   "py": "chuáng dān",
   "art": "sheet",
-  "enc": "You and the sheet are best friends now!",
-  "enc_cn": "你和床单现在是好朋友啦！",
+  "enc": "You smoothed this level like a fresh sheet!",
+  "enc_cn": "这个关被你铺得像新床单一样平整！",
   "au_new": 0
  },
  {
@@ -6619,8 +6619,8 @@
   "cn": "大船",
   "py": "dà chuán",
   "art": "ship",
-  "enc": "The ship says: well done, champion!",
-  "enc_cn": "大船说：干得好，冠军！",
+  "enc": "Your ship of wins sails on — full speed!",
+  "enc_cn": "你的胜利之船继续航行——全速前进！",
   "au_new": 0
  },
  {
@@ -6631,8 +6631,8 @@
   "cn": "肩",
   "py": "jiān",
   "art": "shoulder",
-  "enc": "Look at the shoulder — you did it!",
-  "enc_cn": "看看肩——你做到啦！",
+  "enc": "You carry wins on your shoulder like a hero!",
+  "enc_cn": "你把胜利扛在肩上，像个英雄！",
   "au_new": 0
  },
  {
@@ -6643,8 +6643,8 @@
   "cn": "喊叫",
   "py": "hǎn jiào",
   "art": "shout",
-  "enc": "You shout, you win — amazing!",
-  "enc_cn": "你喊叫，你就赢——太厉害啦！",
+  "enc": "Shout it loud: 'I am the champion!'",
+  "enc_cn": "大声喊出来：「我是冠军！」",
   "au_new": 0
  },
  {
@@ -6655,8 +6655,8 @@
   "cn": "关闭",
   "py": "guān bì",
   "art": "shut",
-  "enc": "Ready, set, shut!",
-  "enc_cn": "预备——关闭！",
+  "enc": "You shut this level down like a pro!",
+  "enc_cn": "你像高手一样把这一关关掉了！",
   "au_new": 0
  },
  {
@@ -6667,8 +6667,8 @@
   "cn": "侧面",
   "py": "cè miàn",
   "art": "side",
-  "enc": "A big high-five from the side!",
-  "enc_cn": "侧面和你击个掌！",
+  "enc": "On every side, victory follows you!",
+  "enc_cn": "无论哪一边，胜利都跟着你！",
   "au_new": 0
  },
  {
@@ -6679,8 +6679,8 @@
   "cn": "迹象",
   "py": "jì xiàng",
   "art": "sign",
-  "enc": "A big high-five from the sign!",
-  "enc_cn": "迹象和你击个掌！",
+  "enc": "The best sign of the day: your winning smile!",
+  "enc_cn": "今天最好的迹象：你胜利的微笑！",
   "au_new": 0
  },
  {
@@ -6691,8 +6691,8 @@
   "cn": "银",
   "py": "yín",
   "art": "silver",
-  "enc": "A big high-five from the silver!",
-  "enc_cn": "银和你击个掌！",
+  "enc": "Not silver, not bronze — you take gold!",
+  "enc_cn": "银牌铜牌都不要——你拿的是金牌！",
   "au_new": 0
  },
  {
@@ -6727,8 +6727,8 @@
   "cn": "歌唱",
   "py": "gē chàng",
   "art": "singing",
-  "enc": "A big high-five from the singing!",
-  "enc_cn": "歌唱和你击个掌！",
+  "enc": "The birds are singing for your win today!",
+  "enc_cn": "今天连鸟儿都在为你的胜利歌唱！",
   "au_new": 1
  },
  {
@@ -6763,8 +6763,8 @@
   "cn": "地点",
   "py": "dì diǎn",
   "art": "site",
-  "enc": "Wow, what a great site win!",
-  "enc_cn": "哇，地点大胜利！",
+  "enc": "Every site in this game knows your name!",
+  "enc_cn": "游戏里的每个角落都认识你的名字！",
   "au_new": 0
  },
  {
@@ -6775,8 +6775,8 @@
   "cn": "大小",
   "py": "dà xiǎo",
   "art": "size",
-  "enc": "Wow, what a great size win!",
-  "enc_cn": "哇，大小大胜利！",
+  "enc": "No matter the size of the challenge — you win!",
+  "enc_cn": "不管挑战多大——你都能赢！",
   "au_new": 0
  },
  {
@@ -6787,8 +6787,8 @@
   "cn": "滑雪",
   "py": "huá xuě",
   "art": "ski",
-  "enc": "You and the ski are best friends now!",
-  "enc_cn": "你和滑雪现在是好朋友啦！",
+  "enc": "You ski down hard words without falling!",
+  "enc_cn": "再陡的难词坡道你都滑得稳稳的！",
   "au_new": 0
  },
  {
@@ -6799,8 +6799,8 @@
   "cn": "滑雪运动",
   "py": "huá xuě yùn dòng",
   "art": "skiing",
-  "enc": "You and the skiing are best friends now!",
-  "enc_cn": "你和滑雪运动现在是好朋友啦！",
+  "enc": "What a skiing run — down the slope, straight to gold!",
+  "enc_cn": "漂亮的滑雪一滑——直冲金牌！",
   "au_new": 0
  },
  {
@@ -6811,8 +6811,8 @@
   "cn": "皮肤",
   "py": "pí fū",
   "art": "skin",
-  "enc": "Wow, what a great skin win!",
-  "enc_cn": "哇，皮肤大胜利！",
+  "enc": "Even your skin glows after such a win!",
+  "enc_cn": "赢得漂亮，连皮肤都在发光！",
   "au_new": 0
  },
  {
@@ -6823,8 +6823,8 @@
   "cn": "天空",
   "py": "tiān kōng",
   "art": "sky",
-  "enc": "A big high-five from the sky!",
-  "enc_cn": "天空和你击个掌！",
+  "enc": "You jump higher than the sky — what a win!",
+  "enc_cn": "你跳得比天空还高——赢太漂亮！",
   "au_new": 0
  },
  {
@@ -6847,8 +6847,8 @@
   "cn": "智能手机",
   "py": "zhì néng shǒu jī",
   "art": "smartphone",
-  "enc": "You and the smartphone are best friends now!",
-  "enc_cn": "你和智能手机现在是好朋友啦！",
+  "enc": "Even a smartphone cannot keep up with your speed!",
+  "enc_cn": "就算是智能手机也追不上你的手速！",
   "au_new": 0
  },
  {
@@ -6871,8 +6871,8 @@
   "cn": "微笑",
   "py": "wēi xiào",
   "art": "smile",
-  "enc": "Smile like a champion!",
-  "enc_cn": "像冠军一样微笑吧！",
+  "enc": "That winning smile could power the whole game!",
+  "enc_cn": "你胜利的微笑能给整个游戏充电！",
   "au_new": 0
  },
  {
@@ -6907,8 +6907,8 @@
   "cn": "肥皂",
   "py": "féi zào",
   "art": "soap",
-  "enc": "You and the soap are best friends now!",
-  "enc_cn": "你和肥皂现在是好朋友啦！",
+  "enc": "You slip through levels like a bar of soap — fast!",
+  "enc_cn": "你像肥皂一样滑过关卡——快得很！",
   "au_new": 0
  },
  {
@@ -6919,8 +6919,8 @@
   "cn": "足球运动",
   "py": "zú qiú yùn dòng",
   "art": "soccer",
-  "enc": "You and the soccer are best friends now!",
-  "enc_cn": "你和足球运动现在是好朋友啦！",
+  "enc": "You play words like soccer — goal after goal!",
+  "enc_cn": "你像踢足球一样玩单词——一球接一球！",
   "au_new": 0
  },
  {
@@ -6931,8 +6931,8 @@
   "cn": "社会的",
   "py": "shè huì de",
   "art": "social",
-  "enc": "You are so social — keep going!",
-  "enc_cn": "你真社会的——继续加油！",
+  "enc": "You are a social star — everyone loves your game!",
+  "enc_cn": "你是社交小明星——大家都爱你的表现！",
   "au_new": 0
  },
  {
@@ -6943,8 +6943,8 @@
   "cn": "社会",
   "py": "shè huì",
   "art": "society",
-  "enc": "Look at the society — you did it!",
-  "enc_cn": "看看社会——你做到啦！",
+  "enc": "The whole society of players bows to you!",
+  "enc_cn": "全体玩家都向你鞠躬致敬！",
   "au_new": 0
  },
  {
@@ -6955,8 +6955,8 @@
   "cn": "短袜",
   "py": "duǎn wà",
   "art": "sock",
-  "enc": "Look at the sock — you did it!",
-  "enc_cn": "看看短袜——你做到啦！",
+  "enc": "You knocked this level's socks off — amazing!",
+  "enc_cn": "你把这个关的短袜都震飞啦——厉害！",
   "au_new": 0
  },
  {
@@ -6979,8 +6979,8 @@
   "cn": "士兵",
   "py": "shì bīng",
   "art": "soldier",
-  "enc": "The soldier says: well done, champion!",
-  "enc_cn": "士兵说：干得好，冠军！",
+  "enc": "Brave like a soldier, you never retreat!",
+  "enc_cn": "你像士兵一样勇敢，从不后退！",
   "au_new": 0
  },
  {
@@ -6991,8 +6991,8 @@
   "cn": "解决办法",
   "py": "jiě jué bàn fǎ",
   "art": "solution",
-  "enc": "Wow, what a great solution win!",
-  "enc_cn": "哇，解决办法大胜利！",
+  "enc": "You found the solution faster than anyone!",
+  "enc_cn": "你比谁都先找到解决办法！",
   "au_new": 0
  },
  {
@@ -7003,8 +7003,8 @@
   "cn": "解决",
   "py": "jiě jué",
   "art": "solve",
-  "enc": "I love the way you solve!",
-  "enc_cn": "我喜欢你解决的样子！",
+  "enc": "Give you any puzzle — you solve it in a blink!",
+  "enc_cn": "给你任何难题——你眨眼就解开！",
   "au_new": 0
  },
  {
@@ -7027,8 +7027,8 @@
   "cn": "种类",
   "py": "zhǒng lèi",
   "art": "sort",
-  "enc": "Look at the sort — you did it!",
-  "enc_cn": "看看种类——你做到啦！",
+  "enc": "Every sort of word is your friend now!",
+  "enc_cn": "各式各样的单词都成了你的朋友！",
   "au_new": 0
  },
  {
@@ -7039,8 +7039,8 @@
   "cn": "来源",
   "py": "lái yuán",
   "art": "source",
-  "enc": "You and the source are best friends now!",
-  "enc_cn": "你和来源现在是好朋友啦！",
+  "enc": "You are the source of all this winning!",
+  "enc_cn": "这一切胜利的源头就是你！",
   "au_new": 0
  },
  {
@@ -7051,8 +7051,8 @@
   "cn": "演讲者",
   "py": "yǎn jiǎng zhě",
   "art": "speaker",
-  "enc": "You and the speaker are best friends now!",
-  "enc_cn": "你和演讲者现在是好朋友啦！",
+  "enc": "A great speaker and a great player — that is you!",
+  "enc_cn": "又会表达又是高手——说的就是你！",
   "au_new": 0
  },
  {
@@ -7063,8 +7063,8 @@
   "cn": "特定的",
   "py": "tè dìng de",
   "art": "specific",
-  "enc": "Specific work — you did it!",
-  "enc_cn": "特定的的表现——你做到啦！",
+  "enc": "You find the specific card every time — sharp!",
+  "enc_cn": "每次都能找准特定那张卡——眼真尖！",
   "au_new": 0
  },
  {
@@ -7075,8 +7075,8 @@
   "cn": "演讲",
   "py": "yǎn jiǎng",
   "art": "speech",
-  "enc": "The speech loves a smart kid like you!",
-  "enc_cn": "演讲喜欢像你这样聪明的孩子！",
+  "enc": "Your winning speech: 'Practice, play, prevail!'",
+  "enc_cn": "你的获奖感言：「练习、上场、胜利！」",
   "au_new": 0
  },
  {
@@ -7087,8 +7087,8 @@
   "cn": "速度",
   "py": "sù dù",
   "art": "speed",
-  "enc": "A big high-five from the speed!",
-  "enc_cn": "速度和你击个掌！",
+  "enc": "Your speed is a superpower — nothing slows you!",
+  "enc_cn": "你的速度就是超能力——没人拖得住你！",
   "au_new": 0
  },
  {
@@ -7099,8 +7099,8 @@
   "cn": "蜘蛛",
   "py": "zhī zhū",
   "art": "spider",
-  "enc": "Wow, what a great spider win!",
-  "enc_cn": "哇，蜘蛛大胜利！",
+  "enc": "You spin a web of wins like a clever spider!",
+  "enc_cn": "你像聪明的蜘蛛，织出一张胜利网！",
   "au_new": 0
  },
  {
@@ -7111,8 +7111,8 @@
   "cn": "匙",
   "py": "shi",
   "art": "spoon",
-  "enc": "A big high-five from the spoon!",
-  "enc_cn": "匙和你击个掌！",
+  "enc": "You spoon up wins like soup — every drop!",
+  "enc_cn": "你像喝汤一样舀起胜利——一滴不剩！",
   "au_new": 0
  },
  {
@@ -7135,8 +7135,8 @@
   "cn": "阶段",
   "py": "jiē duàn",
   "art": "stage",
-  "enc": "The stage says: well done, champion!",
-  "enc_cn": "阶段说：干得好，冠军！",
+  "enc": "Every stage of the game belongs to you!",
+  "enc_cn": "游戏的每个阶段都属于你！",
   "au_new": 0
  },
  {
@@ -7159,8 +7159,8 @@
   "cn": "邮票",
   "py": "yóu piào",
   "art": "stamp",
-  "enc": "You and the stamp are best friends now!",
-  "enc_cn": "你和邮票现在是好朋友啦！",
+  "enc": "Collecting wins like stamps — your album is full!",
+  "enc_cn": "你像集邮票一样攒胜利——册子都快满啦！",
   "au_new": 0
  },
  {
@@ -7171,8 +7171,8 @@
   "cn": "状态",
   "py": "zhuàng tài",
   "art": "state",
-  "enc": "Wow, what a great state win!",
-  "enc_cn": "哇，状态大胜利！",
+  "enc": "What a state of mind — calm and victorious!",
+  "enc_cn": "多好的状态——又稳又能赢！",
   "au_new": 0
  },
  {
@@ -7195,8 +7195,8 @@
   "cn": "一步",
   "py": "yī bù",
   "art": "step",
-  "enc": "Look at the step — you did it!",
-  "enc_cn": "看看一步——你做到啦！",
+  "enc": "One more step, one more win — keep walking!",
+  "enc_cn": "一步一胜——继续向前走！",
   "au_new": 0
  },
  {
@@ -7207,8 +7207,8 @@
   "cn": "胃",
   "py": "wèi",
   "art": "stomach",
-  "enc": "A big high-five from the stomach!",
-  "enc_cn": "胃和你击个掌！",
+  "enc": "Not even a growling stomach can stop you — champion!",
+  "enc_cn": "肚子咕咕叫也拦不住你——冠军！",
   "au_new": 0
  },
  {
@@ -7219,8 +7219,8 @@
   "cn": "石头",
   "py": "shí tou",
   "art": "stone",
-  "enc": "A big high-five from the stone!",
-  "enc_cn": "石头和你击个掌！",
+  "enc": "You turned every hard word into stepping stones!",
+  "enc_cn": "你把每个难词都踩成了垫脚石！",
   "au_new": 0
  },
  {
@@ -7231,8 +7231,8 @@
   "cn": "商店",
   "py": "shāng diàn",
   "art": "store",
-  "enc": "Wow, what a great store win!",
-  "enc_cn": "哇，商店大胜利！",
+  "enc": "Your win store is fully stocked — rich champion!",
+  "enc_cn": "你的胜利商店进满货——大富翁冠军！",
   "au_new": 0
  },
  {
@@ -7243,8 +7243,8 @@
   "cn": "暴风雨",
   "py": "bào fēng yǔ",
   "art": "storm",
-  "enc": "A big high-five from the storm!",
-  "enc_cn": "暴风雨和你击个掌！",
+  "enc": "You face every storm and come out winning!",
+  "enc_cn": "每场暴风雨你都赢着走出来！",
   "au_new": 0
  },
  {
@@ -7279,8 +7279,8 @@
   "cn": "策略",
   "py": "cè lüè",
   "art": "strategy",
-  "enc": "A big high-five from the strategy!",
-  "enc_cn": "策略和你击个掌！",
+  "enc": "What a strategy — you played it perfectly!",
+  "enc_cn": "好棒的战略——你执行得完美！",
   "au_new": 0
  },
  {
@@ -7303,8 +7303,8 @@
   "cn": "结构",
   "py": "jié gòu",
   "art": "structure",
-  "enc": "A big high-five from the structure!",
-  "enc_cn": "结构和你击个掌！",
+  "enc": "You built this win brick by brick — solid structure!",
+  "enc_cn": "你一块砖一块砖砌出胜利——结构稳当！",
   "au_new": 0
  },
  {
@@ -7327,8 +7327,8 @@
   "cn": "成功",
   "py": "chéng gōng",
   "art": "succeed",
-  "enc": "Ready, set, succeed!",
-  "enc_cn": "预备——成功！",
+  "enc": "Try, try again — and you succeed every time!",
+  "enc_cn": "试了再试——你每次都能成功！",
   "au_new": 0
  },
  {
@@ -7339,8 +7339,8 @@
   "cn": "成功的",
   "py": "chéng gōng de",
   "art": "successful",
-  "enc": "You are so successful — keep going!",
-  "enc_cn": "你真成功的——继续加油！",
+  "enc": "Another successful day in your champion story!",
+  "enc_cn": "你的冠军故事又添成功的一天！",
   "au_new": 0
  },
  {
@@ -7375,8 +7375,8 @@
   "cn": "建议",
   "py": "jiàn yì",
   "art": "suggest",
-  "enc": "Suggest like a champion!",
-  "enc_cn": "像冠军一样建议吧！",
+  "enc": "I suggest a victory dance — you earned it!",
+  "enc_cn": "我建议来一支胜利之舞——这是你挣来的！",
   "au_new": 0
  },
  {
@@ -7387,8 +7387,8 @@
   "cn": "建议",
   "py": "jiàn yì",
   "art": "suggestion",
-  "enc": "The suggestion says: well done, champion!",
-  "enc_cn": "建议说：干得好，冠军！",
+  "enc": "Best suggestion of the day: play like you always do!",
+  "enc_cn": "今日最佳建议：像平常一样玩就好！",
   "au_new": 0
  },
  {
@@ -7399,8 +7399,8 @@
   "cn": "适合",
   "py": "shì hé",
   "art": "suit",
-  "enc": "You and the suit are best friends now!",
-  "enc_cn": "你和适合现在是好朋友啦！",
+  "enc": "This victory suit fits you perfectly!",
+  "enc_cn": "这身胜利西装你穿着正合身！",
   "au_new": 0
  },
  {
@@ -7411,8 +7411,8 @@
   "cn": "支持",
   "py": "zhī chí",
   "art": "support",
-  "enc": "I love the way you support!",
-  "enc_cn": "我喜欢你支持的样子！",
+  "enc": "You support every word like a true teammate!",
+  "enc_cn": "你像好队友一样支持每个单词！",
   "au_new": 0
  },
  {
@@ -7435,8 +7435,8 @@
   "cn": "惊讶",
   "py": "jīng yà",
   "art": "surprise",
-  "enc": "Wow, what a great surprise win!",
-  "enc_cn": "哇，惊讶大胜利！",
+  "enc": "No surprise here: you won again!",
+  "enc_cn": "毫不意外：你又赢啦！",
   "au_new": 0
  },
  {
@@ -7471,8 +7471,8 @@
   "cn": "调查",
   "py": "diào chá",
   "art": "survey",
-  "enc": "The survey loves a smart kid like you!",
-  "enc_cn": "调查喜欢像你这样聪明的孩子！",
+  "enc": "The survey is in: you are the top player!",
+  "enc_cn": "调查结果出炉：你是第一玩家！",
   "au_new": 0
  },
  {
@@ -7495,8 +7495,8 @@
   "cn": "象征",
   "py": "xiàng zhēng",
   "art": "symbol",
-  "enc": "The symbol loves a smart kid like you!",
-  "enc_cn": "象征喜欢像你这样聪明的孩子！",
+  "enc": "You are a symbol of never giving up!",
+  "enc_cn": "你就是永不放弃的象征！",
   "au_new": 0
  },
  {
@@ -7507,8 +7507,8 @@
   "cn": "系统",
   "py": "xì tǒng",
   "art": "system",
-  "enc": "Wow, what a great system win!",
-  "enc_cn": "哇，系统大胜利！",
+  "enc": "Your memory system is unbeatable!",
+  "enc_cn": "你的记忆系统无人能敌！",
   "au_new": 0
  },
  {
@@ -7519,8 +7519,8 @@
   "cn": "平板电脑",
   "py": "píng bǎn diàn nǎo",
   "art": "tablet",
-  "enc": "Look at the tablet — you did it!",
-  "enc_cn": "看看平板电脑——你做到啦！",
+  "enc": "Even the tablet is proud to show your win!",
+  "enc_cn": "连平板都骄傲地显示你的胜利！",
   "au_new": 0
  },
  {
@@ -7531,8 +7531,8 @@
   "cn": "目标",
   "py": "mù biāo",
   "art": "target",
-  "enc": "Wow, what a great target win!",
-  "enc_cn": "哇，目标大胜利！",
+  "enc": "Bullseye! You hit every target today!",
+  "enc_cn": "正中靶心！今天你箭箭命中目标！",
   "au_new": 0
  },
  {
@@ -7543,8 +7543,8 @@
   "cn": "任务",
   "py": "rèn wù",
   "art": "task",
-  "enc": "You and the task are best friends now!",
-  "enc_cn": "你和任务现在是好朋友啦！",
+  "enc": "Every task you touch turns into a win!",
+  "enc_cn": "你接手的每个任务都变成胜利！",
   "au_new": 0
  },
  {
@@ -7555,8 +7555,8 @@
   "cn": "味道",
   "py": "wèi dào",
   "art": "taste",
-  "enc": "Wow, what a great taste win!",
-  "enc_cn": "哇，味道大胜利！",
+  "enc": "Victory has the sweetest taste — enjoy it!",
+  "enc_cn": "胜利的味道最甜——好好品尝！",
   "au_new": 0
  },
  {
@@ -7567,8 +7567,8 @@
   "cn": "教学",
   "py": "jiào xué",
   "art": "teaching",
-  "enc": "A big high-five from the teaching!",
-  "enc_cn": "教学和你击个掌！",
+  "enc": "Your winning streak should be a teaching example!",
+  "enc_cn": "你的连胜该写进教学范例！",
   "au_new": 0
  },
  {
@@ -7579,8 +7579,8 @@
   "cn": "技术",
   "py": "jì shù",
   "art": "technology",
-  "enc": "The technology says: well done, champion!",
-  "enc_cn": "技术说：干得好，冠军！",
+  "enc": "Your learning technology: pure talent plus practice!",
+  "enc_cn": "你的学习技术：天分加练习！",
   "au_new": 0
  },
  {
@@ -7603,8 +7603,8 @@
   "cn": "温度",
   "py": "wēn dù",
   "art": "temperature",
-  "enc": "The temperature says: well done, champion!",
-  "enc_cn": "温度说：干得好，冠军！",
+  "enc": "Your winning streak raised the temperature in here!",
+  "enc_cn": "你的连胜把这里的温度都升高啦！",
   "au_new": 0
  },
  {
@@ -7615,8 +7615,8 @@
   "cn": "术语",
   "py": "shù yǔ",
   "art": "term",
-  "enc": "The term loves a smart kid like you!",
-  "enc_cn": "术语喜欢像你这样聪明的孩子！",
+  "enc": "Every new term bows to you — word master!",
+  "enc_cn": "每个新术语都向你低头——单词大师！",
   "au_new": 0
  },
  {
@@ -7675,8 +7675,8 @@
   "cn": "思考",
   "py": "sī kǎo",
   "art": "thinking",
-  "enc": "The thinking loves a smart kid like you!",
-  "enc_cn": "思考喜欢像你这样聪明的孩子！",
+  "enc": "Your quick thinking wins the day again!",
+  "enc_cn": "你的快速思考又立功啦！",
   "au_new": 1
  },
  {
@@ -7687,8 +7687,8 @@
   "cn": "想法",
   "py": "xiǎng fǎ",
   "art": "thought",
-  "enc": "You and the thought are best friends now!",
-  "enc_cn": "你和想法现在是好朋友啦！",
+  "enc": "One bright thought at a time — that is how you win!",
+  "enc_cn": "一个又一个妙想法——你就这样赢！",
   "au_new": 0
  },
  {
@@ -7699,8 +7699,8 @@
   "cn": "扔",
   "py": "rēng",
   "art": "throw",
-  "enc": "Ready, set, throw!",
-  "enc_cn": "预备——扔！",
+  "enc": "You throw yourself into every level — and win!",
+  "enc_cn": "你全心全意扑向每一关——然后赢啦！",
   "au_new": 0
  },
  {
@@ -7711,8 +7711,8 @@
   "cn": "整洁的",
   "py": "zhěng jié de",
   "art": "tidy",
-  "enc": "Tidy work — you did it!",
-  "enc_cn": "整洁的的表现——你做到啦！",
+  "enc": "A tidy win — every card in perfect order!",
+  "enc_cn": "一场利落的胜利——每张卡都整整齐齐！",
   "au_new": 0
  },
  {
@@ -7723,8 +7723,8 @@
   "cn": "系",
   "py": "xì",
   "art": "tie",
-  "enc": "Tie like a champion!",
-  "enc_cn": "像冠军一样系吧！",
+  "enc": "You tie your wins together like gold ribbons!",
+  "enc_cn": "你把胜利像金丝带一样系在一起！",
   "au_new": 0
  },
  {
@@ -7735,8 +7735,8 @@
   "cn": "实用建议",
   "py": "shí yòng jiàn yì",
   "art": "tip",
-  "enc": "You and the tip are best friends now!",
-  "enc_cn": "你和实用建议现在是好朋友啦！",
+  "enc": "Top tip of the day: play like you — it always works!",
+  "enc_cn": "今日最佳建议：像你这样玩——准赢！",
   "au_new": 0
  },
  {
@@ -7747,8 +7747,8 @@
   "cn": "工具",
   "py": "gōng jù",
   "art": "tool",
-  "enc": "The tool loves a smart kid like you!",
-  "enc_cn": "工具喜欢像你这样聪明的孩子！",
+  "enc": "Your sharpest tool is your never-give-up heart!",
+  "enc_cn": "你最锋利的工具是永不放弃的心！",
   "au_new": 0
  },
  {
@@ -7759,8 +7759,8 @@
   "cn": "触摸",
   "py": "chù mō",
   "art": "touch",
-  "enc": "You touch, you win — amazing!",
-  "enc_cn": "你触摸，你就赢——太厉害啦！",
+  "enc": "Every card you touch turns to gold!",
+  "enc_cn": "你碰过的每张卡都变成金的！",
   "au_new": 0
  },
  {
@@ -7771,8 +7771,8 @@
   "cn": "游览",
   "py": "yóu lǎn",
   "art": "tour",
-  "enc": "The tour loves a smart kid like you!",
-  "enc_cn": "游览喜欢像你这样聪明的孩子！",
+  "enc": "What a tour — you visited every corner and won!",
+  "enc_cn": "好一次游览——每个角落都走遍，全都赢下！",
   "au_new": 0
  },
  {
@@ -7783,8 +7783,8 @@
   "cn": "旅游业",
   "py": "lǚ yóu yè",
   "art": "tourism",
-  "enc": "A big high-five from the tourism!",
-  "enc_cn": "旅游业和你击个掌！",
+  "enc": "Word tourism at its best — you traveled all levels!",
+  "enc_cn": "单词观光团圆满结束——所有关卡你都逛赢啦！",
   "au_new": 0
  },
  {
@@ -7807,8 +7807,8 @@
   "cn": "毛巾",
   "py": "máo jīn",
   "art": "towel",
-  "enc": "You and the towel are best friends now!",
-  "enc_cn": "你和毛巾现在是好朋友啦！",
+  "enc": "You dried up every challenge like a super towel!",
+  "enc_cn": "你像超级毛巾一样，把所有挑战擦得干干净净！",
   "au_new": 0
  },
  {
@@ -7819,8 +7819,8 @@
   "cn": "塔",
   "py": "tǎ",
   "art": "tower",
-  "enc": "You and the tower are best friends now!",
-  "enc_cn": "你和塔现在是好朋友啦！",
+  "enc": "Your wins stack up like a tall tower!",
+  "enc_cn": "你的胜利堆成了一座高塔！",
   "au_new": 0
  },
  {
@@ -7831,8 +7831,8 @@
   "cn": "小路",
   "py": "xiǎo lù",
   "art": "track",
-  "enc": "Wow, what a great track win!",
-  "enc_cn": "哇，小路大胜利！",
+  "enc": "You stay on the winning track — always!",
+  "enc_cn": "你始终走在胜利的小路上！",
   "au_new": 0
  },
  {
@@ -7843,8 +7843,8 @@
   "cn": "传统",
   "py": "chuán tǒng",
   "art": "tradition",
-  "enc": "The tradition loves a smart kid like you!",
-  "enc_cn": "传统喜欢像你这样聪明的孩子！",
+  "enc": "Winning every day is your own tradition now!",
+  "enc_cn": "天天都赢，如今成了你的传统！",
   "au_new": 0
  },
  {
@@ -7867,8 +7867,8 @@
   "cn": "教练",
   "py": "jiào liàn",
   "art": "trainer",
-  "enc": "A big high-five from the trainer!",
-  "enc_cn": "教练和你击个掌！",
+  "enc": "Every trainer would cheer for this play!",
+  "enc_cn": "任何教练都会为这波表现欢呼！",
   "au_new": 0
  },
  {
@@ -7879,8 +7879,8 @@
   "cn": "培训",
   "py": "péi xùn",
   "art": "training",
-  "enc": "The training loves a smart kid like you!",
-  "enc_cn": "培训喜欢像你这样聪明的孩子！",
+  "enc": "Your training pays off — another gold win!",
+  "enc_cn": "你的训练见效了——又一场金牌胜利！",
   "au_new": 0
  },
  {
@@ -7891,8 +7891,8 @@
   "cn": "交通运输",
   "py": "jiāo tōng yùn shū",
   "art": "transport",
-  "enc": "You and the transport are best friends now!",
-  "enc_cn": "你和交通运输现在是好朋友啦！",
+  "enc": "You transport words to the right place every time!",
+  "enc_cn": "每个单词你都能送到正确的位置！",
   "au_new": 0
  },
  {
@@ -7903,8 +7903,8 @@
   "cn": "旅行者",
   "py": "lǚ xíng zhě",
   "art": "traveller",
-  "enc": "Wow, what a great traveller win!",
-  "enc_cn": "哇，旅行者大胜利！",
+  "enc": "Brave traveller! You explored this level and won!",
+  "enc_cn": "勇敢的旅行者！你探索了这一关，还赢了！",
   "au_new": 1
  },
  {
@@ -7927,8 +7927,8 @@
   "cn": "卡车",
   "py": "kǎ chē",
   "art": "truck",
-  "enc": "A big high-five from the truck!",
-  "enc_cn": "卡车和你击个掌！",
+  "enc": "A whole truck of wins just arrived for you!",
+  "enc_cn": "满满一卡车胜利刚给你运到！",
   "au_new": 0
  },
  {
@@ -7939,8 +7939,8 @@
   "cn": "双胞胎之一",
   "py": "shuāng bāo tāi zhī yī",
   "art": "twin",
-  "enc": "Look at the twin — you did it!",
-  "enc_cn": "看看双胞胎之一——你做到啦！",
+  "enc": "You and winning are like twins — never apart!",
+  "enc_cn": "你和胜利像双胞胎——从不分开！",
   "au_new": 0
  },
  {
@@ -8011,8 +8011,8 @@
   "cn": "制服",
   "py": "zhì fú",
   "art": "uniform",
-  "enc": "Look at the uniform — you did it!",
-  "enc_cn": "看看制服——你做到啦！",
+  "enc": "You wear your champion uniform with pride!",
+  "enc_cn": "你骄傲地穿上冠军制服！",
   "au_new": 0
  },
  {
@@ -8023,8 +8023,8 @@
   "cn": "单位",
   "py": "dān wèi",
   "art": "unit",
-  "enc": "The unit says: well done, champion!",
-  "enc_cn": "单位说：干得好，冠军！",
+  "enc": "One player, one super unit — that is you!",
+  "enc_cn": "一名玩家，一支超级部队——就是你！",
   "au_new": 0
  },
  {
@@ -8071,8 +8071,8 @@
   "cn": "使用者",
   "py": "shǐ yòng zhě",
   "art": "user",
-  "enc": "You and the user are best friends now!",
-  "enc_cn": "你和使用者现在是好朋友啦！",
+  "enc": "Best user of words in the whole game — you!",
+  "enc_cn": "全游戏最会用单词的人——你！",
   "au_new": 0
  },
  {
@@ -8095,8 +8095,8 @@
   "cn": "山谷",
   "py": "shān gǔ",
   "art": "valley",
-  "enc": "Wow, what a great valley win!",
-  "enc_cn": "哇，山谷大胜利！",
+  "enc": "From mountain top to valley floor, you win it all!",
+  "enc_cn": "从山顶到谷底——你全部拿下！",
   "au_new": 0
  },
  {
@@ -8107,8 +8107,8 @@
   "cn": "厢式货车",
   "py": "xiāng shì huò chē",
   "art": "van",
-  "enc": "A big high-five from the van!",
-  "enc_cn": "厢式货车和你击个掌！",
+  "enc": "Your wins fill a whole van — deliver more!",
+  "enc_cn": "你的胜利装满一整辆货车——继续运！",
   "au_new": 0
  },
  {
@@ -8119,8 +8119,8 @@
   "cn": "多样化",
   "py": "duō yàng huà",
   "art": "variety",
-  "enc": "The variety says: well done, champion!",
-  "enc_cn": "多样化说：干得好，冠军！",
+  "enc": "What a variety of wins you collected today!",
+  "enc_cn": "你今天收下的胜利五花八门！",
   "au_new": 0
  },
  {
@@ -8131,8 +8131,8 @@
   "cn": "车辆",
   "py": "chē liàng",
   "art": "vehicle",
-  "enc": "The vehicle says: well done, champion!",
-  "enc_cn": "车辆说：干得好，冠军！",
+  "enc": "No vehicle is faster than you racing to win!",
+  "enc_cn": "没有哪辆车追得上奔向胜利的你！",
   "au_new": 0
  },
  {
@@ -8143,8 +8143,8 @@
   "cn": "观点",
   "py": "guān diǎn",
   "art": "view",
-  "enc": "Wow, what a great view win!",
-  "enc_cn": "哇，观点大胜利！",
+  "enc": "In my view, you are the very best!",
+  "enc_cn": "在我看来，你就是最棒的！",
   "au_new": 0
  },
  {
@@ -8167,8 +8167,8 @@
   "cn": "嗓音",
   "py": "sǎng yīn",
   "art": "voice",
-  "enc": "Look at the voice — you did it!",
-  "enc_cn": "看看嗓音——你做到啦！",
+  "enc": "Your voice cheers loudest: 'I did it!'",
+  "enc_cn": "你的嗓音喊得最响：「我做到啦！」",
   "au_new": 0
  },
  {
@@ -8203,8 +8203,8 @@
   "cn": "海浪",
   "py": "hǎi làng",
   "art": "wave",
-  "enc": "You and the wave are best friends now!",
-  "enc_cn": "你和海浪现在是好朋友啦！",
+  "enc": "Ride the wave, catch the win — you did!",
+  "enc_cn": "乘着海浪抓胜利——你做到啦！",
   "au_new": 0
  },
  {
@@ -8227,8 +8227,8 @@
   "cn": "万维网",
   "py": "wàn wéi wǎng",
   "art": "web",
-  "enc": "Look at the web — you did it!",
-  "enc_cn": "看看万维网——你做到啦！",
+  "enc": "You are the brightest star on the whole web!",
+  "enc_cn": "整个网络上最亮的星就是你！",
   "au_new": 0
  },
  {
@@ -8239,8 +8239,8 @@
   "cn": "婚礼",
   "py": "hūn lǐ",
   "art": "wedding",
-  "enc": "Look at the wedding — you did it!",
-  "enc_cn": "看看婚礼——你做到啦！",
+  "enc": "The perfect match of the day — like a happy wedding!",
+  "enc_cn": "今日最佳配对——像一场快乐的婚礼！",
   "au_new": 0
  },
  {
@@ -8251,8 +8251,8 @@
   "cn": "重量",
   "py": "zhòng liàng",
   "art": "weight",
-  "enc": "Look at the weight — you did it!",
-  "enc_cn": "看看重量——你做到啦！",
+  "enc": "You carry every word's weight with ease!",
+  "enc_cn": "每个单词的分量你都扛得轻轻松松！",
   "au_new": 0
  },
  {
@@ -8275,8 +8275,8 @@
   "cn": "轮子",
   "py": "lún zi",
   "art": "wheel",
-  "enc": "Wow, what a great wheel win!",
-  "enc_cn": "哇，轮子大胜利！",
+  "enc": "You keep the wheels of victory turning!",
+  "enc_cn": "你让胜利的轮子转个不停！",
   "au_new": 0
  },
  {
