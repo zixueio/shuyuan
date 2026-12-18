@@ -380,6 +380,16 @@
  * v125 角标删除(翻卡页保留即可覆盖排查需求)。mglog 埋点 ver 字段与
  * MG_VER/MG_VER_BATTLE 常量不动(埋点识别版本能力零回退)。MG_VER
  * 150→151。
+ * v152(2026-12-18): 按钮图标去 emoji 换裸符号(用户「iOS 返回选关是个 emoji
+ * 表情, 和 PC 上打开的符号不一样, 都用符号」+ 追加「再玩一次/玩下一关/
+ * 再听一遍/开始本关按钮中的 emoji 也找合适的裸符号代替」)——根因=iOS
+ * 文本栈对 emoji-data 表内码位默认给彩色 emoji 呈现(↩ U+21A9 无 VS16 也
+ * 强制 emoji), PC 走单色文本符号=两端不一致且染不了主题墨色; 全换表外
+ * 码位(Emoji=No)保证两端同为单色文本形态: ①返回选关 ↩→←(U+2190);
+ * ②再玩一次 🔁→↺(U+21BA, 与横竖屏 ↻ 同族反向, 底部横幅+鼓励卡两处);
+ * ③开始本关/玩下一关 ⏩→→(U+2192, 新词卡/鼓励卡解锁重绘两处); ④再听一遍
+ * 🔊→♪(U+266A)。⚔/✨ 定版锁死不动; 翻页 ⏪/⏩、对战页 🔁/▶、开始页 ⏩
+ * 不在本次范围维持原样。MG_VER 151→152。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -404,7 +414,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 151;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 152;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -673,15 +683,17 @@ export class FlipDemo {
         this.next.active = false;
 
         this.again = button(
-            root, 250, 76, '🔁 再玩一次', C.btnSoft, C.ink, () => this.reset(), 30,
+            root, 250, 76, '↺ 再玩一次', C.btnSoft, C.ink, () => this.reset(), 30,
         );
         this.again.setPosition(-140, -548, 0);
         this.again.active = false;
 
         // v43 选关回玩入口: 挪到左上角(原右下角压着「再玩一次」易误触);
-        // v146 改裸符号 ↩(左转弯箭头, 28px=⚔/✨ 同号, 无底板只点符号),
-        // 🔄 与它并排(见下方 landBtn), 已过关(prog>=2)才显示
-        this.pickBtn = label('↩', 28, C.ink, false);
+        // v146 改裸符号 ↩(28px=⚔/✨ 同号, 无底板只点符号); v152 再换 ←(U+2190)
+        // ——↩ 在 emoji-data 表内, iOS 文本栈默认给彩色 emoji 呈现与 PC 不一致,
+        // ← 表外码位两端同为单色文本。↻ 与它并排(见下方 landBtn),
+        // 已过关(prog>=2)才显示
+        this.pickBtn = label('←', 28, C.ink, false);
         this.pickBtn.on(Node.EventType.TOUCH_END, () => {
             sfx('click');
             this.showLevelPicker();
@@ -2643,7 +2655,7 @@ export class FlipDemo {
             pulse(this.nwGo);
         }
         if (this.nwGoLab && this.nwGoLab.isValid) {
-            this.nwGoLab.string = '开始本关 ⏩';
+            this.nwGoLab.string = '开始本关 →';
             this.nwGoLab.color = C.card;
         }
     }
@@ -2686,7 +2698,7 @@ export class FlipDemo {
         const cl = label(w.cn, cfs, C.ink, true);
         cl.setPosition(0, -170, 0);
         card.addChild(cl);
-        const re = button(card, 250, 76, '🔊 再听一遍', C.btnSoft, C.ink,
+        const re = button(card, 250, 76, '♪ 再听一遍', C.btnSoft, C.ink,
             () => this.playNwAudio(w), 30);
         re.setPosition(-135, -310, 0);
         this.nwReplay = re;   // v128 键盘 1 直达(秘密快捷键, 界面零提示)
@@ -2853,7 +2865,7 @@ export class FlipDemo {
             pulse(this.encGo);
         }
         if (this.encGoLab && this.encGoLab.isValid) {
-            this.encGoLab.string = '玩下一关 ⏩';
+            this.encGoLab.string = '玩下一关 →';
             this.encGoLab.color = C.card;
         }
     }
@@ -3062,7 +3074,7 @@ export class FlipDemo {
         glay(10);
         // 双钮(鼓励卡同款几何 ±135): 解锁门 v70 原样
         const last = this.level >= MAX_LEVEL;
-        const ag = button(card, 250, 76, '🔁 再玩一次', C.btnSoft, C.ink,
+        const ag = button(card, 250, 76, '↺ 再玩一次', C.btnSoft, C.ink,
             () => { this.hideEncourageCard(); this.reset(); }, 30);
         ag.setPosition(last ? 0 : -135, -335, 0);
         if (!last) {
