@@ -189,6 +189,39 @@ export function syncRedeem(code: string): Promise<any> {
     });
 }
 
+// ---- v157 微信扫码/一键登录(2026-12-18, 用户「同步码太麻烦/iOS 应支持
+// 微信一键登录」): 网页出票 → 微信一键拉起小游戏(URL Scheme)或扫码(小
+// 程序码) → 小游戏自动确认(query.scene=L<ticket> / query.lt=<ticket>) →
+// 网页轮询切号。全用小游戏自带 AppSecret, 不需要微信开放平台企业认证。
+// 一键按钮依赖 openlink(小游戏正式发布后才有, 未发布为 null 客户端自动
+// 隐藏); iOS App 壳需放行 weixin:// scheme(ruciapp App.swift), 手机浏览器
+// 与 PC 扫码无需壳改动。
+
+/** 出票(网页/App 端): {ticket, qr_url, openlink(可 null), expires_in} */
+export function qrStart(): Promise<any> {
+    return req('POST', '/mgapi/qrlogin/start', {});
+}
+
+/** 轮询(约 2s 一次): pending/expired | confirmed{token,me,state}——
+ *  confirmed 时存 token 清账号缓存(与 syncRedeem 同规), 调用方随后整页
+ *  刷新走全新登录链。 */
+export function qrPoll(ticket: string): Promise<any> {
+    return authReq('GET',
+        '/mgapi/qrlogin/poll?ticket=' + encodeURIComponent(ticket), undefined)
+        .then((j: any) => {
+            if (j && j.status === 'confirmed' && j.token) {
+                plat.setStorageSync(TOK_KEY, j.token);
+                plat.setStorageSync(ACC_KEY, '');
+            }
+            return j;
+        });
+}
+
+/** 小游戏端确认(扫码/一键打开小游戏后自动调): 幂等。 */
+export function qrConfirm(ticket: string): Promise<any> {
+    return authReq('POST', '/mgapi/qrlogin/confirm', {ticket: ticket});
+}
+
 /** 游戏全状态: coins/knowledge/math_lv/english_lv/upgrade_cost/offline_coins/can_sign */
 export function getState(): Promise<any> {
     return authReq('GET', '/mgapi/state', undefined);

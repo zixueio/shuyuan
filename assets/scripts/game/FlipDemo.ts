@@ -30,9 +30,9 @@
  * (131~136 已被体感侧 MG_VER_MOTION 占用按惯例跳过)。
  * 2026-12-08 用户定版修订: 每关最多 3 词 6 卡(卡阵每行最多 4 张最多 3 行):
  * 每一关新增一个单词, 每个词入关后保留 3 关退出 ——
- * 第 N 关 = 2113 词表第 max(1,N-2)..N 个词(共 min(N,3) 词, 最多 6 卡),
- * 全程 2113 关; 进度存档 mgapi.saveLocal('flip_prog_v1'){level}, 启动续玩;
- * 过关后「下一关」+「再玩一次」并排(第 2113 关只留「再玩一次」)。
+ * 第 N 关 = 3501 词表第 max(1,N-2)..N 个词(共 min(N,3) 词, 最多 6 卡),
+ * 全程 3501 关; 进度存档 mgapi.saveLocal('flip_prog_v1'){level}, 启动续玩;
+ * 过关后「下一关」+「再玩一次」并排(第 3501 关只留「再玩一次」)。
  * 全部盖着, 点哪张翻面都读词(FlipCard playOneShot, 连翻两张都出声);
  * 翻开两卡是同一个词 = 配对成功, 上锁「留下」+ 横幅 + 粒子;
  * 不是一对 = 900ms 后两卡自动翻回再试;
@@ -50,8 +50,8 @@
  * 5/6 档世界校验: 宽 (547+150)*zoom<360(0.46=321 / 0.44=307),
  * 高 (460+200)*zoom<360(0.46=304 / 0.44=290, 横幅 -360 之上不压);
  * 5/6 档逐列人工验: 同词两卡全不同列(防同列一眼看穿)。
- * 数据 = WordData.ts 内联词表(源 resources/data/sight_words.json, 214 级
- * 展平 = 2113; CLI 构建稳定跳过 resources bundle, 内联随脚本直出);
+ * 数据 = WordData.ts 内联词表(源 resources/data/sight_words.json, 353 级
+ * 展平 = 3501; CLI 构建稳定跳过 resources bundle, 内联随脚本直出);
  * 插画 = cards 分包 flipart/{art}.webp(word_prompts.py 220 条批量生成)。
  * v33(2026-12-07): 每关发卡后先弹「本关新词」卡——插画+拼写+中文含义,
  * 自动连播 英音→中文朗读, 点「开始本关」才进关(避免小朋友不认识字)。
@@ -424,6 +424,24 @@
  * 184 词, 服务器 enc/enczh/cn/tts 四路音频全量预生成; 配图用户稍后上传
  * (/sight/imgfile 实时出图, 未传图先显示占位圈); 工作室 word_tags 同打
  * pic 标签。MAX_LEVEL 1782→2113。
+ * 词表五次扩容(2026-12-18, 数据预备 MG_VER 不动随下次发版生效): 2113→3501
+ * 关——新增图解词典词 1388 个(2114~3501, 第三批图解词典词表: 缩写/学科
+ * 术语/职业/媒介科技/环保能源等, 与现役 2113 词 art 归一形零撞车), 机制
+ * 零改动自适应; 每词素材: cn/py/enc/enc_cn 全手工(ruci deploy/
+ * pic3_game_content.py 真源, 词边界校验全过)/au=词光真人 800 词+edge-tts
+ * 兜底 598 词(四路音频预生成中); 配图待传(占位圈过渡); pic 标签。
+ * MAX_LEVEL 2113→3501。
+ * v157(2026-12-18): 微信登录改扫码/一键(用户「我要的是微信登录, 同步码
+ * 太麻烦」+「iOS 应该是支持微信一键登录」)——网页/App 出票(5 分钟)后:
+ * ①微信一键登录=服务端 generatescheme 出 weixin://dl/business 链接, 点按
+ * 直接拉起微信进小游戏(需小游戏正式发布后 errcode 85079 才通, 未发布
+ * openlink=null 自动隐藏按钮走扫码); ②二维码=getwxacodeunlimit 小程序码
+ * (240x240 Sprite, nativeImageLoad 直载), env_version=trial(体验版通道,
+ * 正式发布后 config_local 切 release); ③同步码降级为底部 DOM 兜底输入行
+ * (openlink 为空才显示)。小游戏端冷启动/onShow 解析 query.scene=L<ticket>
+ * 或 URL Scheme query lt=<ticket>, afterLogin 门后自动确认(幂等+重试≤3,
+ * 与邀请建交同款竞速窗口); H5 轮询 2s 一次 confirmed 切号整页刷新。
+ * MG_VER 156→157。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -438,17 +456,18 @@ import { SIGHT_WORDS } from './WordData';
 import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
          audioUrl, audioUrlZh, audioZhFile, sightImgUrl, encUrl, encZhUrl, flipScore, getFlipScore, myInvite,
          afterLogin, friendsAdd, friendsLeaderboard, saveProfile,
-         reviewPlan, reviewDone, syncCode, syncRedeem } from '../api/mgapi';
+         reviewPlan, reviewDone, syncCode, syncRedeem,
+         qrStart, qrPoll, qrConfirm } from '../api/mgapi';
 import { Toast } from './Toast';
 
 const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 真实进度关(v34 起与屏上关分离)}
-export const MAX_LEVEL = 2113;            // 2113 词全表(220 sight + 95 Dolch名词 + 646 A1 + 706 A2 + 115 图解扩词 + 331 图解扩词二批)
+export const MAX_LEVEL = 3501;            // 3501 词全表(220 sight + 95 Dolch名词 + 646 A1 + 706 A2 + 115+331+1388 图解扩词)
 const WINDOW = 3;                  // 每词保留 3 关(服务器未配置时的默认每关词数)
 const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关词数, order 卡片顺序}
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 156;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 157;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -595,7 +614,7 @@ export class FlipDemo {
     private landPref: number | null = null; // v139 手动选择(null=跟随自动, 1=横屏, 0=竖屏; 存档)
     private lastVw = 0;                     // v141 轮询兜底: 上次可视宽(round)
     private lastVh = 0;                     // v141 轮询兜底: 上次可视高(round)
-    private allWords: FlipWord[] = [];      // 2113 词全表(214 级展平)
+    private allWords: FlipWord[] = [];      // 3501 词全表(353 级展平)
     private level = 1;                      // 屏上第几关(1 起; v34 回玩时可与真实进度不同)
     private prog = 1;                       // 真实进度关(下一关该玩的关号): 存档/上报/续关全走它
     private zoom = 1;
@@ -620,6 +639,12 @@ export class FlipDemo {
     private sync: Node | null = null;       // v156 微信同步覆盖层(非 null=展示中)
     private syncDom: any = null;            // v156 H5 端 DOM 输入行(仅 web 存在)
     private syncCodeLab: Label | null = null;  // v156 微信端同步码大字
+    private qrOpenlink = '';                // v157 一键拉起链接(可空串=未发布降级)
+    private qrStatusLab: Node | null = null;   // v157 H5 轮询状态行
+    private qrTimer: any = null;            // v157 轮询定时器(拆面板必清)
+    private qrPending = '';                 // v157 小游戏端待确认票据
+    private qrDone = '';                    // v157 小游戏端已确认票据(幂等)
+    private qrTried = 0;                    // v157 确认重试计数
     private invDone = '';                   // v45 已建交邀请码(防重复弹)
     private invPending = '';                // v45 待建交邀请码(未登录重试链)
     private invTried = 0;                   // v45 当前码已试次数(≤3)
@@ -1231,15 +1256,21 @@ export class FlipDemo {
             });
         }).catch(() => { /* 离线/未登录: 走本地进度(复习计划一并静默) */ });
         // v45 邀请落地: 冷启动 query.inv(分享卡片进来的新玩家) + 回前台
-        // onShow query.inv(游戏开着时从分享卡片再进)都尝试自动建交
+        // onShow query.inv(游戏开着时从分享卡片再进)都尝试自动建交;
+        // v157 扫码登录落地: 小游戏码 scene=L<ticket>/URL Scheme query lt=
+        // <ticket>(网页微信登录拉起进来)同两路自动确认
         const wxx: any = typeof wx !== 'undefined' ? wx : null;
         if (wxx && wxx.getLaunchOptionsSync) {
             try { this.handleInviteQuery(wxx.getLaunchOptionsSync().query); }
+            catch (e) { /* 忽略 */ }
+            try { this.handleQrLoginQuery(wxx.getLaunchOptionsSync().query); }
             catch (e) { /* 忽略 */ }
         }
         if (wxx && wxx.onShow) {
             wxx.onShow((res: any) => {
                 try { this.handleInviteQuery(res && res.query); }
+                catch (e) { /* 忽略 */ }
+                try { this.handleQrLoginQuery(res && res.query); }
                 catch (e) { /* 忽略 */ }
             });
         }
@@ -2369,8 +2400,10 @@ export class FlipDemo {
         this.showSync();
     }
 
-    /** 拆同步面板(幂等): DOM 输入行一起拆(它悬在 canvas 之上, 留着挡全屏) */
+    /** 拆同步面板(幂等): DOM 输入行一起拆(它悬在 canvas 之上, 留着挡全屏),
+     *  轮询定时器必清 */
     private hideSync(): void {
+        if (this.qrTimer) { clearInterval(this.qrTimer); this.qrTimer = null; }
         if (this.syncDom) {
             try {
                 const p = this.syncDom.parentNode || document.body;
@@ -2381,8 +2414,9 @@ export class FlipDemo {
         if (this.sync) { this.sync.destroy(); this.sync = null; }
     }
 
-    /** v156 同步面板 640x640 白卡: 微信端=出码大字+重新取码, H5 端=说明
-     *  + DOM 原生输入行(整层重画幂等) */
+    /** v157 微信登录面板 640x640 白卡: 微信端=出码大字+重新取码(给网页端
+     *  同步码兜底输); H5 端=微信一键按钮(openlink 非空时)+二维码+轮询状态
+     *  (+openlink 为空时底部 DOM 同步码兜底输入行) */
     private showSync(): void {
         this.hideSync();
         const ov = uiNode('sync');
@@ -2393,14 +2427,14 @@ export class FlipDemo {
         ov.addChild(mask);
         const card = panel(640, 640, C.card, 28);
         ov.addChild(card);
-        const t = label('微信同步', 40, C.green, true);
+        const t = label('微信登录', 40, C.green, true);
         t.setPosition(0, 258, 0);
         card.addChild(t);
         if (typeof wx !== 'undefined') {
             const tip = label('手机 App / 电脑网页版打开英语争霸', 26, C.ink);
             tip.setPosition(0, 196, 0);
             card.addChild(tip);
-            const tip2 = label('好友排行 → 微信同步 → 输入此码', 26, C.ink);
+            const tip2 = label('微信登录 → 输入此码(兜底)', 26, C.ink);
             tip2.setPosition(0, 150, 0);
             card.addChild(tip2);
             const cd = label('……', 64, C.goldDark, true);
@@ -2418,25 +2452,114 @@ export class FlipDemo {
             close.setPosition(110, -110, 0);
             this.fetchSyncCode();
         } else {
-            const tip = label('在微信里打开英语争霸小游戏', 26, C.ink);
-            tip.setPosition(0, 196, 0);
+            const tip = label('登录微信同款进度, 关卡词积分全合并', 24, C.ink);
+            tip.setPosition(0, 208, 0);
             card.addChild(tip);
-            const tip2 = label('过关点 🏆 好友排行 → 微信同步', 26, C.ink);
-            tip2.setPosition(0, 150, 0);
-            card.addChild(tip2);
-            const tip3 = label('把显示的同步码输到下面, 点「同步登录」', 26, C.ink);
-            tip3.setPosition(0, 104, 0);
-            card.addChild(tip3);
-            this.mountSyncDom();
-            const note = label('同步后本机进度与微信完全一致', 22, C.ink2);
-            note.setPosition(0, -44, 0);
-            card.addChild(note);
-            const close = button(card, 200, 64, '✕ 关闭', C.btnSoft, C.ink,
-                () => this.hideSync(), 26);
-            close.setPosition(0, -110, 0);
+            // 出票先行: ticket+openlink(+码图)齐活再画; 失败降级同步码输入
+            qrStart().then((j: any) => {
+                if (!this.root || !this.root.isValid) return;
+                const ok = j && j.ticket;
+                if (!ok) {
+                    const st = label('微信登录暂不可用, 请稍后再试', 26, C.red);
+                    st.setPosition(0, 60, 0);
+                    card.addChild(st);
+                    const cl = button(card, 200, 64, '✕ 关闭', C.btnSoft, C.ink,
+                        () => this.hideSync(), 26);
+                    cl.setPosition(0, -40, 0);
+                    return;
+                }
+                this.qrOpenlink = String(j.openlink || '');
+                const qrUrl = String(j.qr_url || '');   // 相对路径: /app/ 同源
+                if (this.qrOpenlink) {                  // 直出, App 壳同源反代
+                    const one = button(card, 320, 68, '微信一键登录', C.green,
+                        C.card, () => {
+                            if (this.qrOpenlink) {
+                                mgReport('qr_tap', {});
+                                location.href = this.qrOpenlink;
+                            }
+                        }, 28);
+                    one.setPosition(0, 150, 0);
+                }
+                const qn = uiNode('syncqr');
+                qn.addComponent(UITransform).setContentSize(240, 240);
+                qn.setPosition(0, this.qrOpenlink ? -50 : 20, 0);
+                card.addChild(qn);
+                this.mountQrSprite(qn, qrUrl);
+                const st = label(this.qrOpenlink
+                    ? '点击一键登录, 或微信扫码' : '请用微信扫一扫', 24, C.ink2);
+                st.setPosition(0, this.qrOpenlink ? -200 : -130, 0);
+                card.addChild(st);
+                this.qrStatusLab = st;
+                const cl = button(card, 200, 64, '✕ 关闭', C.btnSoft, C.ink,
+                    () => this.hideSync(), 26);
+                cl.setPosition(0, this.qrOpenlink ? -280 : -260, 0);
+                if (!this.qrOpenlink) {
+                    this.mountSyncDom();   // 一键未开放(未正式发布): 同步码兜底
+                }
+                this.startQrPoll(String(j.ticket));
+            }).catch((e: any) => {
+                const m = String((e && e.message) || e);
+                const st = label(m.indexOf('未配置') >= 0 ? '微信登录未配置'
+                    : '网络失败, 请稍后再试', 26, C.red);
+                st.setPosition(0, 60, 0);
+                card.addChild(st);
+                const cl = button(card, 200, 64, '✕ 关闭', C.btnSoft, C.ink,
+                    () => this.hideSync(), 26);
+                cl.setPosition(0, -40, 0);
+            });
         }
         this.sync = ov;
         this.root.addChild(ov);
+    }
+
+    /** v157 轮询扫码结果: pending 静默; confirmed 清面板→提示→整页刷新;
+     *  expired 停轮询提示重开。2 秒一次, 拆面板即停。 */
+    private startQrPoll(ticket: string): void {
+        if (this.qrTimer) clearInterval(this.qrTimer);
+        this.qrTimer = setInterval(() => {
+            qrPoll(ticket).then((j: any) => {
+                if (!this.sync || !this.sync.isValid) return;
+                if (j && j.status === 'confirmed') {
+                    this.hideSync();
+                    mgReport('qr_login_ok', {});
+                    Toast.show('登录成功, 即将刷新', C.green);
+                    setTimeout(() => { location.reload(); }, 800);
+                } else if (j && j.status === 'expired') {
+                    this.hideSync();
+                    Toast.show('二维码已过期, 请重新打开', C.red);
+                }
+            }).catch(() => { /* 单次失败静默, 下轮再试 */ });
+        }, 2000);
+    }
+
+    /** v157 二维码渲染: 240x240 Sprite(占位圆角底), H5 走 nativeImageLoad
+     *  (v154 WebKit 直载链), 加载失败占位不动 */
+    private mountQrSprite(qn: Node, url: string): void {
+        const ph = uiNode('qrph');
+        ph.addComponent(UITransform).setContentSize(240, 240);
+        qn.addChild(ph);
+        const pg = ph.addComponent(Graphics);
+        pg.fillColor = C.band;
+        pg.roundRect(-120, -120, 240, 240, 12);
+        pg.fill();
+        ph.addChild(label('生成中…', 22, C.ink2));
+        const imgN = uiNode('qrimg');
+        imgN.addComponent(UITransform).setContentSize(240, 240);
+        qn.addChild(imgN);
+        const asp = imgN.addComponent(Sprite);
+        asp.sizeMode = Sprite.SizeMode.CUSTOM;
+        nativeImageLoad(url, (img: any) => {
+            if (!imgN.isValid) return;
+            if (!img) { return; }
+            try {
+                const tex = new Texture2D();
+                tex.image = img;
+                const sf = new SpriteFrame();
+                sf.texture = tex;
+                ph.destroy();
+                asp.spriteFrame = sf;
+            } catch (e) { /* 占位保留 */ }
+        });
     }
 
     /** 微信端取码: 码位先显「……」, 成功换真码, 失败显提示并埋点 */
@@ -2457,25 +2580,28 @@ export class FlipDemo {
         });
     }
 
-    /** H5 端 DOM 输入行: Cocos 无输入框先例, web/WKWebView 环境用原生
-     *  input 最稳; 居中钉屏幕正中(卡面中部, 横竖屏旋转都落卡内)。
-     *  核销成功清缓存拆面板后整页刷新走全新登录链。 */
+    /** H5 端 DOM 输入行(一键登录未开放时的同步码兜底): Cocos 无输入框
+     *  先例, web/WKWebView 环境用原生 input 最稳; 钉屏幕中下方(卡面底部,
+     *  避开二维码区), 横竖屏旋转都落卡内。核销成功拆面板后整页刷新。 */
     private mountSyncDom(): void {
         if (typeof document === 'undefined') return;
         const doc: any = document;
         const wrap = doc.createElement('div');
-        wrap.style.cssText = 'position:fixed;left:50%;top:50%;'
+        wrap.style.cssText = 'position:fixed;left:50%;top:calc(50% + 190px);'
             + 'transform:translate(-50%,-50%);display:flex;gap:10px;'
             + 'align-items:center;z-index:99999;';
+        const lab = doc.createElement('span');
+        lab.textContent = '或输同步码:';
+        lab.style.cssText = 'font-size:16px;color:#555;';
         const inp = doc.createElement('input');
-        inp.placeholder = '输入同步码';
+        inp.placeholder = '同步码';
         inp.maxLength = 8;
-        inp.style.cssText = 'width:220px;padding:12px 14px;font-size:20px;'
+        inp.style.cssText = 'width:170px;padding:10px 12px;font-size:18px;'
             + 'text-transform:uppercase;letter-spacing:2px;'
             + 'border:2px solid #2e7d32;border-radius:10px;outline:none;';
         const btn = doc.createElement('button');
-        btn.textContent = '同步登录';
-        btn.style.cssText = 'padding:12px 22px;font-size:20px;border:none;'
+        btn.textContent = '同步';
+        btn.style.cssText = 'padding:10px 18px;font-size:18px;border:none;'
             + 'border-radius:10px;background:#2e7d32;color:#fff;';
         btn.onclick = () => {
             const code = String(inp.value || '').trim().toUpperCase();
@@ -2496,6 +2622,7 @@ export class FlipDemo {
                     : '同步失败, 请稍后再试', C.red);
             });
         };
+        wrap.appendChild(lab);
         wrap.appendChild(inp);
         wrap.appendChild(btn);
         doc.body.appendChild(wrap);
@@ -2752,6 +2879,53 @@ export class FlipDemo {
                     this.tryAddInv();
                 }
             }, 8000);
+        });
+    }
+
+    // ---- v157 微信扫码/一键登录落地(2026-12-18): 网页出票后用户被微信
+    // 拉起进小游戏(扫码 scene=L<ticket> 或 URL Scheme query lt=<ticket>),
+    // 这里自动确认——幂等(重复确认服务端 ok), 未登录时 afterLogin 门后
+    // 重试 ≤3 次(与邀请建交同款竞速窗口)。
+
+    /** 扫码登录落地解析(query.scene=L<ticket> / query.lt=<ticket>) */
+    private handleQrLoginQuery(q: any): void {
+        let t = '';
+        try {
+            const sc = (q && typeof q.scene === 'string')
+                ? decodeURIComponent(q.scene) : '';
+            if (sc.length > 1 && sc.charAt(0) === 'L'
+                && /^[A-Za-z0-9]{6,12}$/.test(sc.slice(1))) {
+                t = sc.slice(1).toUpperCase();
+            } else if (q && typeof q.lt === 'string'
+                       && /^[A-Za-z0-9]{6,12}$/.test(q.lt)) {
+                t = q.lt.toUpperCase();
+            }
+        } catch (e) { t = ''; }
+        if (!t || t === this.qrDone) return;
+        if (t !== this.qrPending) { this.qrPending = t; this.qrTried = 0; }
+        this.tryConfirmQr();
+    }
+
+    private tryConfirmQr(): void {
+        const t = this.qrPending;
+        if (!t || this.qrTried >= 3) return;
+        this.qrTried += 1;
+        afterLogin().then(() => {
+            qrConfirm(t).then(() => {
+                if (this.qrPending !== t) return;
+                this.qrDone = t;
+                this.qrPending = '';
+                Toast.show('已确认网页登录', C.green);
+                mgReport('qr_confirm', {ok: true, ticket: t.slice(0, 4)});
+            }).catch((e: any) => {
+                mgReport('qr_confirm', {fail: String((e && (e.message || e)) || e)
+                    .slice(0, 80)});
+                setTimeout(() => {
+                    if (this.qrPending === t && this.root && this.root.isValid) {
+                        this.tryConfirmQr();
+                    }
+                }, 4000);
+            });
         });
     }
 
