@@ -77,7 +77,7 @@ const PROG_KEY = 'flip_prog_v1';   // 与 FlipDemo.ts 同源
 const ROUNDS = 10;                 // 每局题数
 const ROUND_SEC = 5;               // 每题倒计时秒数
 const OPT_BOX = 150;               // 选项图 contain-fit 框边长(选项卡 220 高上图下中文)
-const MG_VER_BATTLE = 127;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本; 122=主线/123~126 已用)
+const MG_VER_BATTLE = 128;          // 与 FlipDemo MG_VER 同步 bump(埋点识别版本; 122=主线/123~127 已用)
 
 function shuffle(a: any[]): void {
     for (let i = a.length - 1; i > 0; i--) {
