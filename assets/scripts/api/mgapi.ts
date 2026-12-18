@@ -168,6 +168,27 @@ export function wxLogin(): Promise<any> {
     });
 }
 
+// ---- v156 跨端同步码(2026-12-18): 微信小游戏出码, App/网页版输码切换到
+// 微信同款进度。H5(WKWebView/浏览器)没有 wx.login, 微信开放平台网站应用
+// 又要企业认证, 一次性短码配对(8 位无易混淆字符, 10 分钟单次有效)是免
+// 认证跨端登录的唯一路。合并语义服务端单调取大(关卡/词积分/复习/铜钱)。
+
+/** 出码(微信端调用): 10 分钟有效, 重生成顶旧码。返回 {code, expires_in}。 */
+export function syncCode(): Promise<any> {
+    return authReq('POST', '/mgapi/sync/code', {});
+}
+
+/** 输码核销(H5/App 端调用): 切到码主账号, 当前游客进度服务端单调并入。
+ *  成功存新 token 并清账号密码缓存(旧账号缓存会在 token 失效时静默顶回
+ *  旧号), 调用方随后整页刷新走全新登录链。 */
+export function syncRedeem(code: string): Promise<any> {
+    return req('POST', '/mgapi/sync/redeem', {code: code}).then((j: any) => {
+        plat.setStorageSync(TOK_KEY, j.token);
+        plat.setStorageSync(ACC_KEY, '');
+        return j;
+    });
+}
+
 /** 游戏全状态: coins/knowledge/math_lv/english_lv/upgrade_cost/offline_coins/can_sign */
 export function getState(): Promise<any> {
     return authReq('GET', '/mgapi/state', undefined);

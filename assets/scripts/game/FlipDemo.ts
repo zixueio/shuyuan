@@ -408,6 +408,14 @@
  * 实时出图); 工作室 word_tags 打 pic 标签。MAX_LEVEL 1667→1782。
  * (v154=并发会话 7e24a7d WebKit 卡面图修复, 本版含其修复; MG_VER 154→155
  * 防两笔不同构建同报 ver:154 污染 mglog 版本埋点)
+ * v156(2026-12-18): 微信同步登录——用户「增加微信登录入口, 让游戏进度和
+ * 小游戏可以同步」: H5(iOS App WKWebView/浏览器 /app/)没有 wx.login,
+ * 微信开放平台网站应用又需企业认证, 一次性短码配对是免认证跨端登录唯一
+ * 路——排行榜底行新增「微信同步」: 微信端出码(8 位无易混淆字符 10 分钟
+ * 单次有效, 服务端 mg_sync_code 一号一码重生成顶旧), H5 端 DOM 原生输入
+ * 行输码 /mgapi/sync/redeem 切到微信同款账号, 当前游客进度服务端单调
+ * 并入(铜钱学识建筑/关卡/词积分逐词/复习排程全取大), 成功清账号缓存后
+ * 整页刷新走全新登录链; 键位守卫与覆盖层同口径。MG_VER 155→156。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -422,7 +430,7 @@ import { SIGHT_WORDS } from './WordData';
 import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
          audioUrl, audioUrlZh, audioZhFile, sightImgUrl, encUrl, encZhUrl, flipScore, getFlipScore, myInvite,
          afterLogin, friendsAdd, friendsLeaderboard, saveProfile,
-         reviewPlan, reviewDone } from '../api/mgapi';
+         reviewPlan, reviewDone, syncCode, syncRedeem } from '../api/mgapi';
 import { Toast } from './Toast';
 
 const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 真实进度关(v34 起与屏上关分离)}
@@ -432,7 +440,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 155;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 156;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -601,6 +609,9 @@ export class FlipDemo {
     private lb: Node | null = null;         // v45 排行榜覆盖层(非 null=展示中)
     private lbPage = 1;                     // v45 排行榜当前页(翻页重画保持)
     private lbData: any[] = [];             // v45 排行榜数据(rank 升序)
+    private sync: Node | null = null;       // v156 微信同步覆盖层(非 null=展示中)
+    private syncDom: any = null;            // v156 H5 端 DOM 输入行(仅 web 存在)
+    private syncCodeLab: Label | null = null;  // v156 微信端同步码大字
     private invDone = '';                   // v45 已建交邀请码(防重复弹)
     private invPending = '';                // v45 待建交邀请码(未登录重试链)
     private invTried = 0;                   // v45 当前码已试次数(≤3)
@@ -1441,7 +1452,7 @@ export class FlipDemo {
         }
         if (this.battleOpen) return;
         if (this.overlay || this.encOv || this.lb || this.picker
-            || this.coll || this.revDlg) return;
+            || this.coll || this.revDlg || this.sync) return;
         const c = this.cardForKey(d);
         if (c) c.flipByKey();
     }
@@ -2325,15 +2336,162 @@ export class FlipDemo {
             }, 24);
             nx.setPosition(220, -296, 0);
         }
-        const inv = button(card, 250, 64, '邀请好友', C.green, C.card,
-            () => this.inviteShare(), 28);
-        inv.setPosition(-120, -368, 0);
+        const inv = button(card, 180, 64, '邀请好友', C.green, C.card,
+            () => this.inviteShare(), 26);
+        inv.setPosition(-210, -368, 0);
+        const sy = button(card, 180, 64, '微信同步', C.btnSoft, C.ink,
+            () => this.openSync(), 26);
+        sy.setPosition(0, -368, 0);
         const close = button(card, 180, 64, '✕ 关闭', C.btnSoft, C.ink,
-            () => this.hideLeaderboard(), 28);
-        close.setPosition(150, -368, 0);
+            () => this.hideLeaderboard(), 26);
+        close.setPosition(210, -368, 0);
         this.lb = ov;
         this.root.addChild(ov);
         this.mountProfileBtn();   // v47 未设昵称时铺原生授权按钮在自己行上
+    }
+
+    // ---- v156 微信同步登录(2026-12-18): 微信小游戏出码 / App与网页版输码
+    //  切到微信同款进度。H5(WKWebView/浏览器)没有 wx.login, 微信开放平台
+    //  网站应用又要企业认证, 一次性短码配对是免认证跨端登录唯一路; 合并
+    //  语义服务端单调取大(铜钱学识建筑/关卡/词积分逐词/复习排程)。
+
+    /** 打开同步面板(先关排行榜, 避免双层覆盖与原生资料按钮压字) */
+    private openSync(): void {
+        if (this.lb) this.hideLeaderboard();
+        this.showSync();
+    }
+
+    /** 拆同步面板(幂等): DOM 输入行一起拆(它悬在 canvas 之上, 留着挡全屏) */
+    private hideSync(): void {
+        if (this.syncDom) {
+            try {
+                const p = this.syncDom.parentNode || document.body;
+                p.removeChild(this.syncDom);
+            } catch (e) { /* 忽略 */ }
+            this.syncDom = null;
+        }
+        if (this.sync) { this.sync.destroy(); this.sync = null; }
+    }
+
+    /** v156 同步面板 640x640 白卡: 微信端=出码大字+重新取码, H5 端=说明
+     *  + DOM 原生输入行(整层重画幂等) */
+    private showSync(): void {
+        this.hideSync();
+        const ov = uiNode('sync');
+        ov.addComponent(UITransform).setContentSize(maskW(), 1280);
+        const mask = fillRect(maskW(), 1280, C.mask);
+        // 空监听让 hit test 命中最顶层遮罩, 下层卡区收不到任何触摸
+        mask.on(Node.EventType.TOUCH_END, () => { /* 拦截 */ });
+        ov.addChild(mask);
+        const card = panel(640, 640, C.card, 28);
+        ov.addChild(card);
+        const t = label('微信同步', 40, C.green, true);
+        t.setPosition(0, 258, 0);
+        card.addChild(t);
+        if (typeof wx !== 'undefined') {
+            const tip = label('手机 App / 电脑网页版打开英语争霸', 26, C.ink);
+            tip.setPosition(0, 196, 0);
+            card.addChild(tip);
+            const tip2 = label('好友排行 → 微信同步 → 输入此码', 26, C.ink);
+            tip2.setPosition(0, 150, 0);
+            card.addChild(tip2);
+            const cd = label('……', 64, C.goldDark, true);
+            cd.setPosition(0, 40, 0);
+            card.addChild(cd);
+            this.syncCodeLab = cd.getComponent(Label)!;
+            const hint = label('10 分钟内有效 · 过期点「重新取码」', 22, C.ink2);
+            hint.setPosition(0, -30, 0);
+            card.addChild(hint);
+            const rf = button(card, 180, 64, '重新取码', C.btnSoft, C.ink,
+                () => this.fetchSyncCode(), 26);
+            rf.setPosition(-110, -110, 0);
+            const close = button(card, 180, 64, '✕ 关闭', C.btnSoft, C.ink,
+                () => this.hideSync(), 26);
+            close.setPosition(110, -110, 0);
+            this.fetchSyncCode();
+        } else {
+            const tip = label('在微信里打开英语争霸小游戏', 26, C.ink);
+            tip.setPosition(0, 196, 0);
+            card.addChild(tip);
+            const tip2 = label('过关点 🏆 好友排行 → 微信同步', 26, C.ink);
+            tip2.setPosition(0, 150, 0);
+            card.addChild(tip2);
+            const tip3 = label('把显示的同步码输到下面, 点「同步登录」', 26, C.ink);
+            tip3.setPosition(0, 104, 0);
+            card.addChild(tip3);
+            this.mountSyncDom();
+            const note = label('同步后本机进度与微信完全一致', 22, C.ink2);
+            note.setPosition(0, -44, 0);
+            card.addChild(note);
+            const close = button(card, 200, 64, '✕ 关闭', C.btnSoft, C.ink,
+                () => this.hideSync(), 26);
+            close.setPosition(0, -110, 0);
+        }
+        this.sync = ov;
+        this.root.addChild(ov);
+    }
+
+    /** 微信端取码: 码位先显「……」, 成功换真码, 失败显提示并埋点 */
+    private fetchSyncCode(): void {
+        const lab = this.syncCodeLab;
+        if (!lab || !lab.node || !lab.node.isValid) return;
+        lab.string = '……';
+        syncCode().then((j: any) => {
+            if (lab.node && lab.node.isValid) {
+                lab.string = String(j && j.code) || '……';
+            }
+        }).catch((e: any) => {
+            if (lab.node && lab.node.isValid) {
+                lab.string = '取码失败';
+            }
+            mgReport('sync_code_fail',
+                {msg: String((e && e.message) || e).slice(0, 120)});
+        });
+    }
+
+    /** H5 端 DOM 输入行: Cocos 无输入框先例, web/WKWebView 环境用原生
+     *  input 最稳; 居中钉屏幕正中(卡面中部, 横竖屏旋转都落卡内)。
+     *  核销成功清缓存拆面板后整页刷新走全新登录链。 */
+    private mountSyncDom(): void {
+        if (typeof document === 'undefined') return;
+        const doc: any = document;
+        const wrap = doc.createElement('div');
+        wrap.style.cssText = 'position:fixed;left:50%;top:50%;'
+            + 'transform:translate(-50%,-50%);display:flex;gap:10px;'
+            + 'align-items:center;z-index:99999;';
+        const inp = doc.createElement('input');
+        inp.placeholder = '输入同步码';
+        inp.maxLength = 8;
+        inp.style.cssText = 'width:220px;padding:12px 14px;font-size:20px;'
+            + 'text-transform:uppercase;letter-spacing:2px;'
+            + 'border:2px solid #2e7d32;border-radius:10px;outline:none;';
+        const btn = doc.createElement('button');
+        btn.textContent = '同步登录';
+        btn.style.cssText = 'padding:12px 22px;font-size:20px;border:none;'
+            + 'border-radius:10px;background:#2e7d32;color:#fff;';
+        btn.onclick = () => {
+            const code = String(inp.value || '').trim().toUpperCase();
+            if (!code) return;
+            btn.disabled = true;
+            btn.textContent = '同步中…';
+            syncRedeem(code).then(() => {
+                mgReport('sync_redeem_ok', {});
+                Toast.show('同步成功, 即将刷新', C.green);
+                this.hideSync();
+                setTimeout(() => { location.reload(); }, 900);
+            }).catch((e: any) => {
+                btn.disabled = false;
+                btn.textContent = '同步登录';
+                const m = String((e && e.message) || e);
+                mgReport('sync_redeem_fail', {msg: m.slice(0, 120)});
+                Toast.show(m.indexOf('无效') >= 0 ? '同步码无效或已过期'
+                    : '同步失败, 请稍后再试', C.red);
+            });
+        };
+        wrap.appendChild(inp);
+        wrap.appendChild(btn);
+        doc.body.appendChild(wrap);
+        this.syncDom = wrap;
     }
 
     /** 一行排行: 底板 + 名次(前三奖牌色) + 圆形头像 + 昵称(自己金色)
