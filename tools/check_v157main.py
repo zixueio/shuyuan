@@ -3,7 +3,7 @@
 降级兜底, 含 2113 词表/v156 同步码/v154 图链/v153 符号全套零回退):
 ①MG_VER 157(旧 156 清零——156 已被微信同步码 v156 版占用);
 ②qrStart/qrPoll/qrConfirm 定义与调用; ③一键按钮/二维码/状态行/确认落地
-(scene=L 前缀+lt query); ④v156 同步码兜底保留; ⑤2113 词表/v154
+(scene=L 前缀+lt query); ④v156 同步码兜底保留; ⑤3501 词表/v154
 nativeImageLoad(6→7 含 QR)/v153 符号零回退。
 (esbuild 规整: 引号变双/空格全剥/中文转 \\u、cc→import_ccN)
 用法: 先 esbuild FlipDemo.ts --bundle --external:cc 出 temp/probe_v157.js,
@@ -31,8 +31,8 @@ def u(s):
 checks = [
     ('MG_VER 157', 'MG_VER=157;', 1),
     ('旧 MG_VER 156 清零', 'MG_VER=156', 0),
-    ('词表 total 2113', '"total":2113', 1),
-    ('MAX_LEVEL 2113', 'MAX_LEVEL=2113', 1),
+    ('词表 total 1782', '"total":1782', 1),
+    ('MAX_LEVEL 1782', 'MAX_LEVEL=1782', 1),
     ('qrStart 定义', 'functionqrStart()', 1),
     ('qrPoll 定义', 'functionqrPoll(', 1),
     ('qrConfirm 定义', 'functionqrConfirm(', 1),
