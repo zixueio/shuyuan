@@ -307,22 +307,28 @@ export function drawHouse(g: Graphics, w: number, h: number, color: Color): void
     g.fill();
 }
 
-/** 远程图片 -> Sprite 节点(yyzb.maiduide.net 静态资源, 需配 downloadFile 合法域名) */
+/** 远程图片 -> Sprite 节点(yyzb.maiduide.net 静态资源, 需配 downloadFile 合法域名)
+ *  v153: 原生 Image 直载——loadRemote factory 链在 WebKit 产出 0 尺寸
+ *  ImageAsset(「远:空数据」, iOS App 实证), onload 后宽高真值才建纹理 */
 export function loadSprite(url: string, done: (n: Node | null) => void): Node {
     const n = uiNode('img');
     const sp = n.addComponent(Sprite);
     sp.sizeMode = Sprite.SizeMode.CUSTOM;
-    assetManager.loadRemote(url, (err: Error | null, imageAsset: any) => {
-        if (err || !imageAsset) {
+    nativeImageLoad(url, (img: any) => {
+        if (!img) {
             if (done) done(null);
             return;
         }
-        const tex = new Texture2D();
-        tex.image = imageAsset;
-        const sf = new SpriteFrame();
-        sf.texture = tex;
-        sp.spriteFrame = sf;
-        if (done) done(n);
+        try {
+            const tex = new Texture2D();
+            tex.image = new ImageAsset(img);
+            const sf = new SpriteFrame();
+            sf.texture = tex;
+            sp.spriteFrame = sf;
+            if (done) done(n);
+        } catch (e) {
+            if (done) done(null);
+        }
     });
     return n;
 }

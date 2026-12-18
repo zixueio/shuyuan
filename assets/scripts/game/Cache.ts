@@ -176,3 +176,24 @@ export function cachedImageSrc(art: string, w: number,
 export function warmImage(art: string, w: number): void {
     cachedImageSrc(art, w, () => { /* 热身忽略 */ });
 }
+
+/** v153 H5/WKWebView 原生 Image 直载(wx.createImage 的浏览器等价物):
+ *  onload 到手后宽高已是真值才回调——绕开 assetManager.loadRemote 的
+ *  factory 链(WebKit 下同步读解码元数据得 0, 产出 err=null/宽高 0 的
+ *  ImageAsset=「远:空数据」, iOS App 卡面全部回退旧插画实证 2026-12-18,
+ *  与 v26 微信真机同根因)。成功 cb(img), 失败/超时 cb(null)。 */
+export function nativeImageLoad(url: string, cb: (img: any) => void,
+                                timeoutMs = 12000): void {
+    const img: any = new Image();
+    let settled = false;
+    const done = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        cb(ok && img.width && img.height ? img : null);
+    };
+    const timer = setTimeout(() => done(false), timeoutMs);
+    img.onload = () => done(true);
+    img.onerror = () => done(false);
+    img.src = url;
+}

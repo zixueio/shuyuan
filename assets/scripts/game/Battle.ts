@@ -69,7 +69,7 @@ import {
 } from './Theme';
 import { FlipWord } from './FlipCard';
 import { SIGHT_WORDS } from './WordData';
-import { cachedImageSrc, warmImage } from './Cache';
+import { cachedImageSrc, warmImage, nativeImageLoad } from './Cache';
 import { loadLocal, audioUrl, sightImgUrl,
          afterLogin, getProgress, mgReport } from '../api/mgapi';
 
@@ -539,19 +539,14 @@ export class Battle {
             });
             return;
         }
-        // 浏览器预览(Creator 无 wx): loadRemote XHR 链
-        assetManager.loadRemote<ImageAsset>(sightImgUrl(art, 384), { extname: '.png' },
-            (err: Error | null, asset: ImageAsset) => {
-                if (settled || !imgN.isValid) return;
-                settled = true;
-                if (!err && asset && asset.width && asset.height) {
-                    if (!fitAndSet(asset, asset.width, asset.height)) {
-                        this.drawPlaceholder(imgN);
-                    }
-                    return;
-                }
-                this.drawPlaceholder(imgN);
-            });
+        // 浏览器/WKWebView(Creator 无 wx): v153 原生 Image 直载——loadRemote
+        // factory 链在 WebKit 产出 0 尺寸 ImageAsset(同主线卡面 v153 注)
+        nativeImageLoad(sightImgUrl(art, 384), (img: any) => {
+            if (settled || !imgN.isValid) return;
+            settled = true;
+            if (img && fitAndSet(img, img.width, img.height)) return;
+            this.drawPlaceholder(imgN);
+        });
     }
 
     /** 占位圈(缺图兜底, 静默不计数) */

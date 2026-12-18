@@ -406,7 +406,7 @@ import { C, uiNode, label, burst, button, getCards, sfx,
          popIn, floatUp, coinFly, maskW, landState } from './Theme';
 import { FlipCard, FlipWord } from './FlipCard';
 import { Battle } from './Battle';
-import { cachedImageSrc, warmImage, cacheStats, setImgEpoch } from './Cache';
+import { cachedImageSrc, warmImage, cacheStats, setImgEpoch, nativeImageLoad } from './Cache';
 import { SIGHT_WORDS } from './WordData';
 import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
          audioUrl, audioUrlZh, audioZhFile, sightImgUrl, encUrl, encZhUrl, flipScore, getFlipScore, myInvite,
@@ -421,7 +421,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 153;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 154;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -2110,17 +2110,17 @@ export class FlipDemo {
             });
             return;
         }
-        assetManager.loadRemote<ImageAsset>(sightImgUrl(art, 384), { extname: '.png' },
-            (err: Error | null, ia: ImageAsset | null) => {
-                if (err || !ia) { finish(); return; }
-                try {
-                    const tex = new Texture2D();
-                    tex.image = ia;
-                    const sf = new SpriteFrame();
-                    sf.texture = tex;
-                    ok(ia.width, ia.height, sf);
-                } catch (e) { finish(); }
-            });
+        // v153 浏览器/WKWebView: 原生 Image 直载(loadRemote WebKit 0 尺寸坑)
+        nativeImageLoad(sightImgUrl(art, 384), (img: any) => {
+            if (!img) { finish(); return; }
+            try {
+                const tex = new Texture2D();
+                tex.image = new ImageAsset(img);
+                const sf = new SpriteFrame();
+                sf.texture = tex;
+                ok(img.width, img.height, sf);
+            } catch (e) { finish(); }
+        });
     }
 
     /** 收集按钮文案: 词卡收集 N(词表未就绪时 N=0) */
@@ -2411,10 +2411,10 @@ export class FlipDemo {
             img.src = url;
             return;
         }
-        assetManager.loadRemote<ImageAsset>(url, {extname: '.png'},
-            (err: Error | null, ia: ImageAsset | null) => {
-                if (!err && ia) okf(ia);
-            });
+        // v153 浏览器/WKWebView: 原生 Image 直载(loadRemote WebKit 0 尺寸坑)
+        nativeImageLoad(url, (img: any) => {
+            if (img) okf(img);
+        });
     }
 
     /** v47 原生用户信息按钮(铺在榜单自己行上): 微信规定昵称头像必须走
@@ -2811,18 +2811,18 @@ export class FlipDemo {
             });
             return;
         }
-        assetManager.loadRemote<ImageAsset>(sightImgUrl(art, 384), { extname: '.png' },
-            (err: Error | null, ia: ImageAsset | null) => {
-                if (err || !ia) return;   // 浏览器预览: 留 flipart/占位
-                try {
-                    haveNet = true;
-                    const tex = new Texture2D();
-                    tex.image = ia;
-                    const sf = new SpriteFrame();
-                    sf.texture = tex;
-                    ok(ia.width, ia.height, sf);
-                } catch (e) { /* 留 flipart/占位 */ }
-            });
+        // v153 浏览器/WKWebView: 原生 Image 直载(loadRemote WebKit 0 尺寸坑)
+        nativeImageLoad(sightImgUrl(art, 384), (img: any) => {
+            if (!img) return;   // 留 flipart/占位
+            try {
+                haveNet = true;
+                const tex = new Texture2D();
+                tex.image = new ImageAsset(img);
+                const sf = new SpriteFrame();
+                sf.texture = tex;
+                ok(img.width, img.height, sf);
+            } catch (e) { /* 留 flipart/占位 */ }
+        });
     }
 
     // ---- v65 过关专属鼓励卡(2026-12-09 用户定稿, 方案飞书

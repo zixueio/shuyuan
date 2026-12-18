@@ -22,7 +22,7 @@ import {
 import {
     C, uiNode, label, panel, loadAudio, sfx, pulse, getCards,
 } from './Theme';
-import { cachedImageSrc } from './Cache';
+import { cachedImageSrc, nativeImageLoad } from './Cache';
 import { audioUrl, sightImgUrl, mgReport } from '../api/mgapi';
 
 const EGG = new Color(250, 234, 200, 255);       // 词灵蛋奶金
@@ -289,28 +289,30 @@ export class FlipCard {
             this.loadArtViaWxImage(wxapi, sp, imgN, art, box, yPos, quiet);
             return;
         }
-        assetManager.loadRemote<ImageAsset>(sightImgUrl(art, 384), { extname: '.png' },
-            (err: Error | null, asset: ImageAsset) => {
-                if (!err && asset && asset.width && asset.height) {
-                    try {
-                        const tex = new Texture2D();
-                        tex.image = asset;
-                        const sf = new SpriteFrame();
-                        sf.texture = tex;
-                        sp.spriteFrame = sf;
-                        // contain-fit: box 框内等比缩放居中
-                        const s = Math.min(box / asset.width, box / asset.height);
-                        imgN.getComponent(UITransform)!.setContentSize(
-                            Math.round(asset.width * s), Math.round(asset.height * s));
-                        return;
-                    } catch (e) { /* 转本地兜底 */ }
-                }
-                FlipCard.lastArtErr = '远:' + (err ? FlipCard.errStr(err) : '空数据');
-                if (!quiet) {
-                    mgReport('imgremote', {w: this.word.w, err: FlipCard.lastArtErr});
-                }
-                this.loadLocalArt(sp, art, box, yPos, quiet);
-            });
+        // v153 浏览器/WKWebView: 原生 Image 直载——loadRemote factory 链在
+        // WebKit 产出 err=null/宽高 0 的 ImageAsset(「远:空数据」, 与 v26
+        // 微信真机同根因, iOS App 卡面全回退旧插画实证), onload 后宽高真值
+        nativeImageLoad(sightImgUrl(art, 384), (img: any) => {
+            if (img) {
+                try {
+                    const tex = new Texture2D();
+                    tex.image = new ImageAsset(img);
+                    const sf = new SpriteFrame();
+                    sf.texture = tex;
+                    sp.spriteFrame = sf;
+                    // contain-fit: box 框内等比缩放居中
+                    const s = Math.min(box / img.width, box / img.height);
+                    imgN.getComponent(UITransform)!.setContentSize(
+                        Math.round(img.width * s), Math.round(img.height * s));
+                    return;
+                } catch (e) { /* 转本地兜底 */ }
+            }
+            FlipCard.lastArtErr = '远:' + (img ? 'tex异常' : 'net/解码');
+            if (!quiet) {
+                mgReport('imgremote', {w: this.word.w, err: FlipCard.lastArtErr});
+            }
+            this.loadLocalArt(sp, art, box, yPos, quiet);
+        });
     }
 
     /** 微信小游戏远程直载: wx.createImage 拉 https URL——原生 Image 就是引擎
