@@ -117,13 +117,15 @@ export class GestureCtl {
             && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
     }
 
-    /** v165 视频朝向(三轮真机反馈定案, θ 序列闭环): v163 θ=180 竖屏头朝
-     *  下、v164 θ=90 两模式头朝左需向右转 90°——θ 每减 90 人像顺时针
-     *  90, θ=0 头朝上=**镜像即可, iOS 不加任何旋转**(与桌面统一)。
-     *  竖长盒(v164)+原始竖直人像竖构图天然配套。若再不对, gest frame
-     *  快照(已修黑帧: 就绪重试)直接看真实帧定案。 */
-    static videoTransform(): string {
-        return 'scaleX(-1)';
+    /** v166 视频朝向按模式定案(真机 A/B 实证): 竖屏 θ=0 纯镜像直立
+     *  (v165 验收); 旋转横屏 θ=90 镜像+90°直立(v164 横屏无方向投诉=
+     *  隐性验收, v165 统一纯镜像后横屏破功用户即报「向左转 90°」——
+     *  盒子 rotate(90deg) 会把盒内朝向一并转走, 两模式必须差 90°)。
+     *  PC 宽窗盒无旋转=纯镜像。 */
+    static videoTransform(mode: GestMode): string {
+        return mode === 'rotated'
+            ? 'scaleX(-1) rotate(90deg)'
+            : 'scaleX(-1)';
     }
 
     running = false;
@@ -159,7 +161,7 @@ export class GestureCtl {
         this.mode = mode;
         const base = this.assetBase();
         mgReport('gest', {ev: 'start', base: base, mode: mode,
-            tr: GestureCtl.videoTransform()});
+            tr: GestureCtl.videoTransform(mode)});
         this.stream = await navigator.mediaDevices.getUserMedia({
             video: {facingMode: 'user', width: {ideal: 640}, height: {ideal: 480}},
             audio: false,
@@ -238,10 +240,10 @@ export class GestureCtl {
         const video = doc.createElement('video') as HTMLVideoElement;
         video.setAttribute('muted', 'muted');
         video.setAttribute('playsinline', 'playsinline');
-        // 镜像显示=照镜子(与 Windows 版同款); iOS 追加 180°(流倒置修正,
+        // 镜像显示=照镜子(与 Windows 版同款); 旋转横屏追加 90°(模式差,
         // 见 videoTransform 注释)
         video.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;'
-            + 'object-fit:cover;transform:' + GestureCtl.videoTransform() + ';';
+            + 'object-fit:cover;transform:' + GestureCtl.videoTransform(this.mode) + ';';
         const cv = doc.createElement('canvas') as HTMLCanvasElement;
         cv.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;';
         const st = doc.createElement('div');
@@ -270,26 +272,25 @@ export class GestureCtl {
         this.placeBox();
     }
 
-    /** 摆位(v164 竖长盒, 用户「竖屏模式下视频改成竖长的」+横屏视角左缘
-     *  保持): 竖屏=竖长 132x196 @14/170(字幕行下方, 允许压左上卡角一小
-     *  条——竖长是竖屏可用高度下的用户要求形态); 旋转横屏=玩家视角左缘
-     *  竖长盒(page 顶带 py∈[125,265], px 右贴边 left=innerWidth-14,
-     *  viewer 尺寸 140 宽 x176 高=竖长, 避开左列关卡信息 px∈[340,400]
-     *  的主段与卡阵主体); PC 宽窗=左缘浮动窗维持 v162 原位。
-     *  竖长盒与 iOS 视频转 90° 配套(转正后人像本就是竖构图)。 */
+    /** 摆位(v166 零遮挡回归, 用户「不让视频遮挡卡牌或其他元素」——遮挡
+     *  关系旋转不变, 直接按 page 坐标系避让, 三处摆位均有截图实证):
+     *  旋转横屏=page 顶带左段 left:330/top:10 200x150(v163 摆位, 探针
+     *  截图实证避开卡阵 py≥225 与左列关卡信息 px∈[340,400]; v164 改
+     *  右贴边竖长反压卡角); 竖屏=字幕(底缘≈171)与卡阵(顶缘≥287)之间
+     *  横条 240x115 @14/172(v163 摆位加宽 40——竖屏该带仅 115 高, 竖长
+     *  盒必遮卡, 按用户最新「不遮挡」优先); PC 宽窗=左缘浮动窗维持。 */
     private placeBox(): void {
         if (!this.box) return;
         const base = 'position:fixed;z-index:2147483000;overflow:hidden;'
             + 'background:#1b1b1b;border-radius:12px;pointer-events:none;'
             + 'box-shadow:0 4px 16px rgba(0,0,0,.35);';
         if (this.mode === 'rotated') {
-            const left = Math.max(200, window.innerWidth - 14);
             this.box.style.cssText = base
-                + 'left:' + left + 'px;top:125px;width:140px;height:176px;'
+                + 'left:330px;top:10px;width:200px;height:150px;'
                 + 'transform:rotate(90deg);transform-origin:0 0;';
         } else if (this.mode === 'portrait') {
             this.box.style.cssText = base
-                + 'left:14px;top:170px;width:132px;height:196px;';
+                + 'left:14px;top:172px;width:240px;height:115px;';
         } else {
             this.box.style.cssText = base
                 + 'left:14px;top:110px;width:240px;height:180px;';

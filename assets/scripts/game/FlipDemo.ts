@@ -506,6 +506,17 @@
  * videoTransform 恒 'scaleX(-1)')。快照黑帧修复: 800ms 定时 iOS 未出
  * 真实像素, 改就绪重试(videoWidth>=100 才拍, 2s 起每 1.5s 至多 6 次)。
  * MG_VER 164→165。
+ * v166(2026-12-19) 体感摆位零遮挡回归+横屏方向恢复(用户「横屏模式向左
+ * 旋转 90 度。现在横竖屏模式视频都会遮挡一部分卡牌, 不让视频遮挡卡牌
+ * 或其他元素」): ①横屏方向——真机 A/B 实证定案: v164 横屏镜像+90°无
+ * 方向投诉(隐性验收), v165 统一纯镜像横屏即破功, videoTransform 改按
+ * 模式: rotated=镜像+90°/portrait·land=纯镜像(盒子 rotate(90deg) 会把
+ * 盒内朝向转走, 两模式必须差 90°); ②摆位零遮挡回归 v163 实证位——遮挡
+ * 关系旋转不变, 按 page 坐标避让即可: 旋转横屏 page 顶带左段 330/10
+ * 200x150(避开卡阵 py≥225 与左列关卡信息 px 340-400, v164 右贴边竖长
+ * 压卡角), 竖屏字幕与卡阵间横条加宽 240x115 @14/172(竖屏该带仅 115 高,
+ * 竖长必遮卡, 按用户最新「不遮挡」优先, 竖长暂缓)。
+ * MG_VER 165→166。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -532,7 +543,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 165;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 166;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
