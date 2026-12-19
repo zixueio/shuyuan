@@ -358,7 +358,7 @@ export class GestureCtl {
             const sc = 160 / Math.max(v.videoWidth, 1);
             c.width = Math.max(1, Math.round(v.videoWidth * sc));
             c.height = Math.max(1, Math.round(v.videoHeight * sc));
-            c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+            c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height);
             mgReport('gest', {ev: 'frame', d: c.toDataURL('image/jpeg', 0.45)});
         } catch (e) { /* 诊断失败忽略 */ }
     }

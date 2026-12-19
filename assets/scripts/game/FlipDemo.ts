@@ -534,6 +534,7 @@ import { C, uiNode, label, burst, button, getCards, sfx,
          popIn, floatUp, coinFly, maskW, landState } from './Theme';
 import { FlipCard, FlipWord } from './FlipCard';
 import { Battle } from './Battle';
+import { FruitSlice } from './FruitSlice';
 import { cachedImageSrc, warmImage, cacheStats, setImgEpoch, nativeImageLoad } from './Cache';
 import { SIGHT_WORDS } from './WordData';
 import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
@@ -551,7 +552,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 167;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 168;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v168=🥷切水果小游戏上线
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -3570,7 +3571,7 @@ export class FlipDemo {
             est += (this.curWin.length * 3 - 1) * 15;   // 段间隙防误触(v106a)
             return est > 1100 ? 20 : est > 560 ? 24 : 28;
         })();
-        const gsegs = [];
+        const gsegs: any[] = [];
         const star = label('✨', glFs, C.goldDark, true);
         star.on(Node.EventType.TOUCH_END, () => this.showCollection());   // v108 点 ✨ 进我的单词卡
         gsegs.push(star);
@@ -3729,6 +3730,28 @@ export class FlipDemo {
                 try { b.start(); } catch (e) { b.showErr(e); }
             });
         }
+        // v168 🥷 切水果入口(⚔ 旁, ⚔/✨ 定版同款: 裸符号无底板无边框、只点
+        // 符号本身); ⚔ 解锁时排双剑右侧, 未解锁(>10 次)时独占居中该行——
+        // 入口不设新门槛, 现有玩家玩到哪关就在哪关的过关卡上看到(鼓励卡只在
+        // 通关处出现)。词池=本关词优先+之前已学词补量, 配图切碎特效见
+        // FruitSlice.ts(用户 2026-12-19 定需求)。
+        const nj = label('🥷', glFs, C.ink, true);
+        nj.setPosition(flips <= 10 ? 95 : 0, -262, 0);
+        card.addChild(nj);
+        nj.on(Node.EventType.TOUCH_END, () => {
+            const sIdx = this.allWords.indexOf(this.curWin[0]);
+            const prev = sIdx > 0
+                ? this.allWords.slice(Math.max(0, sIdx - 10), sIdx)
+                : [];
+            const lvNo = this.level;
+            this.hideEncourageCard();
+            this.battleOpen = true;
+            const sl = new FruitSlice(this.root, () => {
+                this.battleOpen = false;
+                this.hideEncourageCard();
+            }, this.curWin.concat(prev), lvNo);
+            try { sl.start(); } catch (e) { sl.showErr(e); }
+        });
         if (score === 5) {
             // v121 满分专属三件套(3 分全套之上再加, 梯度不混淆);
             // v122 冲击波环按用户反馈换成火箭雨:

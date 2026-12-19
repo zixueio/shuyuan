@@ -15,8 +15,10 @@ import {
     Node, Label, Graphics, Color, UITransform, Layers, Vec3,
     UIOpacity, tween, Sprite, SpriteFrame, Texture2D, assetManager, AudioClip,
     HorizontalTextAlignment, VerticalTextAlignment, resources, Rect, view,
+    ImageAsset,
 } from 'cc';
 import { loadLocal, saveLocal } from '../api/mgapi';
+import { nativeImageLoad } from './Cache';
 
 export const C = {
     bg: new Color(246, 239, 226, 255),      // 米黄纸色

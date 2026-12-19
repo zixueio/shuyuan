@@ -189,7 +189,7 @@ export class Battle {
             const sc = label('0', 32, C.ink, true);
             sc.setPosition(56, 0, 0);
             badge.addChild(sc);
-            const ui = this.halves[side] || ({ opts: [] } as HalfUI);
+            const ui = this.halves[side] || ({ opts: [] } as unknown as HalfUI);
             ui.chip = badge;
             ui.sLab = sc.getComponent(Label);
             this.halves[side] = ui;
@@ -204,9 +204,9 @@ export class Battle {
         page.addChild(endHit);
         mkBadge(1, 185, true);
 
-        this.halves[0] = Object.assign(this.halves[0] || { opts: [] } as HalfUI,
+        this.halves[0] = Object.assign(this.halves[0] || { opts: [] } as unknown as HalfUI,
             this.buildHalf(0));
-        this.halves[1] = Object.assign(this.halves[1] || { opts: [] } as HalfUI,
+        this.halves[1] = Object.assign(this.halves[1] || { opts: [] } as unknown as HalfUI,
             this.buildHalf(1));
 
         this.root.addChild(page);

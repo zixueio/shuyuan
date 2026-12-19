@@ -14,6 +14,13 @@ export class Vec3 {
     x: number;
     y: number;
     z: number;
+    clone(): Vec3;
+}
+
+export class Vec2 {
+    constructor(x?: number, y?: number);
+    x: number;
+    y: number;
 }
 
 export class Quat {
@@ -29,6 +36,7 @@ export class Color {
     g: number;
     b: number;
     a: number;
+    static WHITE: Color;
 }
 
 export class Node {
@@ -37,6 +45,7 @@ export class Node {
     layer: number;
     active: boolean;
     isValid: boolean;
+    angle: number;
     readonly children: Node[];
     readonly position: Vec3;
     scale: Vec3;
@@ -59,11 +68,13 @@ export class Node {
     getComponent<T>(type: new (...args: any[]) => T): T | null;
     getComponent(type: any): any;
     destroy(): void;
+    emit(type: string, arg?: any): void;
 }
 
 export class Component {
     node: Node;
     enabled: boolean;
+    isValid: boolean;
 }
 
 export class UITransform {
@@ -71,6 +82,10 @@ export class UITransform {
     height: number;
     setContentSize(w: number, h: number): void;
     setContentSize(size: { width: number; height: number }): void;
+    /** 世界点(UI 视图系)→节点本地系(祖先旋转/缩放由 worldMatrix 链吸收) */
+    convertToNodeSpaceAR(worldPoint: Vec3, out?: Vec3): Vec3;
+    anchorX: number;
+    anchorY: number;
 }
 
 export class Widget {}
@@ -83,6 +98,8 @@ export class Label extends Component {
     horizontalAlign: HorizontalTextAlignment;
     verticalAlign: VerticalTextAlignment;
     isBold: boolean;
+    overflow: any;
+    static Overflow: any;
     // 注意: 3.x 的 Label 没有静态 Align（那是 2.x 老写法, 运行时 undefined）,
     // 对齐用独立枚举 HorizontalTextAlignment/VerticalTextAlignment（2026-11-16 踩过）
 }
@@ -110,6 +127,7 @@ export class Graphics {
     moveTo(x: number, y: number): void;
     lineTo(x: number, y: number): void;
     close(): void;
+    arc(x: number, y: number, r: number, startAngle?: number, endAngle?: number, counterclockwise?: boolean): void;
     fill(): void;
     stroke(): void;
 }
@@ -118,13 +136,29 @@ export class UIOpacity {
     opacity: number;
 }
 
-export class Sprite {
+export class Sprite extends Component {
     sizeMode: any;
     type: any;
     color: Color;
     spriteFrame: SpriteFrame | null;
     static SizeMode: { CUSTOM: any; TRIMMED: any; RAW: any };
     static Type: { SIMPLE: any; SLICED: any; TILED: any; FILLED: any };
+}
+
+/** v168 切水果: 模板遮罩(GRAPHICS_STENCIL 下本节点 Graphics 画多边形裁子节点) */
+export class Mask extends Component {
+    type: any;
+    static Type: {
+        RECT: any;
+        ELLIPSE: any;
+        GRAPHICS_STENCIL: any;
+        IMAGE_STENCIL: any;
+    };
+}
+
+/** 动态建纹理: new ImageAsset(原生 img)→Texture2D.image→SpriteFrame.texture */
+export class ImageAsset {
+    constructor(src?: any);
 }
 
 export class Rect {
@@ -145,6 +179,8 @@ export class Texture2D {
 }
 
 export class AudioClip {
+    isValid: boolean;
+    getDuration(): number;
     play(): void;
     /** 独立声道播一次(同 clip 可叠播; 翻卡两卡同词共享实例靠它不互吞) */
     playOneShot(volume?: number): void;
