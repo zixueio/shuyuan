@@ -1,11 +1,12 @@
 /**
- * 切水果(FruitSlice) — 🥷 入口单词切碎小游戏(v168)
+ * 切水果(FruitSlice) — 🥷 入口单词切碎小游戏(v168, v169 词池改复习口径)
  *
  * 用户(2026-12-19): 「微信小游戏增加一个切水果效果的小游戏, 入口先给到玩家
  * 玩到的最高关卡, 用一个🥷符号作为入口, 放到双剑旁边, 看现有的单词图片可以
  * 做出切碎的特效吗?」——入口在过关鼓励卡 ⚔ 双剑旁(⚔/✨ 定版同款裸符号:
  * 无底板无边框、只点符号本身); 鼓励卡只在通关处出现, 玩家玩到哪关就在哪关
- * 的过关卡看到入口(零额外门槛)。词池=本关词优先+之前已学词补量。
+ * 的过关卡看到入口(零额外门槛)。词池=当前关之前的全部已学词, 每局混洗
+ * 随机取样 12 个便于复习以往单词(v169 用户拍板; 首关无旧词回落本关词)。
  *
  * 切碎特效=单词配图真切: 划动线段与果实圆相交时, 用原图 SpriteFrame 建两个
  * 半片节点(Mask GRAPHICS_STENCIL + Graphics 画「图片矩形∩切线半平面」多边形,
@@ -29,7 +30,7 @@ import { FlipWord } from './FlipCard';
 import { cachedImageSrc, warmImage, nativeImageLoad } from './Cache';
 import { audioUrl, sightImgUrl, mgReport } from '../api/mgapi';
 
-const MG_VER_SLICE = 168;   // 切水果侧埋点版本(与主线 MG_VER 同步 bump, mglog 鉴别)
+const MG_VER_SLICE = 169;   // 切水果侧埋点版本(与主线 MG_VER 同步 bump, mglog 鉴别)
 const FRUIT_N = 12;         // 每局果实数
 const TOSS_MS = 1150;       // 抛掷间隔(±150ms 抖动)
 const SIZE = 116;           // 果实图框边长(contain-fit)
@@ -220,7 +221,8 @@ export class FruitSlice {
         this.hitCnt = 0;
         this.tossed = 0;
         if (this.scoreLab) this.scoreLab.string = '切中 0 / ' + FRUIT_N;
-        // 词序: 本关词+旧词混洗, 果实数超出词数时循环复用
+        // 词序: 词池(当前关之前全部已学词)混洗取样, 词数 ≥12 时 12 个全
+        // 不重复随机覆盖以往单词, 不足 12 循环复用
         const bag = this.pool.slice();
         shuffle(bag);
         this.queue = [];
