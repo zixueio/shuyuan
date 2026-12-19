@@ -272,25 +272,29 @@ export class GestureCtl {
         this.placeBox();
     }
 
-    /** 摆位(v166 零遮挡回归, 用户「不让视频遮挡卡牌或其他元素」——遮挡
-     *  关系旋转不变, 直接按 page 坐标系避让, 三处摆位均有截图实证):
-     *  旋转横屏=page 顶带左段 left:330/top:10 200x150(v163 摆位, 探针
-     *  截图实证避开卡阵 py≥225 与左列关卡信息 px∈[340,400]; v164 改
-     *  右贴边竖长反压卡角); 竖屏=字幕(底缘≈171)与卡阵(顶缘≥287)之间
-     *  横条 240x115 @14/172(v163 摆位加宽 40——竖屏该带仅 115 高, 竖长
-     *  盒必遮卡, 按用户最新「不遮挡」优先); PC 宽窗=左缘浮动窗维持。 */
+    /** 摆位(v167 竖长盒角落化, 用户「视频得是竖屏的不能变, 竖屏模式放到
+     *  右上角, 横屏模式放到左上角」——竖长优先+角落化避让, 遮挡关系旋转
+     *  不变按 page 坐标避让): 竖屏=右上角 122x196(右贴边 14, top:14——
+     *  该角仅字幕长尾可能伸入 x≤342 区, 盒左缘=innerWidth-136≈266 避开
+     *  常规字幕文本宽, 卡阵 y≥287 盒 y≤210 零接触); 旋转横屏=玩家视角
+     *  左上角 95x240(盒 rotate(90deg) 落 page px∈[left-240,left] py∈
+     *  [125,220]: 上让关卡信息 py≤120 下让开卡阵 py≥225, left=innerWidth
+     *  -20 右贴边; viewer 左上=page px 大 py 小段); PC 宽窗=左缘浮动窗
+     *  维持 240x180。 */
     private placeBox(): void {
         if (!this.box) return;
         const base = 'position:fixed;z-index:2147483000;overflow:hidden;'
             + 'background:#1b1b1b;border-radius:12px;pointer-events:none;'
             + 'box-shadow:0 4px 16px rgba(0,0,0,.35);';
         if (this.mode === 'rotated') {
+            const left = Math.max(300, window.innerWidth - 20);
             this.box.style.cssText = base
-                + 'left:330px;top:10px;width:200px;height:150px;'
+                + 'left:' + left + 'px;top:125px;width:95px;height:240px;'
                 + 'transform:rotate(90deg);transform-origin:0 0;';
         } else if (this.mode === 'portrait') {
+            const left = Math.max(150, window.innerWidth - 136);
             this.box.style.cssText = base
-                + 'left:14px;top:172px;width:240px;height:115px;';
+                + 'left:' + left + 'px;top:14px;width:122px;height:196px;';
         } else {
             this.box.style.cssText = base
                 + 'left:14px;top:110px;width:240px;height:180px;';

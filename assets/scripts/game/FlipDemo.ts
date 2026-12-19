@@ -517,6 +517,14 @@
  * 压卡角), 竖屏字幕与卡阵间横条加宽 240x115 @14/172(竖屏该带仅 115 高,
  * 竖长必遮卡, 按用户最新「不遮挡」优先, 竖长暂缓)。
  * MG_VER 165→166。
+ * v167(2026-12-19) 体感竖长盒角落化(用户「视频得是竖屏的不能变, 竖屏
+ * 模式放到右上角, 横屏模式放到左上角」——竖长是硬要求, 角落化避让):
+ * 竖屏=右上角 122x196(右贴边 14/top 14, 左缘=innerWidth-136 避开常规
+ * 字幕文本宽, 卡阵 y≥287 零接触); 旋转横屏=玩家视角左上角 95x240
+ * (rotate(90deg) 落 page px∈[left-240,left] py∈[125,220], 上让关卡
+ * 信息 py≤120 下让卡阵 py≥225, left=innerWidth-20 右贴边); PC 宽窗
+ * 维持。视频朝向按模式不变(rotated=M+90°/其余=M)。
+ * MG_VER 166→167。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -543,7 +551,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 166;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 167;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
