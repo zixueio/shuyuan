@@ -489,6 +489,16 @@
  * 修复——WKWebView getUserMedia 流无方向元数据相对竖屏观看 180° 倒,
  * iOS UA 端视频在镜像上追加 rotate(180deg)(桌面/安卓方向正确不加),
  * gest start 埋点带 flip180 字段可远程核对。MG_VER 162→163。
+ * v164(2026-12-19) 体感竖屏形态修正(用户「竖屏模式下视频改成竖长的,
+ * 现在显示人像是上下颠倒的需要翻转过来」): 两轮真机反馈合并推演唯一
+ * 自洽模型=iOS 竖屏锁定壳里前置流为横向帧且人像横躺(v162 横屏纯镜像
+ * 「倒着」=横躺一侧, v163 竖屏镜像+180°「上下颠倒」=另一侧)——①竖屏
+ * 盒改竖长 132x196 @14/170(用户要求形态, 与转正后人像竖构图配套);
+ * ②视频修正在镜像之上转 90°(头从画面左右边缘转到顶部)替代 180°,
+ * 横屏盒同步改玩家视角左缘竖长 140x176(left=innerWidth-14/top:125);
+ * ③gest 首帧快照埋点(160px JPEG 到自家 mglog, 一次即停)——方向若仍
+ * 不对直接看真实帧定 ±90 号, 终结盲猜; gest start 埋点带 tr 全串。
+ * MG_VER 163→164。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -515,7 +525,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 163;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 164;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */

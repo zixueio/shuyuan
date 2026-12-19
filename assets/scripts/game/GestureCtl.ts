@@ -117,16 +117,18 @@ export class GestureCtl {
             && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
     }
 
-    /** v163 iOS 前置摄像头流修正: WKWebView getUserMedia 无方向元数据,
-     *  竖屏锁死的 App 里流相对竖屏观看是 180° 倒的(用户真机报「人像是
-     *  倒着的」, 文字/骨架是我们自己画的所以不受影响)——iOS 端视频在
-     *  镜像之上再转 180°(=scaleY 翻转合成), 桌面浏览器方向正确不加。
-     *  安卓浏览器带方向修正也不加。 */
+    /** v164 iOS 前置流朝向修正(两轮真机反馈定案): WKWebView 竖屏锁死的
+     *  壳里前置流为横向帧且人像横躺(v162 横屏纯镜像报「倒着」=横躺,
+     *  v163 竖屏镜像+180° 报「上下颠倒」=横躺的另一侧, 唯一自洽模型)
+     *  ——iOS 端视频镜像之上转 90°(头从画面左右边缘转到顶部), 配合
+     *  竖长盒子(v164 盒改竖长)人像直立; 桌面浏览器原始帧方向正确仅镜像。
+     *  若真机仍倒置, gest frame 快照埋点(见 sendFrameSample)直接看真实
+     *  帧定 ±90 号, 不再盲猜。 */
     static videoTransform(): string {
         const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
         const ios = /iPad|iPhone|iPod/.test(ua)
             || (/Macintosh/.test(ua) && 'ontouchend' in document);
-        return ios ? 'scaleX(-1) rotate(180deg)' : 'scaleX(-1)';
+        return ios ? 'scaleX(-1) rotate(90deg)' : 'scaleX(-1)';
     }
 
     running = false;
@@ -151,6 +153,7 @@ export class GestureCtl {
     private cooldownUntil = 0;
     private flashUntil = 0;
     private flashKey = 0;
+    private snapDone = false;
 
     /** 启动: 授权摄像头 -> 加载模型 -> 建 DOM -> 跑识别循环。
      *  失败抛错由调用方 Toast(授权拒绝/模型缺失等, gest err 埋点带原因)。 */
@@ -161,7 +164,7 @@ export class GestureCtl {
         this.mode = mode;
         const base = this.assetBase();
         mgReport('gest', {ev: 'start', base: base, mode: mode,
-            flip180: /rotate/.test(GestureCtl.videoTransform())});
+            tr: GestureCtl.videoTransform()});
         this.stream = await navigator.mediaDevices.getUserMedia({
             video: {facingMode: 'user', width: {ideal: 640}, height: {ideal: 480}},
             audio: false,
@@ -196,6 +199,7 @@ export class GestureCtl {
         this.frames = 0;
         this.fpsT = performance.now();
         this.lastT = -1;
+        this.snapDone = false;
         this.loop();
         mgReport('gest', {ev: 'ready'});
     }
@@ -271,25 +275,26 @@ export class GestureCtl {
         this.placeBox();
     }
 
-    /** 摆位(v163 修正, 玩家视角实测校准): 旋转横屏的内容阅读方向映射到
-     *  page +y(css 向下)、内容上方映射到 page +x——玩家视角左缘=page 顶
-     *  带(py 小), 视频盒放 page 顶带左段(py∈[10,210] 且 px 避开左列关卡
-     *  信息 px∈[340,400])=玩家视角左中, 不挡任何卡; v162 钉页面底缘实际
-     *  落玩家视角右下且压一张卡(用户报「视频会挡住一张卡牌, 应该放到
-     *  左侧」), 据此重排。竖屏=左侧字幕(底缘 css≈171)与卡阵(顶缘≈290)
-     *  之间的窄条; PC 宽窗=左缘浮动窗维持 v162 原位。 */
+    /** 摆位(v164 竖长盒, 用户「竖屏模式下视频改成竖长的」+横屏视角左缘
+     *  保持): 竖屏=竖长 132x196 @14/170(字幕行下方, 允许压左上卡角一小
+     *  条——竖长是竖屏可用高度下的用户要求形态); 旋转横屏=玩家视角左缘
+     *  竖长盒(page 顶带 py∈[125,265], px 右贴边 left=innerWidth-14,
+     *  viewer 尺寸 140 宽 x176 高=竖长, 避开左列关卡信息 px∈[340,400]
+     *  的主段与卡阵主体); PC 宽窗=左缘浮动窗维持 v162 原位。
+     *  竖长盒与 iOS 视频转 90° 配套(转正后人像本就是竖构图)。 */
     private placeBox(): void {
         if (!this.box) return;
         const base = 'position:fixed;z-index:2147483000;overflow:hidden;'
             + 'background:#1b1b1b;border-radius:12px;pointer-events:none;'
             + 'box-shadow:0 4px 16px rgba(0,0,0,.35);';
         if (this.mode === 'rotated') {
+            const left = Math.max(200, window.innerWidth - 14);
             this.box.style.cssText = base
-                + 'left:330px;top:10px;width:200px;height:150px;'
+                + 'left:' + left + 'px;top:125px;width:140px;height:176px;'
                 + 'transform:rotate(90deg);transform-origin:0 0;';
         } else if (this.mode === 'portrait') {
             this.box.style.cssText = base
-                + 'left:14px;top:172px;width:200px;height:115px;';
+                + 'left:14px;top:170px;width:132px;height:196px;';
         } else {
             this.box.style.cssText = base
                 + 'left:14px;top:110px;width:240px;height:180px;';
@@ -309,6 +314,13 @@ export class GestureCtl {
             lm = (res && res.landmarks && res.landmarks[0]) || null;
         } catch (e) { return; }
         const act = detectPoseAction(lm);
+        // v164 首帧快照诊断: 方向问题两轮盲修后, 上报一帧真实画面
+        // (160px JPEG 到用户自家服务器 mglog, 仅诊断用一次即停)——
+        // 人像原始朝向直接看帧定案, 不再盲猜 ±90
+        if (!this.snapDone) {
+            this.snapDone = true;
+            setTimeout(() => this.sendFrameSample(), 800);
+        }
         // 状态机(= pose_keys.py: 同动作连续 HOLD_FRAMES 帧触发一次, 冷却
         // COOLDOWN_S, 触发后须离开才可再触发)
         const now = performance.now();
@@ -329,6 +341,20 @@ export class GestureCtl {
         }
         this.drawOverlay(lm, act, now);
     };
+
+    /** 首帧快照(诊断, 一次): 160px JPEG dataURL 上报 gest frame 埋点 */
+    private sendFrameSample(): void {
+        try {
+            const v = this.video;
+            if (!v || !v.videoWidth || !this.running) return;
+            const c = document.createElement('canvas');
+            const sc = 160 / Math.max(v.videoWidth, 1);
+            c.width = Math.max(1, Math.round(v.videoWidth * sc));
+            c.height = Math.max(1, Math.round(v.videoHeight * sc));
+            c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+            mgReport('gest', {ev: 'frame', d: c.toDataURL('image/jpeg', 0.45)});
+        } catch (e) { /* 诊断失败忽略 */ }
+    }
 
     /** 上屏: 状态行/进度条/闪烁 + 骨架点(镜像绘制与视频对齐) */
     private drawOverlay(lm: Landmark[] | null, act: string | null, now: number): void {
