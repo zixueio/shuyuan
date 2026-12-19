@@ -442,6 +442,21 @@
  * 或 URL Scheme query lt=<ticket>, afterLogin 门后自动确认(幂等+重试≤3,
  * 与邀请建交同款竞速窗口); H5 轮询 2s 一次 confirmed 切号整页刷新。
  * MG_VER 156→157。
+ * v159(2026-12-19): 侧栏档双钮挪右列单词进度条下方并放大成胶囊钮(用户
+ * 「小游戏和 iOS 横屏模式两个按钮都调整到进度条下面」「两个按钮尺寸太小
+ * 了...放大按钮尺寸方便点选」)——◁选关/↻横竖切换原为左上角 28px 裸符号,
+ * 手机旋转横屏(root -90°)下实际渲染仅 ~9pt 难点中, 且物理位随旋转落到
+ * 系统状态栏图标角(iOS 壳电量/时间遮挡); 改 170x96 号 30 胶囊钮(◁ 选关/
+ * ↻ 竖屏)置于右列进度列表底缘下 46px 并排(列中心±97), 竖屏/窄横屏仍用
+ * 裸符号零变化; 右列几何抽 progColGeom 进度列表与双钮共用(同源同拍防
+ * 两处各算各的漂移)。配 iOS 壳同期状态栏隐藏(build 8 全屏沉浸)。竖屏/
+ * PC 宽窗/紧凑横屏布局零回退。MG_VER 158→159。
+ * v159b 探针修正(同版第二笔构建, MG_VER 159→160 防 v159 已随 iOS build 8
+ * 上船后两笔构建同报 ver:159 污染埋点): playwright 探针实证 PC boot 自动
+ * 横屏链上双钮停在空窗几何(applyLandFrame 在 curWin/zoom 终值之前跑,
+ * Math.max(0,2) 守卫落位后无人补摆; 手机 ↻ 切换链 reflow→frame→rebuild
+ * 顺序正确不受影响)——落位抽 placeSideBtns(n), rebuildProgList 侧栏档
+ * 分支拿到终值几何后补摆(applyLandFrame 只管显隐+门控)。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -467,7 +482,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 158;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 160;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -608,6 +623,8 @@ export class FlipDemo {
     private readonly levelNode: Node;       // v149 侧栏档关卡大标题(第 N 关, 左列行1)
     private readonly verLabN: Node;         // v60 版本角标(横屏跟随屏幕右下角)
     private readonly landBtn: Node;         // v139 横屏手动切换钮(v140 改 🔄 图标钮)
+    private readonly sidePick: Node;        // v159 侧栏档「◁ 选关」大钮(右列进度条下方)
+    private readonly sideLand: Node;        // v159 侧栏档「↻ 竖屏」大钮(与 sidePick 并排)
     private landCur = false;                // v138 当前横屏态(手动选择优先+宽屏兜底)
     private rotCur = false;                 // v143 当前旋转横屏态(仅手机: root 已转 90°+缩放)
     private readonly pcCur: boolean;        // v143 平台缓存(PC=windows/mac/桌面浏览器, 永不旋转)
@@ -809,6 +826,20 @@ export class FlipDemo {
         this.landBtn.on(Node.EventType.TOUCH_END, () => this.onLandToggle());
         this.landBtn.setPosition(-255, -605, 0);
         this.root.addChild(this.landBtn);
+
+        // v159 侧栏档大钮(◁ 选关 / ↻ 竖屏): 旋转横屏下 28px 裸符号实际渲染
+        // 仅 ~9pt 且物理位随 root -90° 旋转落进系统状态栏角(用户「两个按钮
+        // 尺寸太小了, 放到单词进度条下面, 放大按钮尺寸方便点选」)——侧栏档
+        // 显示这两个胶囊钮于右列单词进度条下方并排, 竖屏/窄横屏仍用裸符号
+        // (applyLandFrame 按档切换显隐, 裸符号位置与门控不动)
+        this.sidePick = button(this.root, 170, 96, '◁ 选关', C.btnSoft, C.ink,
+            () => this.showLevelPicker(), 30);
+        this.sidePick.setPosition(0, 0, 0);
+        this.sidePick.active = false;
+        this.sideLand = button(this.root, 170, 96, '↻ 竖屏', C.btnSoft, C.ink,
+            () => this.onLandToggle(), 30);
+        this.sideLand.setPosition(0, 0, 0);
+        this.sideLand.active = false;
     }
 
     // ---- v138 横屏模式 ----
@@ -965,8 +996,14 @@ export class FlipDemo {
             this.subLab.node.getComponent(UITransform)!.setContentSize(350, 40);
             this.subLab.node.setPosition(lx, 478, 0);
             this.banner.setPosition(0, 615, 0);
-            this.pickBtn.setPosition(lx + 16, 575, 0);
-            this.landBtn.setPosition(lx + 86, 575, 0);
+            // v159 双钮换大胶囊挪右列单词进度条下方并排(几何与
+            // rebuildProgList 同源走 progColGeom/placeSideBtns):
+            // 裸符号 28px 旋转横屏 ~9pt 点不中且物理位落系统状态栏角
+            this.pickBtn.active = false;
+            this.landBtn.active = false;
+            this.sidePick.active = this.prog >= 2;
+            this.sideLand.active = true;
+            this.placeSideBtns();
             this.placeLevelBtns();
             this.verLabN.setPosition(W / 2 - 70, -605, 0);
         } else if (this.landNarrow()) {
@@ -976,8 +1013,11 @@ export class FlipDemo {
             this.banner.setPosition(0, 615, 0);
             this.next.active = false;
             this.again.active = false;
+            this.sidePick.active = false;
+            this.sideLand.active = false;
             this.pickBtn.active = false;
             this.verLabN.setPosition(W / 2 - 70, -605, 0);
+            this.landBtn.active = true;
             this.landBtn.setPosition(-(W / 2 - 68), -605, 0);
         } else {
             this.zone.setPosition(0, 0, 0);
@@ -997,8 +1037,11 @@ export class FlipDemo {
             this.subLab.node.setPosition(-266, 515, 0);
             this.banner.setPosition(0, 385, 0);
             this.placeLevelBtns();
+            this.sidePick.active = false;
+            this.sideLand.active = false;
             this.pickBtn.setPosition(-250, 575, 0);
             this.pickBtn.active = this.prog >= 2;
+            this.landBtn.active = true;
             this.landBtn.setPosition(-200, 575, 0);
             this.verLabN.setPosition(250, -605, 0);
         }
@@ -1905,6 +1948,29 @@ export class FlipDemo {
         return m < 0 ? 0 : m;
     }
 
+    /** v159 侧栏档双钮落位(◁ 选关/↻ 竖屏): 右列进度列表底缘下 46 并排。
+     *  applyLandFrame 与 rebuildProgList 都要调——boot 链上 applyLandFrame
+     *  先于 curWin/zoom 终值跑(空窗守卫 n=2 的几何落位后不再更新),
+     *  进度列表重建时才是最终几何, 以它为准补摆(显式传 n 保口径一致)。 */
+    private placeSideBtns(n = Math.max(this.curWin.length, 2)): void {
+        const g = this.progColGeom(Math.max(n, 2));
+        const byy = Math.max(g.botY - 46 - 48, -570);
+        this.sidePick.setPosition(g.colX - 97, byy, 0);
+        this.sideLand.setPosition(g.colX + 97, byy, 0);
+    }
+
+    /** v159 侧栏档右列几何(进度列表与选关/竖屏双钮共用同源同拍):
+     *  colX=列中心, listH=列表总高, botY=列表底缘。n=本关词数。 */
+    private progColGeom(n: number): { colX: number; botY: number; listH: number } {
+        const W = this.landVisW();
+        const cols = Math.max(2, n);
+        const cardsHalf = (cols * 300 + (cols - 1) * LAND_GAP) * this.zoom / 2;
+        const colX = Math.min(cardsHalf + 40 + 190, W / 2 - 30 - 190);
+        const listH = (n - 1) * 84 + 76;
+        const cardsTopY = (n === 1 ? 200 : 420) * this.zoom;
+        return { colX, botY: cardsTopY - listH, listH };
+    }
+
     /** v41 本关词学习进度列表(底部, 用户要求): 本关词窗每词一行——
      *  插画小图 + 单词 + 中文含义 + 学习次数进度条(×N/100), 配对成功
      *  即时刷新; 词多时(4~6)行距/字号自动收紧不溢出, 词≤3 用舒适档。 */
@@ -1932,15 +1998,13 @@ export class FlipDemo {
             // 盒顶=卡阵顶行卡顶——卡阵 zone 在原点, 顶行卡中心 y=dy/2=220
             // (n>=2 两行)/单行 0, 卡高 400, 卡顶=(220+200)*zoom=(420*zoom)
             // 或 200*zoom; 盒中心=卡顶-列表总高/2
-            const W = this.landVisW();
-            const cols = Math.max(2, n);
-            const cardsHalf = (cols * 300 + (cols - 1) * LAND_GAP)
-                * this.zoom / 2;
+            // v159 几何抽 progColGeom(与选关/竖屏双钮同源, 不再各算各的);
+            // 列表落位后补摆双钮(此处 curWin/zoom 已是终值, 防 boot 链
+            // applyLandFrame 早跑导致的空窗几何残留)
+            const g = this.progColGeom(n);
             box.getComponent(UITransform)!.setContentSize(380, 560);
-            const colX = Math.min(cardsHalf + 40 + 190, W / 2 - 30 - 190);
-            const listH = (n - 1) * 84 + 76;
-            const cardsTopY = (n === 1 ? 200 : 420) * this.zoom;
-            box.setPosition(colX, cardsTopY - listH / 2, 0);
+            box.setPosition(g.colX, g.botY + g.listH / 2, 0);
+            this.placeSideBtns(n);
         }
         this.root.addChild(box);
         this.progList = box;
