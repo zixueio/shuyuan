@@ -97,6 +97,10 @@ const BONES: Array<[number, number]> = [
 /** 动态 import 逃过 Cocos/esbuild 静态打包(wasm 加载器要求运行时 URL) */
 const dynImport = new Function('u', 'return import(u)');
 
+/** 覆盖层摆位模式: portrait=竖屏(左侧字幕下方窄条) / land=PC 宽窗横屏
+ *  (左缘浮动窗) / rotated=手机旋转横屏(玩家视角左缘, page 顶带)。 */
+export type GestMode = 'portrait' | 'land' | 'rotated';
+
 /** H5 体感控制器(单例): 前置摄像头 + PoseLandmarker + 判定状态机 +
  * 左侧实时画面。微信端不要调用(supported() 为 false)。 */
 export class GestureCtl {
@@ -113,9 +117,21 @@ export class GestureCtl {
             && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
     }
 
+    /** v163 iOS 前置摄像头流修正: WKWebView getUserMedia 无方向元数据,
+     *  竖屏锁死的 App 里流相对竖屏观看是 180° 倒的(用户真机报「人像是
+     *  倒着的」, 文字/骨架是我们自己画的所以不受影响)——iOS 端视频在
+     *  镜像之上再转 180°(=scaleY 翻转合成), 桌面浏览器方向正确不加。
+     *  安卓浏览器带方向修正也不加。 */
+    static videoTransform(): string {
+        const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+        const ios = /iPad|iPhone|iPod/.test(ua)
+            || (/Macintosh/.test(ua) && 'ontouchend' in document);
+        return ios ? 'scaleX(-1) rotate(180deg)' : 'scaleX(-1)';
+    }
+
     running = false;
     private sink: ((digit: number) => void) | null = null;
-    private rotated = false;
+    private mode: GestMode = 'portrait';
     private video: HTMLVideoElement | null = null;
     private box: HTMLDivElement | null = null;
     private canvas: HTMLCanvasElement | null = null;
@@ -138,13 +154,14 @@ export class GestureCtl {
 
     /** 启动: 授权摄像头 -> 加载模型 -> 建 DOM -> 跑识别循环。
      *  失败抛错由调用方 Toast(授权拒绝/模型缺失等, gest err 埋点带原因)。 */
-    async start(sink: (digit: number) => void, rotated: boolean): Promise<void> {
+    async start(sink: (digit: number) => void, mode: GestMode): Promise<void> {
         if (this.running) return;
         if (!GestureCtl.supported()) throw new Error('此设备不支持摄像头识别');
         this.sink = sink;
-        this.rotated = rotated;
+        this.mode = mode;
         const base = this.assetBase();
-        mgReport('gest', {ev: 'start', base: base});
+        mgReport('gest', {ev: 'start', base: base, mode: mode,
+            flip180: /rotate/.test(GestureCtl.videoTransform())});
         this.stream = await navigator.mediaDevices.getUserMedia({
             video: {facingMode: 'user', width: {ideal: 640}, height: {ideal: 480}},
             audio: false,
@@ -198,9 +215,9 @@ export class GestureCtl {
         this.sink = null;
     }
 
-    /** 旋转态切换(↻ 横竖屏后调): 重排覆盖层 */
-    setRotated(rotated: boolean): void {
-        this.rotated = rotated;
+    /** 布局切换(↻ 横竖屏/转屏后调): 按模式重排覆盖层 */
+    setMode(mode: GestMode): void {
+        this.mode = mode;
         if (this.box) this.placeBox();
     }
 
@@ -222,8 +239,10 @@ export class GestureCtl {
         const video = doc.createElement('video') as HTMLVideoElement;
         video.setAttribute('muted', 'muted');
         video.setAttribute('playsinline', 'playsinline');
+        // 镜像显示=照镜子(与 Windows 版同款); iOS 追加 180°(流倒置修正,
+        // 见 videoTransform 注释)
         video.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;'
-            + 'object-fit:cover;transform:scaleX(-1);';   // 镜像显示=照镜子
+            + 'object-fit:cover;transform:' + GestureCtl.videoTransform() + ';';
         const cv = doc.createElement('canvas') as HTMLCanvasElement;
         cv.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;';
         const st = doc.createElement('div');
@@ -252,23 +271,28 @@ export class GestureCtl {
         this.placeBox();
     }
 
-    /** 摆位: PC=视口左缘浮动窗; 旋转横屏=钉页面底缘+rotate(90°)(内容顶边
-     *  朝屏幕右, CSS 顺时针 90° 同向, 盒内竖版视频随之转正=玩家视角左缘) */
+    /** 摆位(v163 修正, 玩家视角实测校准): 旋转横屏的内容阅读方向映射到
+     *  page +y(css 向下)、内容上方映射到 page +x——玩家视角左缘=page 顶
+     *  带(py 小), 视频盒放 page 顶带左段(py∈[10,210] 且 px 避开左列关卡
+     *  信息 px∈[340,400])=玩家视角左中, 不挡任何卡; v162 钉页面底缘实际
+     *  落玩家视角右下且压一张卡(用户报「视频会挡住一张卡牌, 应该放到
+     *  左侧」), 据此重排。竖屏=左侧字幕(底缘 css≈171)与卡阵(顶缘≈290)
+     *  之间的窄条; PC 宽窗=左缘浮动窗维持 v162 原位。 */
     private placeBox(): void {
         if (!this.box) return;
-        if (!this.rotated) {
-            this.box.style.cssText = 'position:fixed;z-index:2147483000;'
-                + 'overflow:hidden;background:#1b1b1b;border-radius:12px;'
-                + 'pointer-events:none;box-shadow:0 4px 16px rgba(0,0,0,.35);'
-                + 'left:14px;top:110px;width:240px;height:180px;';
+        const base = 'position:fixed;z-index:2147483000;overflow:hidden;'
+            + 'background:#1b1b1b;border-radius:12px;pointer-events:none;'
+            + 'box-shadow:0 4px 16px rgba(0,0,0,.35);';
+        if (this.mode === 'rotated') {
+            this.box.style.cssText = base
+                + 'left:330px;top:10px;width:200px;height:150px;'
+                + 'transform:rotate(90deg);transform-origin:0 0;';
+        } else if (this.mode === 'portrait') {
+            this.box.style.cssText = base
+                + 'left:14px;top:172px;width:200px;height:115px;';
         } else {
-            const w = 260, h = 170;
-            const top = Math.max(120, window.innerHeight - 14 - w);
-            this.box.style.cssText = 'position:fixed;z-index:2147483000;'
-                + 'overflow:hidden;background:#1b1b1b;border-radius:12px;'
-                + 'pointer-events:none;box-shadow:0 4px 16px rgba(0,0,0,.35);'
-                + 'left:' + h + 'px;top:' + top + 'px;width:' + w + 'px;height:'
-                + h + 'px;transform:rotate(90deg);transform-origin:0 0;';
+            this.box.style.cssText = base
+                + 'left:14px;top:110px;width:240px;height:180px;';
         }
     }
 

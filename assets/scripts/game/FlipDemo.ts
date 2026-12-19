@@ -480,6 +480,15 @@
  * +左侧实时画面(镜像视频+骨架点+动作名/进度条/键闪烁, pointer-events
  * :none), iOS 旋转横屏整体 CSS rotate(90°) 钉页面底缘=玩家视角左缘;
  * 竖屏/窄横屏自动停(applyLandFrame choke point)。MG_VER 161→162。
+ * v163(2026-12-19) 体感三项修正(用户真机反馈): ①竖屏也支持动作——
+ * 竖屏 𓀠 裸符号入口(用户指定符号, ◁/↻ 同款 28px 排一行中心距 50,
+ * 表外码位单色渲染), 识别不再随切竖屏中断(只有窄横屏停); ②横屏视频
+ * 挪玩家视角左侧——v162 钉页面底缘实测落玩家视角右下压一张卡(视角
+ * 映射校准: 旋转内容阅读方向→page +y, 玩家左缘=page 顶带), 放 page
+ * 顶带左段(left:330/top:10)避开左列关卡信息与卡阵; ③iOS 人像倒置
+ * 修复——WKWebView getUserMedia 流无方向元数据相对竖屏观看 180° 倒,
+ * iOS UA 端视频在镜像上追加 rotate(180deg)(桌面/安卓方向正确不加),
+ * gest start 埋点带 flip180 字段可远程核对。MG_VER 162→163。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -506,7 +515,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 162;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 163;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -649,7 +658,8 @@ export class FlipDemo {
     private readonly landBtn: Node;         // v139 横屏手动切换钮(v140 改 🔄 图标钮)
     private readonly sidePick: Node;        // v159 侧栏档「◁ 选关」大钮(右列进度条下方)
     private readonly sideLand: Node;        // v159 侧栏档「↻ 竖屏」大钮(与 sidePick 并排)
-    private readonly gestBtn: Node;         // v162 H5 体感「动作」钮(双胶囊下第二行)
+    private readonly gestBtn: Node;         // v162 H5 体感「动作」钮(侧栏档双胶囊下第二行)
+    private readonly gestSym: Node;         // v163 H5 竖屏体感𓀠入口(裸符号行 ◁↻ 并排)
     private landCur = false;                // v138 当前横屏态(手动选择优先+宽屏兜底)
     private rotCur = false;                 // v143 当前旋转横屏态(仅手机: root 已转 90°+缩放)
     private readonly pcCur: boolean;        // v143 平台缓存(PC=windows/mac/桌面浏览器, 永不旋转)
@@ -873,6 +883,14 @@ export class FlipDemo {
             () => this.onGestureToggle(), 30);
         this.gestBtn.setPosition(0, 0, 0);
         this.gestBtn.active = false;
+
+        // v163 竖屏体感入口(用户指定 𓀠 符号): 与 ◁/↻ 同款 28px 裸符号
+        // 排成一行(中心距 50), 表外码位=单色文本渲染无 emoji 强迫
+        this.gestSym = label('𓀠', 28, C.ink, false);
+        this.gestSym.on(Node.EventType.TOUCH_END, () => this.onGestureToggle());
+        this.gestSym.setPosition(-150, 575, 0);
+        this.root.addChild(this.gestSym);
+        this.gestSym.active = false;
     }
 
     // ---- v138 横屏模式 ----
@@ -954,7 +972,7 @@ export class FlipDemo {
         this.reflowSlots();
         this.applyLandFrame();
         this.rebuildProgList();
-        if (GestureCtl.get().running) GestureCtl.get().setRotated(this.rotCur);
+        if (GestureCtl.get().running) GestureCtl.get().setMode(this.gestMode());
         if (!goingLand && visW > LAND_MIN_W) {
             Toast.show('宽屏已自动横屏; 竖屏选择会在窄窗口生效', C.goldDark);
             return;
@@ -1037,6 +1055,7 @@ export class FlipDemo {
             this.landBtn.active = false;
             this.sidePick.active = this.prog >= 2;
             this.sideLand.active = true;
+            this.gestSym.active = false;
             this.gestBtn.active = GestureCtl.supported();   // v162 仅 H5(微信端自动隐)
             this.placeSideBtns();
             this.placeLevelBtns();
@@ -1054,6 +1073,7 @@ export class FlipDemo {
             this.verLabN.setPosition(W / 2 - 70, -605, 0);
             this.landBtn.active = true;
             this.landBtn.setPosition(-(W / 2 - 68), -605, 0);
+            this.gestSym.active = false;
             this.gestBtn.active = false;
             this.stopGestureIfRunning();
         } else {
@@ -1082,8 +1102,17 @@ export class FlipDemo {
             this.landBtn.setPosition(-200, 575, 0);
             this.verLabN.setPosition(250, -605, 0);
             this.gestBtn.active = false;
-            this.stopGestureIfRunning();
+            // v163 竖屏也支持体感(用户需求): 𓀠 入口显示+识别不中断, 视频盒
+            // 切竖屏摆位(之前竖屏=自动停, v163 起只有窄横屏停)
+            this.gestSym.active = GestureCtl.supported();
         }
+        if (GestureCtl.get().running) GestureCtl.get().setMode(this.gestMode());
+    }
+
+    /** v163 覆盖层摆位模式: 旋转横屏(rotated)/PC 宽窗横屏(land)/竖屏
+     *  (portrait), 与 GestureCtl 三套摆位一一对应 */
+    private gestMode(): 'rotated' | 'land' | 'portrait' {
+        return this.landCur ? (this.rotCur ? 'rotated' : 'land') : 'portrait';
     }
 
     /** v162 体感运行中但当前档位不支持(竖屏/窄横屏)时停掉(摄像头+画面+键)
@@ -1106,7 +1135,7 @@ export class FlipDemo {
             Toast.show('动作识别已关闭', C.green);
             return;
         }
-        g.start((d: number) => this.onKeyDigit({key: String(d)}), this.rotCur)
+        g.start((d: number) => this.onKeyDigit({key: String(d)}), this.gestMode())
             .then(() => Toast.show('动作识别已开启: 左臂→4 双臂→5 右臂→6 '
                 + '抬左脚→1 合十→2 抬右脚→3', C.green))
             .catch((e: any) => {
