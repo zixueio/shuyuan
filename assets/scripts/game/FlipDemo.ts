@@ -457,6 +457,14 @@
  * Math.max(0,2) 守卫落位后无人补摆; 手机 ↻ 切换链 reflow→frame→rebuild
  * 顺序正确不受影响)——落位抽 placeSideBtns(n), rebuildProgList 侧栏档
  * 分支拿到终值几何后补摆(applyLandFrame 只管显隐+门控)。
+ * v161(2026-12-19): 修侧栏档旧裸符号选关钮复显(用户报 iOS build 9 横屏
+ * 「开始新的一关后, 第一个卡牌右上角漂浮一个选关按钮」)——startLevel 与
+ * 登录进度跳关两处遗留赋值 pickBtn.active=!landNarrow()/prog>=2 只排除了
+ * 窄横屏, 侧栏档会重新点亮 v159 已隐藏的 28px ◁ 裸符号; v159 侧栏分支
+ * 已不再给它摆位, 复显后停在构造位 (-250,575)=旋转横屏下首卡右上角漂浮
+ * 残影。修=两处门控改 !landCur(侧栏档/窄横屏一律不亮裸符号, 侧栏档选关
+ * 走 sidePick 胶囊其显隐由 applyLandFrame 门控)。竖屏/窄横屏行为零变化。
+ * MG_VER 160→161。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -482,7 +490,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 160;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 161;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -1287,7 +1295,9 @@ export class FlipDemo {
                     const onProg = this.level === this.prog;
                     this.prog = want;
                     saveLocal(PROG_KEY, { level: this.prog });
-                    this.pickBtn.active = !this.landNarrow();
+                    // v161 侧栏档不亮裸符号(v159 起选关走 sidePick 胶囊,
+                    // 旧口径复显已隐藏的裸符号=首卡右上角浮钮残影)
+                    this.pickBtn.active = this.prog >= 2 && !this.landCur;
                     if (onProg) {
                         this.level = want;
                         if (started) this.startLevel();   // 已开屏: 立即换到服务器进度关
@@ -1454,7 +1464,10 @@ export class FlipDemo {
             artFail: FlipCard.artFail, auFail: FlipCard.auFail,
             artErr: FlipCard.lastArtErr,
             artHit: cacheStats.hit, artMiss: cacheStats.miss});
-        this.pickBtn.active = this.prog >= 2 && !this.landNarrow();   // v34+v146
+        // v161 门控改 !landCur: 侧栏档/窄横屏一律不亮裸符号(旧 !landNarrow
+        // 只排窄横屏, 侧栏档进关后把 v159 已隐藏的 ◁ 复显在构造旧位
+        // (-250,575)=旋转横屏下首卡右上角漂浮残影; 选关走 sidePick 胶囊)
+        this.pickBtn.active = this.prog >= 2 && !this.landCur;   // v34+v146+v161
         // v41 底部本关词学习进度列表(每词一行 图+词+含义+进度条)
         this.curWin = win;
         // v56: 当前关热身 + 下一关预下(弱网卡面/发音空窗的主修)
