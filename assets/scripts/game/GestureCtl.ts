@@ -117,18 +117,13 @@ export class GestureCtl {
             && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
     }
 
-    /** v164 iOS 前置流朝向修正(两轮真机反馈定案): WKWebView 竖屏锁死的
-     *  壳里前置流为横向帧且人像横躺(v162 横屏纯镜像报「倒着」=横躺,
-     *  v163 竖屏镜像+180° 报「上下颠倒」=横躺的另一侧, 唯一自洽模型)
-     *  ——iOS 端视频镜像之上转 90°(头从画面左右边缘转到顶部), 配合
-     *  竖长盒子(v164 盒改竖长)人像直立; 桌面浏览器原始帧方向正确仅镜像。
-     *  若真机仍倒置, gest frame 快照埋点(见 sendFrameSample)直接看真实
-     *  帧定 ±90 号, 不再盲猜。 */
+    /** v165 视频朝向(三轮真机反馈定案, θ 序列闭环): v163 θ=180 竖屏头朝
+     *  下、v164 θ=90 两模式头朝左需向右转 90°——θ 每减 90 人像顺时针
+     *  90, θ=0 头朝上=**镜像即可, iOS 不加任何旋转**(与桌面统一)。
+     *  竖长盒(v164)+原始竖直人像竖构图天然配套。若再不对, gest frame
+     *  快照(已修黑帧: 就绪重试)直接看真实帧定案。 */
     static videoTransform(): string {
-        const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
-        const ios = /iPad|iPhone|iPod/.test(ua)
-            || (/Macintosh/.test(ua) && 'ontouchend' in document);
-        return ios ? 'scaleX(-1) rotate(90deg)' : 'scaleX(-1)';
+        return 'scaleX(-1)';
     }
 
     running = false;
@@ -319,7 +314,7 @@ export class GestureCtl {
         // 人像原始朝向直接看帧定案, 不再盲猜 ±90
         if (!this.snapDone) {
             this.snapDone = true;
-            setTimeout(() => this.sendFrameSample(), 800);
+            setTimeout(() => this.sendFrameSample(), 2000);
         }
         // 状态机(= pose_keys.py: 同动作连续 HOLD_FRAMES 帧触发一次, 冷却
         // COOLDOWN_S, 触发后须离开才可再触发)
@@ -342,11 +337,18 @@ export class GestureCtl {
         this.drawOverlay(lm, act, now);
     };
 
-    /** 首帧快照(诊断, 一次): 160px JPEG dataURL 上报 gest frame 埋点 */
-    private sendFrameSample(): void {
+    /** 首帧快照(诊断): 160px JPEG dataURL 上报 gest frame 埋点。
+     *  v164 首版 800ms 定时在 iOS 拍到黑帧(视频未出真实像素)——改为
+     *  就绪重试: videoWidth>=100 才拍, 2s 起每 1.5s 重试至多 6 次。 */
+    private sendFrameSample(attempt = 0): void {
         try {
             const v = this.video;
-            if (!v || !v.videoWidth || !this.running) return;
+            if (!this.running) return;
+            if ((!v || v.videoWidth < 100) && attempt < 6) {
+                setTimeout(() => this.sendFrameSample(attempt + 1), 1500);
+                return;
+            }
+            if (!v || !v.videoWidth) return;
             const c = document.createElement('canvas');
             const sc = 160 / Math.max(v.videoWidth, 1);
             c.width = Math.max(1, Math.round(v.videoWidth * sc));

@@ -499,6 +499,13 @@
  * ③gest 首帧快照埋点(160px JPEG 到自家 mglog, 一次即停)——方向若仍
  * 不对直接看真实帧定 ±90 号, 终结盲猜; gest start 埋点带 tr 全串。
  * MG_VER 163→164。
+ * v165(2026-12-19) 体感方向定案(用户「人像需要向右旋转 90 度, 横屏
+ * 竖屏都要调」+mglog 真机快照 beacon 首次回传): θ 序列闭环——v163
+ * θ=180 竖屏头朝下、v164 θ=90 两模式头朝左需向右转 90°, θ 每减 90
+ * 人像顺时针 90 ⇒ θ=0 头朝上=镜像即可, iOS 不加任何旋转(与桌面统一,
+ * videoTransform 恒 'scaleX(-1)')。快照黑帧修复: 800ms 定时 iOS 未出
+ * 真实像素, 改就绪重试(videoWidth>=100 才拍, 2s 起每 1.5s 至多 6 次)。
+ * MG_VER 164→165。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -525,7 +532,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 164;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 165;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
