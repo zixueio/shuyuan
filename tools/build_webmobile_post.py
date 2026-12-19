@@ -48,7 +48,20 @@ def main():
     ok = ('exact_fit' not in s) and ('viewport-fit' in s) and ('英语争霸' in s)
     print('index.html patch', 'OK' if ok else 'FAIL')
 
-    # 3) 同步 App 内置包
+    # 3) v162 体感素材(wasm+模型, GestureCtl 同源加载)拷进构建产物:
+    #    浏览器 /app/gesture/ 与 App 内置包 Game/gesture/ 同一份零 CORS
+    gest_src = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            'gesture_assets')
+    gest_dst = os.path.join(BUILD, 'gesture')
+    if os.path.isdir(gest_src):
+        if os.path.exists(gest_dst):
+            shutil.rmtree(gest_dst)
+        shutil.copytree(gest_src, gest_dst)
+        n = len(os.listdir(gest_dst))
+        ok = ok and n >= 4
+        print('gesture assets ->', gest_dst, '(%d files)' % n)
+
+    # 4) 同步 App 内置包
     if do_game:
         if os.path.exists(GAME):
             shutil.rmtree(GAME)

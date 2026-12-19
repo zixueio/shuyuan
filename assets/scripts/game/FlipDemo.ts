@@ -465,6 +465,21 @@
  * 残影。修=两处门控改 !landCur(侧栏档/窄横屏一律不亮裸符号, 侧栏档选关
  * 走 sidePick 胶囊其显隐由 applyLandFrame 门控)。竖屏/窄横屏行为零变化。
  * MG_VER 160→161。
+ * v162(2026-12-19): H5 体感动作识别(用户「在 iOS 以及 Mac 版本上的横屏
+ * 模式下增加动作识别功能, 调出前置摄像头, 根据 Windows 上的脚本, 不同
+ * 动作触发 123456 和 Windows 版本一致, 用这些动作操作游戏, 横屏模式
+ * 左侧类似 Windows 做一个实时画面显示动作点」)——新模块 GestureCtl.ts
+ * (零 cc 依赖纯 DOM): MediaPipe PoseLandmarker lite 同源加载
+ * (build/web-mobile/gesture/ → /app/gesture/ 与 App 内置包同份, 零 CORS
+ * 零外网), detectPoseAction 逐行移植 ruci gesture_keys/pose_keys.py
+ * (同阈值 RAISE 0.04/NEUTRAL 0.06/PALM_X 0.12/FOOT 0.10/VIS 0.5+同
+ * 优先级+同去抖 4 帧/冷却 1.2s/动作离开再武装), 映射一字不差 左臂=4
+ * 双臂=5 右臂=6 左脚=1 合十=2 右脚=3, 触发走 onKeyDigit({key})=键盘
+ * 完全同权(鼓励卡/新词卡/翻卡全场景等效)。入口=侧栏档双胶囊下第二行
+ * 「动作」钮(H5-only, 微信端 supported()=false 自动隐), 开=前置摄像头
+ * +左侧实时画面(镜像视频+骨架点+动作名/进度条/键闪烁, pointer-events
+ * :none), iOS 旋转横屏整体 CSS rotate(90°) 钉页面底缘=玩家视角左缘;
+ * 竖屏/窄横屏自动停(applyLandFrame choke point)。MG_VER 161→162。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -482,6 +497,7 @@ import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
          reviewPlan, reviewDone, syncCode, syncRedeem,
          qrStart, qrPoll, qrConfirm } from '../api/mgapi';
 import { Toast } from './Toast';
+import { GestureCtl } from './GestureCtl';
 
 const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 真实进度关(v34 起与屏上关分离)}
 export const MAX_LEVEL = 1782;            // 1782 词全表(220 sight + 95 Dolch名词 + 646 A1 + 706 A2 + 115 图解扩词; 素材配齐包才进游戏)
@@ -490,7 +506,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 161;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
+const MG_VER = 162;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -633,6 +649,7 @@ export class FlipDemo {
     private readonly landBtn: Node;         // v139 横屏手动切换钮(v140 改 🔄 图标钮)
     private readonly sidePick: Node;        // v159 侧栏档「◁ 选关」大钮(右列进度条下方)
     private readonly sideLand: Node;        // v159 侧栏档「↻ 竖屏」大钮(与 sidePick 并排)
+    private readonly gestBtn: Node;         // v162 H5 体感「动作」钮(双胶囊下第二行)
     private landCur = false;                // v138 当前横屏态(手动选择优先+宽屏兜底)
     private rotCur = false;                 // v143 当前旋转横屏态(仅手机: root 已转 90°+缩放)
     private readonly pcCur: boolean;        // v143 平台缓存(PC=windows/mac/桌面浏览器, 永不旋转)
@@ -848,6 +865,14 @@ export class FlipDemo {
             () => this.onLandToggle(), 30);
         this.sideLand.setPosition(0, 0, 0);
         this.sideLand.active = false;
+
+        // v162 H5 体感开关钮(仅侧栏档, 双胶囊下第二行): 前置摄像头动作识别
+        // 触发数字键 123456(判定/映射与 Windows gesture_keys 版一致), 微信端
+        // GestureCtl.supported()=false 自动隐藏
+        this.gestBtn = button(this.root, 170, 96, '动作', C.btnSoft, C.ink,
+            () => this.onGestureToggle(), 30);
+        this.gestBtn.setPosition(0, 0, 0);
+        this.gestBtn.active = false;
     }
 
     // ---- v138 横屏模式 ----
@@ -929,6 +954,7 @@ export class FlipDemo {
         this.reflowSlots();
         this.applyLandFrame();
         this.rebuildProgList();
+        if (GestureCtl.get().running) GestureCtl.get().setRotated(this.rotCur);
         if (!goingLand && visW > LAND_MIN_W) {
             Toast.show('宽屏已自动横屏; 竖屏选择会在窄窗口生效', C.goldDark);
             return;
@@ -1011,6 +1037,7 @@ export class FlipDemo {
             this.landBtn.active = false;
             this.sidePick.active = this.prog >= 2;
             this.sideLand.active = true;
+            this.gestBtn.active = GestureCtl.supported();   // v162 仅 H5(微信端自动隐)
             this.placeSideBtns();
             this.placeLevelBtns();
             this.verLabN.setPosition(W / 2 - 70, -605, 0);
@@ -1027,6 +1054,8 @@ export class FlipDemo {
             this.verLabN.setPosition(W / 2 - 70, -605, 0);
             this.landBtn.active = true;
             this.landBtn.setPosition(-(W / 2 - 68), -605, 0);
+            this.gestBtn.active = false;
+            this.stopGestureIfRunning();
         } else {
             this.zone.setPosition(0, 0, 0);
             this.subLab.node.active = true;
@@ -1052,7 +1081,40 @@ export class FlipDemo {
             this.landBtn.active = true;
             this.landBtn.setPosition(-200, 575, 0);
             this.verLabN.setPosition(250, -605, 0);
+            this.gestBtn.active = false;
+            this.stopGestureIfRunning();
         }
+    }
+
+    /** v162 体感运行中但当前档位不支持(竖屏/窄横屏)时停掉(摄像头+画面+键)
+     *  ——applyLandFrame 是 toggle/resize/进关所有路径的公共 choke point */
+    private stopGestureIfRunning(): void {
+        if (GestureCtl.get().running) {
+            GestureCtl.get().stop();
+            Toast.show('已退出横屏, 动作识别关闭', C.goldDark);
+        }
+    }
+
+    /** v162 H5 体感开关: 开=前置摄像头+左侧实时画面+动作触发数字键(与
+     *  键盘完全同权走 onKeyDigit); 关=停摄像头拆画面。 */
+    private onGestureToggle(): void {
+        sfx('click');
+        const g = GestureCtl.get();
+        if (g.running) {
+            g.stop();
+            mgReport('gest', {ev: 'off'});
+            Toast.show('动作识别已关闭', C.green);
+            return;
+        }
+        g.start((d: number) => this.onKeyDigit({key: String(d)}), this.rotCur)
+            .then(() => Toast.show('动作识别已开启: 左臂→4 双臂→5 右臂→6 '
+                + '抬左脚→1 合十→2 抬右脚→3', C.green))
+            .catch((e: any) => {
+                const msg = e && e.message ? e.message : String(e);
+                mgReport('gest', {ev: 'err', msg: String(msg).slice(0, 120)});
+                Toast.show('摄像头启动失败: ' + msg, C.red);
+                g.stop();
+            });
     }
 
     /** 现有卡重映射到当前模式的槽位(不洗牌不重置): 槽位按 kind 出现顺序
@@ -1970,6 +2032,8 @@ export class FlipDemo {
         const byy = Math.max(g.botY - 46 - 48, -570);
         this.sidePick.setPosition(g.colX - 97, byy, 0);
         this.sideLand.setPosition(g.colX + 97, byy, 0);
+        // v162 体感钮第二行(与双胶囊同列心, 钳底缘不沉出屏)
+        this.gestBtn.setPosition(g.colX, Math.max(byy - 110, -586), 0);
     }
 
     /** v159 侧栏档右列几何(进度列表与选关/竖屏双钮共用同源同拍):
