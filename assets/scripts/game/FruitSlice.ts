@@ -1,5 +1,6 @@
 /**
- * 切水果(FruitSlice) — 🥷 入口单词切碎小游戏(v168, v169 词池改复习口径)
+ * 切水果(FruitSlice) — 🥷 入口单词切碎小游戏(v168, v169 词池改复习口径,
+ * v170 结算右钮改「▷ 玩下一关」)
  *
  * 用户(2026-12-19): 「微信小游戏增加一个切水果效果的小游戏, 入口先给到玩家
  * 玩到的最高关卡, 用一个🥷符号作为入口, 放到双剑旁边, 看现有的单词图片可以
@@ -7,6 +8,9 @@
  * 无底板无边框、只点符号本身); 鼓励卡只在通关处出现, 玩家玩到哪关就在哪关
  * 的过关卡看到入口(零额外门槛)。词池=当前关之前的全部已学词, 每局混洗
  * 随机取样 12 个便于复习以往单词(v169 用户拍板; 首关无旧词回落本关词)。
+ * v170(2026-12-20): 结算卡右钮「返 回」改「▷ 玩下一关」(用户「右边的按钮
+ * 应该是对应的翻卡牌游戏的下一关, 而不是返回」)——onNext 回调走 FlipDemo.
+ * advance()(与 ⚔ 对战退出同款: 下一关+存档+开局); ✕ 关闭仍是纯返回。
  *
  * 切碎特效=单词配图真切: 划动线段与果实圆相交时, 用原图 SpriteFrame 建两个
  * 半片节点(Mask GRAPHICS_STENCIL + Graphics 画「图片矩形∩切线半平面」多边形,
@@ -30,7 +34,7 @@ import { FlipWord } from './FlipCard';
 import { cachedImageSrc, warmImage, nativeImageLoad } from './Cache';
 import { audioUrl, sightImgUrl, mgReport } from '../api/mgapi';
 
-const MG_VER_SLICE = 169;   // 切水果侧埋点版本(与主线 MG_VER 同步 bump, mglog 鉴别)
+const MG_VER_SLICE = 170;   // 切水果侧埋点版本(与主线 MG_VER 同步 bump, mglog 鉴别)
 const FRUIT_N = 12;         // 每局果实数
 const TOSS_MS = 1150;       // 抛掷间隔(±150ms 抖动)
 const SIZE = 116;           // 果实图框边长(contain-fit)
@@ -101,6 +105,7 @@ function drawPoly(g: Graphics, poly: Vec2[], color: Color): void {
 export class FruitSlice {
     private readonly root: Node;
     private readonly onExit: () => void;
+    private readonly onNext: () => void;
     private readonly pool: FlipWord[];
     private readonly levelNo: number;
     private page: Node | null = null;
@@ -122,9 +127,11 @@ export class FruitSlice {
     private flyers: Flyer[] = [];
     private lastPt: Vec3 | null = null;
 
-    constructor(root: Node, onExit: () => void, words: FlipWord[], levelNo: number) {
+    constructor(root: Node, onExit: () => void, onNext: () => void,
+                words: FlipWord[], levelNo: number) {
         this.root = root;
         this.onExit = onExit;
+        this.onNext = onNext;
         this.pool = words && words.length ? words.slice() : [];
         this.levelNo = levelNo;
     }
@@ -560,8 +567,11 @@ export class FruitSlice {
         card.addChild(sub);
         button(card, 210, 76, '🔁 再玩一次', C.green, C.card,
             () => this.beginRound(), 28).setPosition(-120, -122, 0);
-        button(card, 210, 76, '返 回', C.btnSoft, C.ink,
-            () => this.exit(), 28).setPosition(120, -122, 0);
+        // v170 右钮改「▷ 玩下一关」(用户「右边的按钮应该是对应的翻卡牌
+        // 游戏的下一关, 而不是返回」)——走 onNext=FlipDemo.advance() 与
+        // ⚔ 对战退出同款(下一关+存档+开局); ✕ 关闭仍是纯返回不进位
+        button(card, 210, 76, '▷ 玩下一关', C.green, C.card,
+            () => this.exit(true), 28).setPosition(120, -122, 0);
         popIn(card, 0, 0.3);
         this.page!.addChild(ov);
     }
@@ -596,7 +606,7 @@ export class FruitSlice {
         } catch (_) { /* 页面已拆则忽略 */ }
     }
 
-    private exit(): void {
+    private exit(next = false): void {
         if (this.done) return;
         this.done = true;
         this.alive = false;
@@ -604,6 +614,7 @@ export class FruitSlice {
         this.flyers = [];
         if (this.page && this.page.isValid) this.page.destroy();
         this.page = null;
-        if (this.onExit) this.onExit();
+        if (next && this.onNext) this.onNext();
+        else if (this.onExit) this.onExit();
     }
 }
