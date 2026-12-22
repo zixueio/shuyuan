@@ -102,7 +102,7 @@ export class Battle {
     private page: Node | null = null;
     private alive = false;
 
-    private allWords: FlipWord[] = [];  // 1782 词全表(素材配齐包)
+    private allWords: FlipWord[] = [];  // 3501 词全表(素材配齐包)
     private pool: FlipWord[] = [];      // 已学词(答案池, 有配图优先)
     private order: FlipWord[] = [];     // 本局出题顺序(洗牌循环)
     private oi = 0;

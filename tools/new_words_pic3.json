@@ -367,8 +367,8 @@
   "cn": "分析",
   "py": "fēn xī",
   "art": "analyse",
-  "enc": "You analyse every puzzle like a champion detective!",
-  "enc_cn": "你像冠军侦探一样分析每个谜题！",
+  "enc": "You analyse every puzzle piece by piece — nothing gets past you!",
+  "enc_cn": "你把每道谜题分析得明明白白——什么都瞒不过你！",
   "au_new": 0
  },
  {
@@ -1159,8 +1159,8 @@
   "cn": "蜜蜂",
   "py": "mì fēng",
   "art": "bee",
-  "enc": "Busy like a bee, winning like a champion!",
-  "enc_cn": "像蜜蜂一样勤劳，像冠军一样常赢！",
+  "enc": "Busy as a little bee — you never stop collecting wins!",
+  "enc_cn": "像小蜜蜂一样忙个不停——你收集胜利从不停歇！",
   "au_new": 0
  },
  {
@@ -1735,8 +1735,8 @@
   "cn": "蝴蝶",
   "py": "hú dié",
   "art": "butterfly",
-  "enc": "Light like a butterfly, strong like a champion!",
-  "enc_cn": "轻如蝴蝶，强如冠军！",
+  "enc": "Light as a butterfly, strong at every word — what a combo!",
+  "enc_cn": "像蝴蝶一样轻盈，每个单词都拿得下——绝了！",
   "au_new": 0
  },
  {
@@ -3115,8 +3115,8 @@
   "cn": "棉花；棉布",
   "py": "mián huā ； mián bù",
   "art": "cotton",
-  "enc": "Soft like cotton, tough like a champion!",
-  "enc_cn": "柔如棉花，韧如冠军！",
+  "enc": "Soft as cotton, tough on puzzles — that's you!",
+  "enc_cn": "像棉花一样柔软，解谜却超硬核——说的就是你！",
   "au_new": 0
  },
  {
@@ -3175,8 +3175,8 @@
   "cn": "板球运动员",
   "py": "bǎn qiú yùn dòng yuán",
   "art": "cricketer",
-  "enc": "You score like a champion cricketer — century after century!",
-  "enc_cn": "你得分像板球冠军——一个世纪接一个世纪！",
+  "enc": "You score like a pro cricketer — century after century!",
+  "enc_cn": "你像职业板球运动员一样得分——好成绩一个接一个！",
   "au_new": 1
  },
  {
@@ -3343,8 +3343,8 @@
   "cn": "骑车人",
   "py": "qí chē rén",
   "art": "cyclist",
-  "enc": "Pedal like a champion cyclist — first place ahead!",
-  "enc_cn": "像自行车手一样蹬起来——第一名在前方！",
+  "enc": "Pedal hard like a real cyclist — first place is yours!",
+  "enc_cn": "像真正的自行车手一样奋力蹬——第一名是你的！",
   "au_new": 0
  },
  {
@@ -3955,8 +3955,8 @@
   "cn": "潜水员",
   "py": "qián shuǐ yuán",
   "art": "diver",
-  "enc": "You dive into words like a champion diver — perfect entry!",
-  "enc_cn": "你扎进单词堆像冠军跳水员——完美入水！",
+  "enc": "You dive into new words like a pro diver — perfect entry!",
+  "enc_cn": "你像专业跳水员一样扎进新单词——每次入水都完美！",
   "au_new": 1
  },
  {
@@ -10807,8 +10807,8 @@
   "cn": "按；新闻界",
   "py": "àn ； xīn wén jiè",
   "art": "press",
-  "enc": "The press wants your story: 'How to win like a champion!'",
-  "enc_cn": "媒体想要你的故事：「如何像冠军一样赢！」",
+  "enc": "Breaking news: the press wants your story — word star on the rise!",
+  "enc_cn": "号外号外：媒体争着报道你的故事——单词之星冉冉升起！",
   "au_new": 0
  },
  {
@@ -11275,8 +11275,8 @@
   "cn": "引文；报价",
   "py": "yǐn wén ； bào jià",
   "art": "quotation",
-  "enc": "The best quotation today: 'Practice like a champion!'",
-  "enc_cn": "今日最佳引文：「像冠军一样练习！」",
+  "enc": "A great quotation for you today: 'Every expert was once a beginner!'",
+  "enc_cn": "今天送你一句伟大的名言：「每个专家都曾是新手！」",
   "au_new": 0
  },
  {
