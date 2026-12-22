@@ -1,0 +1,12 @@
+{
+  "name": "yyzb-fortify",
+  "version": "1.0.0",
+  "private": true,
+  "description": "游戏深度保护 CLI 加固工作区：对 build/wechatgame 加固后输出到 build/wechatgame_fortified，上传/预览改用加固产物目录",
+  "scripts": {
+    "fortify": "node run_fortify.js"
+  },
+  "dependencies": {
+    "minigame-code-fortify-cli": "^0.1.8"
+  }
+}

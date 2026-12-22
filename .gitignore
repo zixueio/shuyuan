@@ -15,6 +15,12 @@ __pycache__/
 tools/*.log
 tools/preview_qr*
 
+# 游戏深度保护加固私钥(绝不入库, 公钥已配 MP 平台)
+tools/fortify/id_rsa.conf
+tools/fortify/fortify_key
+tools/fortify/fortify_key.pub
+tools/fortify/fortify_key_pkcs8.pub
+
 # 系统文件
 .DS_Store
 Thumbs.db
