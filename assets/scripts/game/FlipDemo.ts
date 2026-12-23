@@ -530,6 +530,17 @@
  * 用户已 100% 传完; pic4 批 2658 词=b2 段配图进行中按门控留库待齐)。
  * 每词素材 cn/py/enc/enc_cn 全手工, 服务器 enc/enczh/cn/tts 音频全量
  * 预生成; 9 句「like a champion」制式尾巴句按词义重造(v158 同款审查)。
+ * v172(2026-12-23) 单词进度条层级钉扎(用户「启动时还没有开始游戏单词进度
+ * 条会遮盖住正常的其他元素」): progList 曾在 rebuildProgList 里以 root
+ * 末位子节点插入=永远渲染最上层, 两个真实受害场景——①启动竞态: 复习双
+ * 选项弹窗(afterLogin→getProgress→reviewPlan 链)在分包未就绪时先入树,
+ * 随后 tryStart→startLevel 的进度行把弹窗压在下面,「复习/继续新关卡」
+ * 按钮被进度行盖住(「有时候」=API 快于分包下载才触发); ②新词门卡显示中
+ * onViewportResize(1.5s 视口轮询/转屏)触发重建, 进度行浮在门卡全屏遮罩
+ * 之上。修复=rebuildProgList 建盒后 setSiblingIndex 钉在卡区之上一位——
+ * 进度行保持压卡区, 但恒低于其后创建的一切覆盖层(复习弹窗/新词门卡/
+ * 鼓励卡/选关层); 构造器家具(双底钮/角标符号/侧栏胶囊)与进度条带几何零
+ * 重叠(v53/v159 约束), 常规画面零变化。MG_VER 171→172。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -557,7 +568,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 171;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v171=词表四次+五次扩容 1782→3501(pic2+pic3 整批入场)
+const MG_VER = 172;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v172=单词进度条层级钉扎(启动竞态复习弹窗/新词门卡遮罩不再被进度行盖住)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -2158,6 +2169,9 @@ export class FlipDemo {
             this.placeSideBtns(n);
         }
         this.root.addChild(box);
+        // v172 层级钉扎: 只压卡区, 恒低于其后创建的覆盖层(复习弹窗/新词门卡
+        // 等)——曾以 root 末位插入, 启动竞态先入树的复习弹窗被进度行反盖
+        box.setSiblingIndex(this.zone.getSiblingIndex() + 1);
         this.progList = box;
         for (let i = 0; i < n; i++) {
             const row = this.makeWordRow(this.curWin[i], side);

@@ -62,6 +62,7 @@ export class Node {
     on(type: string, cb: (...args: any[]) => void, target?: any): void;
     off(type: string, cb?: (...args: any[]) => void, target?: any): void;
     setSiblingIndex(index: number): void;
+    getSiblingIndex(): number;
     getChildByName(name: string): Node | null;
     addComponent<T>(type: new (...args: any[]) => T): T;
     addComponent(type: any): any;
