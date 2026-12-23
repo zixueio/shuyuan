@@ -86,8 +86,8 @@ export function relogin(): Promise<any> {
     return login(acc.username, acc.password).catch(() => null);
 }
 
-/** 带自动重登的请求: 401 重登一次再试, 仍失败才抛错 */
-function authReq(method: string, path: string, data: any): Promise<any> {
+/** 带自动重登的请求: 401 重登一次再试, 仍失败才抛错(路径含 /mgapi 前缀) */
+export function authReq(method: string, path: string, data: any): Promise<any> {
     return req(method, path, data).catch((err: Error) => {
         if (String(err.message).indexOf('unauthorized') === -1) throw err;
         return relogin().then((acc: any) => {

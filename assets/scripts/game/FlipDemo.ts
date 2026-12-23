@@ -541,6 +541,15 @@
  * 进度行保持压卡区, 但恒低于其后创建的一切覆盖层(复习弹窗/新词门卡/
  * 鼓励卡/选关层); 构造器家具(双底钮/角标符号/侧栏胶囊)与进度条带几何零
  * 重叠(v53/v159 约束), 常规画面零变化。MG_VER 171→172。
+ * v173(2026-12-23) 注销账号入口(App Store 5.1.1(v) 上架合规, 用户拍板
+ * 「开始做吧」): 同步面板(排行榜→微信同步)底部加「注销账号」——两步确认
+ * (首点红 Toast 提示, 再点同钮才销号防误触)→POST /mgapi/account/delete
+ * (confirm=true, 服务器 users 行级联清全部个人数据)→清本地存档(wx 端
+ * clearStorageSync/H5 端 localStorage.clear)→整页刷新回游客态。卡面
+ * 640x640→720 腾出底行; mgapi.ts authReq 加 export(注销是新调用方)。
+ * 服务端配套=ruci mgapi.py account_delete+deploy/test_account_delete.py
+ * 15 断言+全量回归; 隐私政策页 https://yyzb.maiduide.net/privacy(ASC
+ * privacyPolicyUrl)。MG_VER 172→173。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -557,7 +566,7 @@ import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
          audioUrl, audioUrlZh, audioZhFile, sightImgUrl, encUrl, encZhUrl, flipScore, getFlipScore, myInvite,
          afterLogin, friendsAdd, friendsLeaderboard, saveProfile,
          reviewPlan, reviewDone, syncCode, syncRedeem,
-         qrStart, qrPoll, qrConfirm } from '../api/mgapi';
+         qrStart, qrPoll, qrConfirm, authReq } from '../api/mgapi';
 import { Toast } from './Toast';
 import { GestureCtl } from './GestureCtl';
 
@@ -568,7 +577,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 172;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v172=单词进度条层级钉扎(启动竞态复习弹窗/新词门卡遮罩不再被进度行盖住)
+const MG_VER = 173;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v173=注销账号入口(App Store 5.1.1(v) 合规, 同步面板底行两步确认销号)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -747,6 +756,7 @@ export class FlipDemo {
     private qrOpenlink = '';                // v157 一键拉起链接(可空串=未发布降级)
     private qrStatusLab: Node | null = null;   // v157 H5 轮询状态行
     private qrTimer: any = null;            // v157 轮询定时器(拆面板必清)
+    private delArm = false;                 // v173 注销二次确认臂(重开面板复位)
     private qrPending = '';                 // v157 小游戏端待确认票据
     private qrDone = '';                    // v157 小游戏端已确认票据(幂等)
     private qrTried = 0;                    // v157 确认重试计数
@@ -2648,13 +2658,15 @@ export class FlipDemo {
      *  (+openlink 为空时底部 DOM 同步码兜底输入行) */
     private showSync(): void {
         this.hideSync();
+        this.delArm = false;
         const ov = uiNode('sync');
         ov.addComponent(UITransform).setContentSize(maskW(), 1280);
         const mask = fillRect(maskW(), 1280, C.mask);
         // 空监听让 hit test 命中最顶层遮罩, 下层卡区收不到任何触摸
         mask.on(Node.EventType.TOUCH_END, () => { /* 拦截 */ });
         ov.addChild(mask);
-        const card = panel(640, 640, C.card, 28);
+        // v173 卡 640x640→720: 底部腾一行放「注销账号」(App Store 5.1.1(v))
+        const card = panel(640, 720, C.card, 28);
         ov.addChild(card);
         const t = label('微信登录', 40, C.green, true);
         t.setPosition(0, 258, 0);
@@ -2680,6 +2692,9 @@ export class FlipDemo {
                 () => this.hideSync(), 26);
             close.setPosition(110, -110, 0);
             this.fetchSyncCode();
+            const del = button(card, 200, 52, '注销账号', C.btnSoft, C.red,
+                () => this.deleteAccount(), 22);
+            del.setPosition(0, -320, 0);
         } else {
             const tip = label('登录微信同款进度, 关卡词积分全合并', 24, C.ink);
             tip.setPosition(0, 208, 0);
@@ -2722,6 +2737,9 @@ export class FlipDemo {
                 const cl = button(card, 200, 64, '✕ 关闭', C.btnSoft, C.ink,
                     () => this.hideSync(), 26);
                 cl.setPosition(0, this.qrOpenlink ? -280 : -260, 0);
+                const del = button(card, 200, 52, '注销账号', C.btnSoft, C.red,
+                    () => this.deleteAccount(), 22);
+                del.setPosition(0, -320, 0);
                 if (!this.qrOpenlink) {
                     this.mountSyncDom();   // 一键未开放(未正式发布): 同步码兜底
                 }
@@ -2759,6 +2777,31 @@ export class FlipDemo {
                 }
             }).catch(() => { /* 单次失败静默, 下轮再试 */ });
         }, 2000);
+    }
+
+    /** v173 注销账号(App Store 5.1.1(v)): 两步确认→POST /account/delete
+     *  (服务器 users 行级联清全部个人数据)→清本地存档→整页刷新回游客态。
+     *  首次点击只置臂+红 Toast 提示, 再点同钮才真正销号(防误触)。 */
+    private deleteAccount(): void {
+        if (!this.delArm) {
+            this.delArm = true;
+            Toast.show('再次点击「注销账号」确认, 将永久删除进度且不可恢复', C.red);
+            return;
+        }
+        this.delArm = false;
+        authReq('POST', '/mgapi/account/delete', {confirm: true}).then(() => {
+            mgReport('account_deleted', {});
+            try {
+                const wxa: any = typeof wx !== 'undefined' ? wx : null;
+                if (wxa && wxa.clearStorageSync) wxa.clearStorageSync();
+                else localStorage.clear();
+            } catch (e) { /* 清理失败不影响销号 */ }
+            this.hideSync();
+            Toast.show('账号已注销', C.green);
+            setTimeout(() => { location.reload(); }, 800);
+        }).catch((e: any) => {
+            Toast.show(String((e && e.message) || e || '注销失败'), C.red);
+        });
     }
 
     /** v157 二维码渲染: 240x240 Sprite(占位圆角底), H5 走 nativeImageLoad
