@@ -18,9 +18,10 @@ SRC = os.path.join(ROOT, 'assets', 'resources', 'data', 'sight_words.json')
 DST = os.path.join(ROOT, 'assets', 'scripts', 'game', 'WordData.ts')
 
 HEADER = '''/**
- * %(total)d 词全表(220 sight + Dolch95 名词 + 官方A1 646 + A2 706 + 图解扩词 1834,
- * tools/expand_word_data.py / expand_a2.py / expand_pic.py / expand_pic2.py
- * / expand_pic3.py 扩容; pic4 批 2658 词数据预备配图未齐未入场),
+ * %(total)d 词全表(220 sight + Dolch95 名词 + 官方A1 646 + A2 706 + 图解扩词 4564
+ * = pic 115+pic2 331+pic3 1388+pic4 2658+extras 72, tools/expand_word_data.py
+ * / expand_a2.py / expand_pic.py / expand_pic2.py / expand_pic3.py / expand_pic4.py
+ * / expand_extra.py 扩容; 自画单词 6231 全入场),
  * 由 tools/gen_word_data.py 生成, 勿手改。
  * 背景: 微信小游戏 CLI 构建对内建 resources bundle 稳定跳过(计数含零写入),
  * resources.load('data/sight_words') 真机必败 -> 内联随脚本编译, 零异步加载。

@@ -571,13 +571,13 @@ import { Toast } from './Toast';
 import { GestureCtl } from './GestureCtl';
 
 const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 真实进度关(v34 起与屏上关分离)}
-export const MAX_LEVEL = 3501;            // 3501 词全表(220 sight + 95 Dolch名词 + 646 A1 + 706 A2 + 1834 图解扩词; 素材配齐包才进游戏, pic4 2658 词=b2 批配图进行中按门控留库)
+export const MAX_LEVEL = 6231;            // 6231 词全表(220 sight + 95 Dolch名词 + 646 A1 + 706 A2 + 4564 图解扩词=pic 115+pic2 331+pic3 1388+pic4 2658+extras 72; 自画单词 6231 全入场)
 const WINDOW = 3;                  // 每词保留 3 关(服务器未配置时的默认每关词数)
 const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关词数, order 卡片顺序}
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 173;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v173=注销账号入口(App Store 5.1.1(v) 合规, 同步面板底行两步确认销号)
+const MG_VER = 174;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v174=词表六批 pic4 2658+extras 72 入场 6231 词/627 级
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
