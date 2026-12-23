@@ -1726,6 +1726,9 @@ export class FlipDemo {
         this.flipCnt += 1;   // v108a 翻一次卡算一次(过关计分)
         if (this.busy) { c.resetBack(); return; }
         if (this.first === c) return;
+        // 首卡已被玩家翻回(点两次同卡/翻回先于次卡动画完成): 视作无首卡,
+        // 本卡当首翻——否则拿背面卡配对, 同词会上锁出「背面锁定卡」
+        if (this.first && !this.first.isFront()) this.first = null;
         if (!this.first) { this.first = c; return; }
         const a = this.first;
         const b = c;

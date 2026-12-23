@@ -230,6 +230,8 @@ export class FlipCard {
     private doFlip(toFront: boolean): void {
         if (this.animating || this.locked || toFront === this.flipped) return;
         this.animating = true;
+        this.flipped = toFront;   // 状态即翻: 与点击同步落账(原在动画尾部落账
+                                  // 有 0.34s 滞后, 宿主配对竞态读到旧面, 见 onFront)
         sfx('click');
         tween(this.node)
             .to(0.14, { scale: new Vec3(0, 1, 1) })
@@ -240,7 +242,6 @@ export class FlipCard {
             .to(0.2, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' })
             .call(() => {
                 this.animating = false;
-                this.flipped = toFront;
                 if (toFront) {
                     pulse(this.node);
                     this.play();
