@@ -30,11 +30,11 @@ import {
     C, uiNode, label, fillRect, panel, button, burst, popIn, pulse, sfx,
     loadAudio, getCards, maskW,
 } from './Theme';
-import { FlipWord } from './FlipCard';
+import { FlipWord, dispWord } from './FlipCard';
 import { cachedImageSrc, warmImage, nativeImageLoad } from './Cache';
 import { audioUrl, sightImgUrl, mgReport } from '../api/mgapi';
 
-const MG_VER_SLICE = 170;   // 切水果侧埋点版本(与主线 MG_VER 同步 bump, mglog 鉴别)
+const MG_VER_SLICE = 176;   // 切水果侧埋点版本(切水果自身改动才 bump; v176=词标 dispWord 大写形态)
 const FRUIT_N = 12;         // 每局果实数
 const TOSS_MS = 1150;       // 抛掷间隔(±150ms 抖动)
 const SIZE = 116;           // 果实图框边长(contain-fit)
@@ -264,7 +264,7 @@ export class FruitSlice {
         const sp = img.addComponent(Sprite);
         sp.sizeMode = Sprite.SizeMode.CUSTOM;
         n.addChild(img);
-        const lab = label(w.w, 22, C.ink2, true);
+        const lab = label(dispWord(w.w), 22, C.ink2, true);
         lab.setPosition(0, -(SIZE / 2) - 24, 0);
         n.addChild(lab);
 

@@ -33,7 +33,7 @@ const H = 400;   // 卡高
 
 /** 一张配对卡的数据(与 sight_audio.json / 后续 words_flip.json 对齐) */
 export interface FlipWord {
-    w: string;    // 显示原样
+    w: string;    // 词键(全小写, 配对/进度/复习对账的 key, 勿改大小写)
     au: string;   // 音频文件名: atlas 真人 and.mp3 / tts 预生成 tts-and.mp3
     cn: string;   // 中文释义
     py?: string;  // 中文释义拼音(汉字上标注, pypinyin 预生成进词库)
@@ -41,6 +41,45 @@ export interface FlipWord {
                   // 本地兜底 resources/flipart/<art>; 空串=占位圈)
     enc?: string;    // v65 过关专属鼓励句(英文, 预生成随包)
     enc_cn?: string; // v65 鼓励句中文翻译(预生成随包)
+}
+
+// 专有名词显示形态: 词库按词典键全小写存储(翻卡配对/进度分档/服务器复习
+// 计划对账都以小写 w 为 key, 改数据会拆散存量玩家存档), 所以只在显示层
+// 还原正确拼写。多义词按释义定夺: march(三月；行进)收, may(可以)不收,
+// turkey(火鸡)/miss(错过)/god(神)/earth/sun/moon/apple 词典惯例小写不收。
+const DISPLAY_CAPS: { [k: string]: string } = {
+    // 星期
+    'monday': 'Monday', 'tuesday': 'Tuesday', 'wednesday': 'Wednesday',
+    'thursday': 'Thursday', 'friday': 'Friday', 'saturday': 'Saturday',
+    'sunday': 'Sunday',
+    // 月份(may 在库是情态动词「可以」)
+    'january': 'January', 'february': 'February', 'march': 'March',
+    'april': 'April', 'june': 'June', 'july': 'July', 'august': 'August',
+    'september': 'September', 'october': 'October', 'november': 'November',
+    'december': 'December',
+    // 节日
+    'christmas': 'Christmas', 'easter': 'Easter', 'halloween': 'Halloween',
+    'thanksgiving': 'Thanksgiving', 'new year': 'New Year',
+    // 语言/民族/宗教
+    'english': 'English', 'chinese': 'Chinese', 'german': 'German',
+    'spanish': 'Spanish', 'italian': 'Italian', 'russian': 'Russian',
+    'arabic': 'Arabic', 'latin': 'Latin', 'greek': 'Greek', 'roman': 'Roman',
+    'african': 'African', 'european': 'European', 'asian': 'Asian',
+    'turkish': 'Turkish', 'portuguese': 'Portuguese', 'irish': 'Irish',
+    'welsh': 'Welsh', 'danish': 'Danish', 'christian': 'Christian',
+    'muslim': 'Muslim', 'islam': 'Islam', 'jewish': 'Jewish', 'jew': 'Jew',
+    'hindu': 'Hindu',
+    // 大洲/极地
+    'africa': 'Africa', 'europe': 'Europe', 'asia': 'Asia',
+    'antarctica': 'Antarctica', 'arctic': 'Arctic',
+    // 行星
+    'mars': 'Mars', 'venus': 'Venus', 'jupiter': 'Jupiter',
+    // 品牌/缩写/地标/赛事
+    'google': 'Google', 'coca cola': 'Coca-Cola', 'gps': 'GPS', 'atm': 'ATM',
+    'x-ray': 'X-ray', 'hollywood': 'Hollywood', 'olympic games': 'Olympic Games',
+};
+export function dispWord(w: string): string {
+    return DISPLAY_CAPS[w] || w;
 }
 
 export interface FlipOpts {
@@ -122,7 +161,7 @@ export class FlipCard {
             // 不超卡), 降 96; 再加 Label SHRINK 兜底——引擎按 264 可用宽盒
             // 自动收缩字号, 任何词长/宽字母(W/m)都绝不出卡。
             const fs = word.w.length >= 5 ? 76 : word.w.length === 4 ? 96 : 120;
-            const wlab = label(word.w, fs, C.en, true);
+            const wlab = label(dispWord(word.w), fs, C.en, true);
             wlab.getComponent(Label)!.overflow = Label.Overflow.SHRINK;
             // v50(用户「go 的 g 下面显示不全」): 盒高 fs+10 太紧——微信端
             // Label 画布=内容盒尺寸, g/y/p/q/j 的下伸部(约 0.2em)画出盒底

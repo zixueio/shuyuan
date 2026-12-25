@@ -23,6 +23,7 @@ import {
     popIn, floatUp, pulse, breathing, burst, sfx, skinSprite, loadAudio,
 } from './Theme';
 import { Store } from './Store';
+import { dispWord } from './FlipCard';
 import { audioUrl, saveLocal, loadLocal } from '../api/mgapi';
 
 /** sight_words.json 条目 */
@@ -353,7 +354,7 @@ export class SightJump {
         drawButtonShape(g, STONE_W, STONE_H, STONE_COLORS[i]);
         n.setPosition(STONE_XS[i], STONE_Y, 0);
         const size = sw.w.length >= 7 ? 30 : 36;
-        const t = label(sw.w, size, new Color(255, 255, 255, 255), true);
+        const t = label(dispWord(sw.w), size, new Color(255, 255, 255, 255), true);
         n.addChild(t);
         n.on(Node.EventType.TOUCH_END, () => this.tapStone(i, sw));
         return n;
@@ -488,7 +489,7 @@ export class SightJump {
         g.fill();
         g.circle(size * 0.12, size * 0.1, size * 0.08);
         g.fill();
-        const t = label(shortWord(w), Math.max(16, Math.round(size * 0.3)),
+        const t = label(shortWord(dispWord(w)), Math.max(16, Math.round(size * 0.3)),
             new Color(255, 255, 255, 255), true);
         t.setPosition(0, -size * 0.16, 0);
         n.addChild(t);

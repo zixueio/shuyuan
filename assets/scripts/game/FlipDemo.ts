@@ -559,6 +559,19 @@
  * 字号防 g/y 下伸部裁切, 尺寸启发式保留 SHRINK 只兜底); ②收集册 mini 词卡
  * makeMiniCard 词行 120/释义行 120 宽盒(136 卡面)。鼓励卡金行本就按实测
  * 量宽折行、翻卡面/进度行早有 SHRINK 不动。MG_VER 174→175。
+ * v176(2026-12-25, 用户「本关新词单词存在首字母该大写没有大写的情况」):
+ * 词库按词典键全小写存储(6231 词只有 I 相关 4 词大写), 星期/月份/节日/
+ * 语言民族宗教/大洲/行星/品牌缩写等专有名词词头照小写直出卡面。修复=
+ * FlipCard 新增 dispWord() 显示形态映射层(62 词显式清单, 多义词按释义
+ * 定夺: march=三月；行进 收, may=可以/turkey=火鸡/miss=错过/god=神/
+ * earth/sun/moon/apple 词典惯例小写不收), 数据层 w 保持小写零改动——
+ * 翻卡配对(a.word.w===b.word.w)/进度分档 scores/服务器复习计划对账
+ * (x.w===d.word)全部以小写为 key, 改数据会拆散存量玩家存档与复习计划。
+ * 13 处显示点全量套用: 翻卡正面/关前新词卡/收集册 mini 卡/收集卡行/
+ * 侧栏进度行/鼓励卡金行/配对 banner/结算文案/100 分 Toast/复习弹窗词表
+ * (FlipDemo)+切水果词标(FruitSlice, MG_VER_SLICE 170→176)+跳一跳石头
+ * 词标与词灵宠物卡(SightJump, 内部套用保 petColor 哈希入参不变)。
+ * MG_VER 175→176。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -566,7 +579,7 @@ import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
 import { C, uiNode, label, burst, button, getCards, sfx,
          panel, fillRect, loadAudio, drawButtonShape, pulse,
          popIn, floatUp, coinFly, maskW, landState } from './Theme';
-import { FlipCard, FlipWord } from './FlipCard';
+import { FlipCard, FlipWord, dispWord } from './FlipCard';
 import { Battle } from './Battle';
 import { FruitSlice } from './FruitSlice';
 import { cachedImageSrc, warmImage, cacheStats, setImgEpoch, nativeImageLoad } from './Cache';
@@ -586,7 +599,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 175;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v175=长词溢出修复 新词卡/收集册 SHRINK 限宽盒
+const MG_VER = 176;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v176=专有名词显示大写 dispWord 映射层
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -1654,10 +1667,10 @@ export class FlipDemo {
     }
 
     private subtitleTail(win: FlipWord[]): string {
-        if (this.revMode) return win.map(x => x.w).join(' ');
-        if (win.length === 1) return '新词 ' + win[0].w;
-        return '复习 ' + win.slice(0, -1).map(x => x.w).join(' ')
-            + ' + 新词 ' + win[win.length - 1].w;
+        if (this.revMode) return win.map(x => dispWord(x.w)).join(' ');
+        if (win.length === 1) return '新词 ' + dispWord(win[0].w);
+        return '复习 ' + win.slice(0, -1).map(x => dispWord(x.w)).join(' ')
+            + ' + 新词 ' + dispWord(win[win.length - 1].w);
     }
 
     private subtitle(win: FlipWord[]): string {
@@ -1770,7 +1783,7 @@ export class FlipDemo {
 
             // v38 每词配对成功一次 +1 分(新关回玩都计), 恰满 100 报喜收卡
             if (this.addScore(a.word.w)) {
-                Toast.show('集齐 100 分, 收下单词卡「' + a.word.w + '」!', C.goldDark);
+                Toast.show('集齐 100 分, 收下单词卡「' + dispWord(a.word.w) + '」!', C.goldDark);
             }
             this.rebuildProgList();   // v41 进度条即时 +1
 
@@ -1858,7 +1871,7 @@ export class FlipDemo {
             } else {
                 sfx('right');   // 配对成功音
                 this.bannerLab.fontSize = 40;
-                this.bannerLab.string = '配对成功！ ' + a.word.w + ' · ' + a.word.cn;
+                this.bannerLab.string = '配对成功！ ' + dispWord(a.word.w) + ' · ' + a.word.cn;
                 this.banner.active = true;
             }
         } else {
@@ -2065,7 +2078,7 @@ export class FlipDemo {
         t.setPosition(0, 200, 0);
         card.addChild(t);
         const desc = label('有 ' + words.length + ' 个单词到了艾宾浩斯复习时间:\n'
-            + words.map(x => x.w).join('  '), 30, C.ink2);
+            + words.map(x => dispWord(x.w)).join('  '), 30, C.ink2);
         desc.setPosition(0, 80, 0);
         card.addChild(desc);
         const go = button(card, 460, 84, '复习这 ' + words.length + ' 个词',
@@ -2236,7 +2249,7 @@ export class FlipDemo {
             const sp = imgN.addComponent(Sprite);
             sp.sizeMode = Sprite.SizeMode.CUSTOM;
             this.loadRowArt(phN, imgN, sp, w.art, imgS);
-            const wl = label(w.w, 30, C.en, true);
+            const wl = label(dispWord(w.w), 30, C.en, true);
             wl.getComponent(UITransform)!.setContentSize(150, 40);
             (wl.getComponent(Label) as Label).overflow = Label.Overflow.SHRINK;
             wl.getComponent(UITransform)!.anchorX = 0;
@@ -2316,7 +2329,7 @@ export class FlipDemo {
         // 左锚定无盒, 长单词(334 关实证)按原字号渲染越过含义起点直接压住;
         // 词槽=wX→cX-6, 义槽=cX→进度条左缘-6, 两槽不相交即永不相压
         // (v117 鼓励卡英句/译文限盒同款)。
-        const wl = label(w.w, wFs, C.en, true);
+        const wl = label(dispWord(w.w), wFs, C.en, true);
         wl.getComponent(UITransform)!.setContentSize(cX - 6 - wX, wFs + 10);
         (wl.getComponent(Label) as Label).overflow = Label.Overflow.SHRINK;
         wl.getComponent(UITransform)!.anchorX = 0;
@@ -2526,7 +2539,7 @@ export class FlipDemo {
         g.roundRect(-68, -75, 136, 150, 14);
         g.stroke();
         // v175 词/义 SHRINK 限宽盒: 长词/长释义绝不出 136 卡面(同新词卡 v175)
-        const wd = label(w.w, 26, C.ink, true);
+        const wd = label(dispWord(w.w), 26, C.ink, true);
         wd.getComponent(Label)!.overflow = Label.Overflow.SHRINK;
         wd.getComponent(UITransform)!.setContentSize(120, 40);
         wd.setPosition(0, 34, 0);
@@ -3335,7 +3348,7 @@ export class FlipDemo {
         const sp = imgN.addComponent(Sprite);
         this.loadNwArt(phN, imgN, sp, w.art);
         const fs = w.w.length >= 6 ? 72 : 96;      // 长词缩号防溢出 560 宽
-        const wl = label(w.w, fs, C.en, true);
+        const wl = label(dispWord(w.w), fs, C.en, true);
         // v175 SHRINK 限宽盒兜底(1674 关 association football 等词组 21~32
         // 字符按旧规则 72px 直出卡外, 全库 715 词实证; 手法同 FlipCard v50):
         // 盒高 1.5 倍字号防 g/y 下伸部裁切, 任何词长绝不出卡
@@ -3662,7 +3675,7 @@ export class FlipDemo {
         star.on(Node.EventType.TOUCH_END, () => this.showCollection());   // v108 点 ✨ 进我的单词卡
         gsegs.push(star);
         for (const wi of this.curWin) {
-            const gl1 = label(wi.w, glFs, C.goldDark, true);
+            const gl1 = label(dispWord(wi.w), glFs, C.goldDark, true);
             gl1.on(Node.EventType.TOUCH_END, () => loadAudio(audioUrl(wi.au), (c) => {
                 if (!c) return;
                 try { c.playOneShot(1); } catch (e) {
