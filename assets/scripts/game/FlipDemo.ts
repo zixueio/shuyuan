@@ -550,6 +550,15 @@
  * 服务端配套=ruci mgapi.py account_delete+deploy/test_account_delete.py
  * 15 断言+全量回归; 隐私政策页 https://yyzb.maiduide.net/privacy(ASC
  * privacyPolicyUrl)。MG_VER 172→173。
+ * v175(2026-12-25) 长词溢出修复(用户「本关新词存在超出单词卡页面的情况,
+ * 比如1674关」——词 #1674=association football 21 字符): v174 词表扩容
+ * 6231 词引入大量多词词组/长词(32 字符最长, 旧缩号规则 len>=6→72px 只按
+ * 字符数分档, 全库 715 词按 0.62em 估宽超出 560 新词卡), 两处漏网全部
+ * Label.Overflow.SHRINK 限宽盒兜底(手法同 FlipCard v50 成熟方案):
+ * ①关前新词卡 showNewWordCard 词行 500 宽盒+释义行 500 宽盒(盒高 1.5 倍
+ * 字号防 g/y 下伸部裁切, 尺寸启发式保留 SHRINK 只兜底); ②收集册 mini 词卡
+ * makeMiniCard 词行 120/释义行 120 宽盒(136 卡面)。鼓励卡金行本就按实测
+ * 量宽折行、翻卡面/进度行早有 SHRINK 不动。MG_VER 174→175。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -577,7 +586,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 174;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v174=词表六批 pic4 2658+extras 72 入场 6231 词/627 级
+const MG_VER = 175;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v175=长词溢出修复 新词卡/收集册 SHRINK 限宽盒
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -2516,10 +2525,15 @@ export class FlipDemo {
         g.lineWidth = 4;
         g.roundRect(-68, -75, 136, 150, 14);
         g.stroke();
+        // v175 词/义 SHRINK 限宽盒: 长词/长释义绝不出 136 卡面(同新词卡 v175)
         const wd = label(w.w, 26, C.ink, true);
+        wd.getComponent(Label)!.overflow = Label.Overflow.SHRINK;
+        wd.getComponent(UITransform)!.setContentSize(120, 40);
         wd.setPosition(0, 34, 0);
         n.addChild(wd);
         const cn = label(w.cn, 20, C.ink2);
+        cn.getComponent(Label)!.overflow = Label.Overflow.SHRINK;
+        cn.getComponent(UITransform)!.setContentSize(120, 30);
         cn.setPosition(0, -6, 0);
         n.addChild(cn);
         const star = label('⭐ 100', 20, C.goldDark, true);
@@ -3322,10 +3336,17 @@ export class FlipDemo {
         this.loadNwArt(phN, imgN, sp, w.art);
         const fs = w.w.length >= 6 ? 72 : 96;      // 长词缩号防溢出 560 宽
         const wl = label(w.w, fs, C.en, true);
+        // v175 SHRINK 限宽盒兜底(1674 关 association football 等词组 21~32
+        // 字符按旧规则 72px 直出卡外, 全库 715 词实证; 手法同 FlipCard v50):
+        // 盒高 1.5 倍字号防 g/y 下伸部裁切, 任何词长绝不出卡
+        wl.getComponent(Label)!.overflow = Label.Overflow.SHRINK;
+        wl.getComponent(UITransform)!.setContentSize(500, Math.round(fs * 1.5));
         wl.setPosition(0, -60, 0);
         card.addChild(wl);
         const cfs = w.cn.length > 10 ? 36 : 44;    // 长释义缩号
         const cl = label(w.cn, cfs, C.ink, true);
+        cl.getComponent(Label)!.overflow = Label.Overflow.SHRINK;
+        cl.getComponent(UITransform)!.setContentSize(500, Math.round(cfs * 1.5));
         cl.setPosition(0, -170, 0);
         card.addChild(cl);
         const re = button(card, 250, 76, '再听一遍', C.btnSoft, C.ink,
