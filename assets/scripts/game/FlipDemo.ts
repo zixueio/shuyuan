@@ -572,6 +572,19 @@
  * (FlipDemo)+切水果词标(FruitSlice, MG_VER_SLICE 170→176)+跳一跳石头
  * 词标与词灵宠物卡(SightJump, 内部套用保 petColor 哈希入参不变)。
  * MG_VER 175→176。
+ * v177(2026-12-26) 新增关卡机制(用户「官方新增的关卡, 玩下一关要先按关卡
+ * 顺序切到前面最先新增的关卡, 点下一关继续切换到没玩过的关卡, 所有关卡
+ * 补完再继续后面; 新增没玩过的关卡按钮要和玩过的颜色区分」): 配套语料序
+ * 扩词插入关——①FlipWord 新增 new 旗标(词带 new:1=官方插入关, 关号=词序;
+ * 语料序重排发版时由重排脚本打标, 无旗标数据=NEW_SET 空集机制全休眠行为
+ * 同旧版); ②补课路由 advance(): 真实进度关通关照常先抬 prog, 有未补新关
+ * (关序最先且 <prog)则进补课模式回头补——补课中「玩下一关」按关序继续切
+ * 下一个未补关, 全部补完回返回点(真实进度关)继续往后, 补课不偷跑 prog;
+ * 选关层手动点进未补新关同进补课态; 通关记本地 flip_new_v1(设备维度,
+ * 服务器只存单一 prog 不漫游); ③选关层未补新关红色钮(与玩过的软白/绿阶
+ * 区分, 红底白字), 有待补时标题加「红色=待补新关」提示; 结算卡/鼓励卡/
+ * 底部横幅三处「玩下一关」同走 advance 零额外改。MG_VER 发版时跟随
+ * (当前值 176, 本机制随语料序重排版一起上, 预定 MG_VER=177)。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -593,6 +606,10 @@ import { Toast } from './Toast';
 import { GestureCtl } from './GestureCtl';
 
 const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 真实进度关(v34 起与屏上关分离)}
+const NEW_KEY = 'flip_new_v1';     // v177 新增关卡已补存档键: {done: 关号[]}(设备本地;
+                                   // 服务器只存单一 prog, 补课态跨设备不漫游)
+const NEW_SET = new Set<number>(); // v177 官方新增关号集合(startInit 建词表时填充,
+                                   // 升序; 选关红钮与补课路由的数据源)
 export const MAX_LEVEL = 6231;            // 6231 词全表(220 sight + 95 Dolch名词 + 646 A1 + 706 A2 + 4564 图解扩词=pic 115+pic2 331+pic3 1388+pic4 2658+extras 72; 自画单词 6231 全入场)
 const WINDOW = 3;                  // 每词保留 3 关(服务器未配置时的默认每关词数)
 const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关词数, order 卡片顺序}
@@ -753,6 +770,11 @@ export class FlipDemo {
     private allWords: FlipWord[] = [];      // 3501 词全表(353 级展平)
     private level = 1;                      // 屏上第几关(1 起; v34 回玩时可与真实进度不同)
     private prog = 1;                       // 真实进度关(下一关该玩的关号): 存档/上报/续关全走它
+    private newDone = new Set<number>();    // v177 已补新增关集合(词带 new 旗标的官方插入关,
+                                            // 通关即记; 选关红钮熄灭+补课路由跳过)
+    private backfillMode = false;           // v177 补课模式: 正按关序回补官方新增关
+                                            // (通关后下一关继续切下一个未补关, 补完回返回点)
+    private backfillReturn = 1;             // v177 补课结束的返回关(进入补课前的自然去向)
     private zoom = 1;
     private slots: Slot[] = [];
     private cards: FlipCard[] = [];
@@ -821,6 +843,12 @@ export class FlipDemo {
             ? Math.floor(saved.level) : 1;
         this.level = lv >= 1 && lv <= MAX_LEVEL ? lv : 1;
         this.prog = this.level;             // v34: 真实进度起点=存档值(后续只被通关/getProgress 抬升)
+        const ndSaved = loadLocal(NEW_KEY) as { done?: number[] } | null;
+        if (ndSaved && Array.isArray(ndSaved.done)) {
+            for (const x of ndSaved.done) {
+                if (typeof x === 'number') this.newDone.add(Math.floor(x));
+            }
+        }
         const cfgSaved = loadLocal(CFG_KEY) as { wc?: number; order?: string } | null;
         if (cfgSaved && typeof cfgSaved.wc === 'number') {
             this.cfgWin = Math.min(3, Math.max(1, Math.floor(cfgSaved.wc)));
@@ -1373,6 +1401,11 @@ export class FlipDemo {
             return;
         }
         for (const lv of lvls) this.allWords.push(...lv.words);
+        // v177 新增关集合: 词带 new 旗标=官方插入关, 关号=词下标+1(Set 按
+        // 插入序天然升序); 无旗标数据=空集, 补课机制全休眠行为同旧版
+        this.allWords.forEach((wd, i) => {
+            if (wd.new === 1) NEW_SET.add(i + 1);
+        });
 
         this.refreshCollBtn(); // v38 词表就绪后刷新收集按钮张数
         mgReport('start', {words: this.allWords.length, level: this.level,
@@ -1889,10 +1922,36 @@ export class FlipDemo {
         }
     }
 
+    /** v177 官方新增关? (startInit 建集合, 数据无旗标=恒 false 机制休眠) */
+    private isNewLv(lv: number): boolean {
+        return NEW_SET.has(lv);
+    }
+
+    /** v177 最先一个未补的官方新增关(<prog 的已越过区间; 无则 0)。
+     *  >prog 的新增关属自然路线不抢跑, 由正常顺序推进到达。 */
+    private nextBackfill(): number {
+        for (const n of NEW_SET) {
+            if (n >= this.prog) break;
+            if (!this.newDone.has(n)) return n;
+        }
+        return 0;
+    }
+
+    /** v177 记已补新增关(幂等, 本地存档; 选关红钮熄灭+路由跳过) */
+    private markNewCleared(lv: number): void {
+        if (!this.isNewLv(lv) || this.newDone.has(lv)) return;
+        this.newDone.add(lv);
+        saveLocal(NEW_KEY, { done: [...this.newDone] });
+    }
+
     /** 下一关: 关号 +1 存档重开(第 220 关按钮不出现, 双保险拦)。
      *  v34: 只在越过真实进度时抬 prog——正常推进(level==prog)顺带进新关;
      *  回玩旧关按「下一关」继续往回玩路上走, prog 不动(回玩不偷跑进度)。
-     *  v66: 复习关收尾退出复习态, 回真实进度关(鼓励卡「听完再走」同走这)。 */
+     *  v66: 复习关收尾退出复习态, 回真实进度关(鼓励卡「听完再走」同走这)。
+     *  v177 新增关卡机制(官方插入关=词带 new 旗标): 真实进度关通关后先按
+     *  关序回最前面未补的新关进补课模式——「玩下一关」继续切下一个未补
+     *  关, 全部补完回返回点(prog, 即继续后面新增/往后推进); 补课中 prog
+     *  不动(补课不偷跑进度), 前进关通关照常先抬 prog 再回头补。 */
     private advance(): void {
         if (this.revMode) {
             this.revMode = false;
@@ -1900,8 +1959,43 @@ export class FlipDemo {
             this.startLevel();
             return;
         }
-        if (this.level >= MAX_LEVEL) return;
-        this.level += 1;
+        if (this.level >= MAX_LEVEL) {
+            this.markNewCleared(this.level);   // 末关无下一关, 只补记旗标
+            return;
+        }
+        const atFrontier = this.level >= this.prog;
+        this.markNewCleared(this.level);
+        if (this.backfillMode) {
+            const bf = this.nextBackfill();
+            if (bf) {
+                this.level = bf;
+                this.startLevel();
+                return;
+            }
+            this.backfillMode = false;         // 全部补完回返回点继续
+            this.level = this.backfillReturn;
+            if (this.level > this.prog) this.prog = this.level;
+            saveLocal(PROG_KEY, { level: this.prog });
+            this.startLevel();
+            return;
+        }
+        if (atFrontier) {
+            this.level += 1;                   // 真实进度关通关照常先抬
+            if (this.level > this.prog) this.prog = this.level;
+            const bf = this.nextBackfill();
+            if (bf) {                          // 有未补新关: 先回头补
+                this.backfillMode = true;
+                this.backfillReturn = this.level;
+                this.level = bf;
+                saveLocal(PROG_KEY, { level: this.prog });
+                this.startLevel();
+                return;
+            }
+            saveLocal(PROG_KEY, { level: this.prog });
+            this.startLevel();
+            return;
+        }
+        this.level += 1;                       // 回玩旧关: 原语义顺序走
         if (this.level > this.prog) this.prog = this.level;
         saveLocal(PROG_KEY, { level: this.prog });
         this.startLevel();
@@ -1930,10 +2024,14 @@ export class FlipDemo {
         if (this.picker) { this.picker.destroy(); this.picker = null; }
     }
 
-    /** 直进第 lv 关: 同关=原地重开(reset), 异关=换屏发卡(不动存档/不上报) */
+    /** 直进第 lv 关: 同关=原地重开(reset), 异关=换屏发卡(不动存档/不上报)。
+     *  v177: 手动点进未补新增关=同进补课模式(通关后按关序继续补, 补完回
+     *  进关前屏上关); 已补关/普通关不进补课态(回玩原语义)。 */
     private playLevel(lv: number): void {
         this.hidePicker();
         if (lv === this.level) { this.reset(); return; }
+        this.backfillMode = this.isNewLv(lv) && !this.newDone.has(lv);
+        if (this.backfillMode) this.backfillReturn = this.level;
         this.level = lv;
         this.startLevel();
     }
@@ -1963,7 +2061,14 @@ export class FlipDemo {
         ov.addChild(mask);
         const card = panel(640, 760, C.card, 28);
         ov.addChild(card);
-        const t = label('回玩已过关卡', 40, C.green, true);
+        // v177 待补新关数(选关层标题提示+红钮来源): 官方插入关已越过未补
+        let nPending = 0;
+        for (const n of NEW_SET) {
+            if (n >= this.prog) break;
+            if (!this.newDone.has(n)) nPending++;
+        }
+        const t = label(nPending > 0 ? '回玩关卡 · 红色=待补新关'
+                                     : '回玩已过关卡', 40, C.green, true);
         t.setPosition(0, 320, 0);
         card.addChild(t);
         // 当前页 chips: k=0..34 -> 关号 lv=(pickerPage-1)*PER + k + 1
@@ -1978,11 +2083,16 @@ export class FlipDemo {
             //  用户改口径「每过一关体现一下学习次数进度」。颜色走按钮自身
             //  绘制, 无叠加层圆角天然吻合绝不出界。
             const learns = this.levelLearns(lv);
-            const baseCol = lv === this.level ? C.gold : C.btnSoft;
+            // v177 未补官方新增关红钮(与玩过的颜色区分, 点玩即进补课模式);
+            // 屏上关金色优先, 已补新关按遍数档位正常走绿阶
+            const pendingNew = this.isNewLv(lv) && !this.newDone.has(lv);
+            const baseCol = lv === this.level ? C.gold
+                : pendingNew ? C.red : C.btnSoft;
             const tier = Math.min(10, Math.floor(learns / 10));
-            const chipCol = tier > 0 ? mix(baseCol, C.green, tier / 10) : baseCol;
+            const chipCol = tier > 0 && !pendingNew
+                ? mix(baseCol, C.green, tier / 10) : baseCol;
             const chip = button(card, 70, 70, String(lv),
-                chipCol, C.ink,
+                chipCol, pendingNew ? C.card : C.ink,
                 () => this.playLevel(lv), 28);
             chip.setPosition(-234 + (k % 7) * 78, 210 - Math.floor(k / 7) * 80, 0);
             if (learns > 0) {

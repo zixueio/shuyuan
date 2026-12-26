@@ -41,6 +41,8 @@ export interface FlipWord {
                   // 本地兜底 resources/flipart/<art>; 空串=占位圈)
     enc?: string;    // v65 过关专属鼓励句(英文, 预生成随包)
     enc_cn?: string; // v65 鼓励句中文翻译(预生成随包)
+    new?: number;    // v177 官方新增关卡旗标(语料序扩词插入关, 1=新增;
+                     // 所在关号=词序, 通关记入 flip_new_v1 供补课路由)
 }
 
 // 专有名词显示形态: 词库按词典键全小写存储(翻卡配对/进度分档/服务器复习
