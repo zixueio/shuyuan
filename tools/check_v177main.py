@@ -73,10 +73,12 @@ ok('4d playlevel-bf', re.search(
     r'playLevel.{0,200}isNewLv\(.{0,20}\)&&!this\.newDone\.has', flat)
    is not None)
 
-# ---- ⑤ 零回退锚点(v176/v175/v172/v169/v161) ----
+# ---- ⑤ 零回退锚点 + 语料序重排数据 ----
 ok('5 dispword', 'dispWord' in flat)
 ok('5b shrink', 'SHRINK' in flat)
-ok('5c ver176', re.search(r'MG_VER=176|MG_VER:176|"176"', flat) is not None
-   or '176' in flat)
+ok('5c ver177', re.search(r'MG_VER=177', flat) is not None)
+ok('5d maxlevel', 'MAX_LEVEL=7614' in flat)
+ok('5e newflag', '"new":1' in flat, '词表内联 new 旗标')
+ok('5f total7614', '"total":7614' in flat)
 
 print('ALL_PASS %d checks' % len(PASS))
