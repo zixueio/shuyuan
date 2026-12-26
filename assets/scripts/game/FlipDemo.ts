@@ -624,6 +624,16 @@
  * 身份=该关新增词的词名, Set<string>): markLvCleared 存 allWords[lv-1].w,
  * 红钮判定 lvDone.has(词名), 种子迁移同样按词名; 将来扩词/重排关号再变,
  * 记录跟随词不失效。
+ * v181(2026-12-26, 用户「玩过的关卡不应该标红, 点击下一关, 自动跳转到
+ * 没玩过的关卡, 全部补完了再继续后面的关卡」)两笔: ①红钮误红根因=v180
+ * 加载 flip_lv_v1 只认 string, v179 老存档按关号记的记录被全丢, 而
+ * flip_lv_v1 已存在又不再走种子迁移 → 升级后玩过的关卡全部重新标红;
+ * 修复=加载时把关号换算成词名(v179/v180 同一版词表一一对应无损)并落盘
+ * 升级存档形态。②补课路由口径扩展: nextBackfill() 从「只回补 new 旗标
+ * 关」改为「已越过区间(1..prog-1)里第一个没玩过的关」(红钮同源 lvDone)
+ * ——语料序重排的错位存量关同样回补, 点下一关自动切到没玩过的关, 全部
+ * 补完回返回点继续后面; playLevel 点进任何没玩过的关同进补课链; 选关
+ * 层待补计数同口径。MG_VER 180→181。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -658,7 +668,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 180;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v180=cards 分包 flipart 220 图同步服务器现行图(治「新关闪旧图再换新」)
+const MG_VER = 181;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v181=红钮误红修复(v179 关号存档换算词名)+补课路由扩全量没玩过关(lvDone 同源)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -813,13 +823,13 @@ export class FlipDemo {
     private level = 1;                      // 屏上第几关(1 起; v34 回玩时可与真实进度不同)
     private prog = 1;                       // 真实进度关(下一关该玩的关号): 存档/上报/续关全走它
     private newDone = new Set<number>();    // v177 已补新增关集合(词带 new 旗标的官方插入关,
-                                            // 通关即记; 选关红钮熄灭+补课路由跳过)
+                                            // 通关即记; 种子迁移用, 路由已换 lvDone 口径)
     private lvDone = new Set<string>();     // v179 已通关集合(v180 改存**词名**——每关身份
                                             // =该关新增词, 绑关号会随重排漂移; 选关红钮
                                             // 「没玩过」的真源——词积分会因重排错位在
                                             // 玩过的关上失真, 关级记录才精确)
-    private backfillMode = false;           // v177 补课模式: 正按关序回补官方新增关
-                                            // (通关后下一关继续切下一个未补关, 补完回返回点)
+    private backfillMode = false;           // v177 补课模式: 正按关序回补没玩过的关
+                                            // (v181 口径扩全量没玩过关; 补完回返回点)
     private backfillReturn = 1;             // v177 补课结束的返回关(进入补课前的自然去向)
     private zoom = 1;
     private slots: Slot[] = [];
@@ -1460,9 +1470,20 @@ export class FlipDemo {
         // 会随重排漂移而词不变, 换词表/再重排记录不失效)
         const lvdSaved = loadLocal(LV_KEY) as { done?: unknown[] } | null;
         if (lvdSaved && Array.isArray(lvdSaved.done)) {
+            // v181: v179 老存档按**关号**记, v180 加载只认 string 会把老记录
+            // 全丢, 且 flip_lv_v1 已存在不再走种子迁移 → 升级后玩过的关卡全部
+            // 重新标红(用户「玩过的关卡不应该标红」根因)。v179/v180 同一版
+            // 词表(7614 词序未变), 关号-词一一对应, 关号换算成词名无损; 换算
+            // 后立即落盘把存档升到 string 形态
+            let numMigrated = false;
             for (const x of lvdSaved.done) {
                 if (typeof x === 'string' && x) this.lvDone.add(x);
+                else if (typeof x === 'number') {
+                    const w = this.allWords[Math.floor(x) - 1];
+                    if (w) { this.lvDone.add(w.w); numMigrated = true; }
+                }
             }
+            if (numMigrated) saveLocal(LV_KEY, { done: [...this.lvDone] });
         } else if (this.prog > 1) {
             for (let l = 1; l < this.prog; l++) {
                 if (this.levelLearns(l) > 0 || this.newDone.has(l)) {
@@ -2002,12 +2023,15 @@ export class FlipDemo {
         return NEW_SET.has(lv);
     }
 
-    /** v177 最先一个未补的官方新增关(<prog 的已越过区间; 无则 0)。
-     *  >prog 的新增关属自然路线不抢跑, 由正常顺序推进到达。 */
+    /** v181 补课路由口径扩展(用户「点击下一关, 自动跳转到没玩过的关卡,
+     *  全部补完了再继续后面的关卡」): 已越过区间(1..prog-1)里**第一个没玩
+     *  过的关**(红钮同源 lvDone 判定), 不再只限 new 旗标关——语料序重排的
+     *  错位存量关(654 类窗内有生词)同样回补; 无则 0(自然顺序推进)。
+     *  >prog 的关未解锁属自然路线不抢跑。 */
     private nextBackfill(): number {
-        for (const n of NEW_SET) {
-            if (n >= this.prog) break;
-            if (!this.newDone.has(n)) return n;
+        for (let l = 1; l < this.prog; l++) {
+            const w = this.allWords[l - 1];
+            if (w && !this.lvDone.has(w.w)) return l;
         }
         return 0;
     }
@@ -2035,7 +2059,10 @@ export class FlipDemo {
      *  v177 新增关卡机制(官方插入关=词带 new 旗标): 真实进度关通关后先按
      *  关序回最前面未补的新关进补课模式——「玩下一关」继续切下一个未补
      *  关, 全部补完回返回点(prog, 即继续后面新增/往后推进); 补课中 prog
-     *  不动(补课不偷跑进度), 前进关通关照常先抬 prog 再回头补。 */
+     *  不动(补课不偷跑进度), 前进关通关照常先抬 prog 再回头补。
+     *  v181 口径扩展(用户「点击下一关, 自动跳转到没玩过的关卡, 全部补完
+     *  了再继续后面的关卡」): 未补关判定从 NEW_SET 换全量没玩过关(lvDone
+     *  同源=红钮口径), 语料序重排的错位存量关同样回补; 路由结构零变化。 */
     private advance(): void {
         if (this.revMode) {
             this.revMode = false;
@@ -2110,11 +2137,15 @@ export class FlipDemo {
 
     /** 直进第 lv 关: 同关=原地重开(reset), 异关=换屏发卡(不动存档/不上报)。
      *  v177: 手动点进未补新增关=同进补课模式(通关后按关序继续补, 补完回
-     *  进关前屏上关); 已补关/普通关不进补课态(回玩原语义)。 */
+     *  进关前屏上关); 已补关/普通关不进补课态(回玩原语义)。
+     *  v181: 点进任何没玩过的关(红钮同源 lvDone, 不只 new 旗标)都按补课
+     *  链走——通关后「玩下一关」继续切下一个没玩过的关, 全补完回进关前
+     *  屏上关继续。 */
     private playLevel(lv: number): void {
         this.hidePicker();
         if (lv === this.level) { this.reset(); return; }
-        this.backfillMode = this.isNewLv(lv) && !this.newDone.has(lv);
+        const w = this.allWords[lv - 1];
+        this.backfillMode = !!w && !this.lvDone.has(w.w);
         if (this.backfillMode) this.backfillReturn = this.level;
         this.level = lv;
         this.startLevel();
@@ -2145,11 +2176,12 @@ export class FlipDemo {
         ov.addChild(mask);
         const card = panel(640, 760, C.card, 28);
         ov.addChild(card);
-        // v177 待补新关数(标题提示开关+补课路由口径不变): 官方插入关已越过未补
+        // v181 待补口径同步扩展(原 v177 只数官方插入关): 已越过区间(1..prog-1)
+        // 里没玩过的关(红钮同源 lvDone), 标题「红色=没玩过」提示与红钮一致
         let nPending = 0;
-        for (const n of NEW_SET) {
-            if (n >= this.prog) break;
-            if (!this.newDone.has(n)) nPending++;
+        for (let l = 1; l < this.prog; l++) {
+            const w = this.allWords[l - 1];
+            if (w && !this.lvDone.has(w.w)) nPending++;
         }
         // v178 提示口径改「没玩过」(红钮语义已扩展到全部未玩过关, 见下)
         const t = label(nPending > 0 ? '回玩关卡 · 红色=没玩过'
@@ -2173,7 +2205,7 @@ export class FlipDemo {
             // 有分; 用户「玩过的关卡标记成了没玩过」)。v180 元素绑单词
             // (关 N 的身份=词表第 N 个词, 关号随重排漂移而词不变)。屏上
             // 关金色优先; 已通关按遍数档位走绿阶, ×N 角标仍按 learns。点
-            // 未补新关仍进补课模式(playLevel 内 isNewLv 判定不变)。
+            // 没玩过的关仍进补课模式(playLevel v181 同源 lvDone 判定)。
             const lvWord = this.allWords[lv - 1];
             const unplayed = !lvWord || !this.lvDone.has(lvWord.w);
             const baseCol = lv === this.level ? C.gold
