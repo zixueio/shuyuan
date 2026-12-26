@@ -41,14 +41,14 @@
       "userData": {
         "trimThreshold": 1,
         "rotated": false,
-        "offsetX": 0,
-        "offsetY": 0,
-        "trimX": 0,
-        "trimY": 0,
-        "width": 768,
-        "height": 768,
-        "rawWidth": 768,
-        "rawHeight": 768,
+        "offsetX": 6.5,
+        "offsetY": -1,
+        "trimX": 20,
+        "trimY": 58,
+        "width": 357,
+        "height": 270,
+        "rawWidth": 384,
+        "rawHeight": 384,
         "borderTop": 0,
         "borderBottom": 0,
         "borderLeft": 0,
@@ -60,17 +60,17 @@
         "meshType": 0,
         "vertices": {
           "rawPosition": [
-            -384,
-            -384,
+            -178.5,
+            -135,
             0,
-            384,
-            -384,
+            178.5,
+            -135,
             0,
-            -384,
-            384,
+            -178.5,
+            135,
             0,
-            384,
-            384,
+            178.5,
+            135,
             0
           ],
           "indexes": [
@@ -82,33 +82,33 @@
             3
           ],
           "uv": [
-            0,
-            768,
-            768,
-            768,
-            0,
-            0,
-            768,
-            0
+            20,
+            326,
+            377,
+            326,
+            20,
+            56,
+            377,
+            56
           ],
           "nuv": [
-            0,
-            0,
-            1,
-            0,
-            0,
-            1,
-            1,
-            1
+            0.052083333333333336,
+            0.14583333333333334,
+            0.9817708333333334,
+            0.14583333333333334,
+            0.052083333333333336,
+            0.8489583333333334,
+            0.9817708333333334,
+            0.8489583333333334
           ],
           "minPos": [
-            -384,
-            -384,
+            -178.5,
+            -135,
             0
           ],
           "maxPos": [
-            384,
-            384,
+            178.5,
+            135,
             0
           ]
         },
@@ -128,7 +128,7 @@
   "userData": {
     "type": "sprite-frame",
     "fixAlphaTransparencyArtifacts": false,
-    "hasAlpha": false,
+    "hasAlpha": true,
     "redirect": "aca04cb7-cf97-4d5d-a57c-1681b46104cd@6c48a"
   }
 }

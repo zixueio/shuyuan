@@ -607,6 +607,23 @@
  * 新增关种子进 lvDone——内容学过的关绿, 真正没玩过的关(654 类窗内有
  * 生词)保持红, 此后以实际通关逐关记录)。绿阶遍数档与 ×N 角标仍按
  * learns; 补课路由(NEW_SET+newDone)零变化。MG_VER 178→179。
+ * v180(2026-12-26, 用户「新关开始的时候会闪一下这个词旧的第一批图片
+ * 再换成新的…要用新的, 旧的图片已经没用了」): 根因=cards 分包 flipart
+ * 220 张是早期批次构建快照, v177 服务器换新图(8 批次自画 ingest)后分包
+ * 图全部过时; loadNwArt(关前新词卡)/loadArtViaWxImage(卡面)的 v61
+ * 「分包先上屏→网络到手热替换」模式先闪分包旧图再被服务器新图覆盖。
+ * 修复=tools/sync_flipart.py 把 220 张分包图与服务器现行图逐张 md5 对齐
+ * (dry-run 实证 220/220 全不同, bytes_delta -1.6MB, 0 失败; 404 保留本地
+ * 兜底), 分包先上屏即新图, 热替换同图无视觉跳变; 文件名/meta 不动(uuid
+ * 稳定), 磁盘缓存 mgcache 旧图由 v75 img_epoch 机制负责清理, 跨端链路
+ * (loadRowArt 远程优先 8s 才分包兜底)不受影响。零代码逻辑变化, 资源
+ * 更新发版。MG_VER 179→180(埋点识别新包生效)。
+ * v180b(同版第二笔, 用户「检查一下每个词玩过几次是记录的关卡还是单词,
+ * 要绑定的是单词, 关卡位置会变」): 词级学习次数(scores)本就绑单词零
+ * 改动; v179 刚加的 lvDone 绑了**关号**有漂移隐患——改绑**单词**(每关
+ * 身份=该关新增词的词名, Set<string>): markLvCleared 存 allWords[lv-1].w,
+ * 红钮判定 lvDone.has(词名), 种子迁移同样按词名; 将来扩词/重排关号再变,
+ * 记录跟随词不失效。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -630,7 +647,8 @@ import { GestureCtl } from './GestureCtl';
 const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 真实进度关(v34 起与屏上关分离)}
 const NEW_KEY = 'flip_new_v1';     // v177 新增关卡已补存档键: {done: 关号[]}(设备本地;
                                    // 服务器只存单一 prog, 补课态跨设备不漫游)
-const LV_KEY = 'flip_lv_v1';       // v179 关级通关存档键: {done: 关号[]}(设备本地同上;
+const LV_KEY = 'flip_lv_v1';       // v179 关级通关存档键: {done: 词名[]}(v180 改绑单词——
+                                   // 每关身份=该关新增词, 关号会随重排漂移而词不变;
                                    // 选关红钮「一次都没玩过」的真源, 首次缺失按词积分种子迁移)
 const NEW_SET = new Set<number>(); // v177 官方新增关号集合(startInit 建词表时填充,
                                    // 升序; 选关红钮与补课路由的数据源)
@@ -640,7 +658,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 179;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v179=红钮真源换关级通关记录 flip_lv_v1+老玩家种子迁移
+const MG_VER = 180;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v180=cards 分包 flipart 220 图同步服务器现行图(治「新关闪旧图再换新」)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -796,7 +814,8 @@ export class FlipDemo {
     private prog = 1;                       // 真实进度关(下一关该玩的关号): 存档/上报/续关全走它
     private newDone = new Set<number>();    // v177 已补新增关集合(词带 new 旗标的官方插入关,
                                             // 通关即记; 选关红钮熄灭+补课路由跳过)
-    private lvDone = new Set<number>();     // v179 已通关关号集合(设备本地; 选关红钮
+    private lvDone = new Set<string>();     // v179 已通关集合(v180 改存**词名**——每关身份
+                                            // =该关新增词, 绑关号会随重排漂移; 选关红钮
                                             // 「没玩过」的真源——词积分会因重排错位在
                                             // 玩过的关上失真, 关级记录才精确)
     private backfillMode = false;           // v177 补课模式: 正按关序回补官方新增关
@@ -1437,18 +1456,19 @@ export class FlipDemo {
         // 「没玩过」在重排后的老存档上大面积误红——词积分按词记, 重排后玩家
         // 「玩过这个关」≠「窗内词都有分」; 改以关级通关为准, 存档缺失时把
         // 已越过区间里窗内全词有分的关+已补新增关种子进去, 此后以实际通关
-        // 为准逐关记录)
-        const lvdSaved = loadLocal(LV_KEY) as { done?: number[] } | null;
+        // 为准逐关记录。v180: 元素改绑单词(每关身份=该关新增词的词名), 关号
+        // 会随重排漂移而词不变, 换词表/再重排记录不失效)
+        const lvdSaved = loadLocal(LV_KEY) as { done?: unknown[] } | null;
         if (lvdSaved && Array.isArray(lvdSaved.done)) {
             for (const x of lvdSaved.done) {
-                if (typeof x === 'number') {
-                    const n = Math.floor(x);
-                    if (n >= 1) this.lvDone.add(n);
-                }
+                if (typeof x === 'string' && x) this.lvDone.add(x);
             }
         } else if (this.prog > 1) {
             for (let l = 1; l < this.prog; l++) {
-                if (this.levelLearns(l) > 0 || this.newDone.has(l)) this.lvDone.add(l);
+                if (this.levelLearns(l) > 0 || this.newDone.has(l)) {
+                    const w = this.allWords[l - 1];
+                    if (w) this.lvDone.add(w.w);
+                }
             }
             saveLocal(LV_KEY, { done: [...this.lvDone] });
         }
@@ -1999,10 +2019,12 @@ export class FlipDemo {
         saveLocal(NEW_KEY, { done: [...this.newDone] });
     }
 
-    /** v179 记已通关关号(幂等, 本地存档; 选关红钮「没玩过」的真源) */
+    /** v179 记已通关(v180 改绑单词: 存该关新增词的词名, 幂等, 本地存档;
+     *  选关红钮「没玩过」的真源, 关号漂移不影响) */
     private markLvCleared(lv: number): void {
-        if (lv < 1 || this.lvDone.has(lv)) return;
-        this.lvDone.add(lv);
+        const w = this.allWords[lv - 1];
+        if (!w || this.lvDone.has(w.w)) return;
+        this.lvDone.add(w.w);
         saveLocal(LV_KEY, { done: [...this.lvDone] });
     }
 
@@ -2148,10 +2170,12 @@ export class FlipDemo {
             const learns = this.levelLearns(lv);
             // v179 红钮真源=关级通关记录 lvDone(v178 的 learns===0 口径在
             // 重排后老存档上大面积误红: 词积分按词记, 玩过这个关≠窗内词都
-            // 有分; 用户「玩过的关卡标记成了没玩过」)。屏上关金色优先;
-            // 已通关按遍数档位走绿阶, ×N 角标仍按 learns。点未补新关仍进
-            // 补课模式(playLevel 内 isNewLv 判定不变)。
-            const unplayed = !this.lvDone.has(lv);
+            // 有分; 用户「玩过的关卡标记成了没玩过」)。v180 元素绑单词
+            // (关 N 的身份=词表第 N 个词, 关号随重排漂移而词不变)。屏上
+            // 关金色优先; 已通关按遍数档位走绿阶, ×N 角标仍按 learns。点
+            // 未补新关仍进补课模式(playLevel 内 isNewLv 判定不变)。
+            const lvWord = this.allWords[lv - 1];
+            const unplayed = !lvWord || !this.lvDone.has(lvWord.w);
             const baseCol = lv === this.level ? C.gold
                 : unplayed ? C.red : C.btnSoft;
             const tier = Math.min(10, Math.floor(learns / 10));
