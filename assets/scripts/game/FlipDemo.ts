@@ -585,6 +585,17 @@
  * 区分, 红底白字), 有待补时标题加「红色=待补新关」提示; 结算卡/鼓励卡/
  * 底部横幅三处「玩下一关」同走 advance 零额外改。MG_VER 发版时跟随
  * (当前值 176, 本机制随语料序重排版一起上, 预定 MG_VER=177)。
+ * v178(2026-12-26, 用户两报): ①「有些一次都没玩过的关卡比如 654 没有
+ * 标记出来」——v177 红钮只标 new:1 官方插入关, 语料序重排把存量词顺序
+ * 全打乱, 老玩家 prog 以内大量存量关(窗内混着没学过的词)从没完整玩过
+ * 却显示软白与玩过的关混排; 修复=选关红钮语义扩展: learns===0(窗内
+ * 有零分词=从未完整玩过)一律红底白字, 标题提示改「红色=没玩过」;
+ * 玩过(learns>=1)按遍数档位走绿阶不变; 补课路由仍只走 NEW_SET 不变
+ * (错位关只标记不强制回补)。②「候补上的关卡比如 20 关, 玩完还是红的」
+ * ——v177 markNewCleared 只挂在 advance 的「玩下一关」上, 玩完直接回
+ * 选关层/点再玩一次时 newDone 没记红钮不灭; 修复=通关瞬间即记(幂等,
+ * advance 内同调用保留无害; 复习关的 level 非真实所玩关不记)。
+ * MG_VER 177→178。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -616,7 +627,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 177;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v177=语料序重排 7614 词+新增关卡补课机制
+const MG_VER = 178;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v178=选关红钮扩展到全部未玩过关+通关瞬间记已补
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -1853,6 +1864,11 @@ export class FlipDemo {
                 // v66 艾宾浩斯配对记账(任意关卡通关都算): 每词累计+1(封顶100
                 // 毕业), 到期词顺延档期——复习关与正常关同一条上报, 离线静默
                 reviewDone(this.curWin.map(x => x.w)).catch(() => { /* 离线静默 */ });
+                // v178 通关瞬间即记已补(v177 只挂在 advance 的「玩下一关」上,
+                // 用户「候补上的关卡比如 20 关, 玩完还是红的」——玩完直接回
+                // 选关层/点再玩一次时 newDone 没记红钮不灭; 幂等, advance
+                // 内同调用保留无害; 复习关的 level 非真实所玩关不记)
+                if (!this.revMode) this.markNewCleared(this.level);
                 // v65 横幅降为单行兜底文案(词表专属鼓励句由鼓励卡展示)
                 this.bannerLab.fontSize = 40;
                 this.bannerLab.string = this.revMode
@@ -2061,13 +2077,14 @@ export class FlipDemo {
         ov.addChild(mask);
         const card = panel(640, 760, C.card, 28);
         ov.addChild(card);
-        // v177 待补新关数(选关层标题提示+红钮来源): 官方插入关已越过未补
+        // v177 待补新关数(标题提示开关+补课路由口径不变): 官方插入关已越过未补
         let nPending = 0;
         for (const n of NEW_SET) {
             if (n >= this.prog) break;
             if (!this.newDone.has(n)) nPending++;
         }
-        const t = label(nPending > 0 ? '回玩关卡 · 红色=待补新关'
+        // v178 提示口径改「没玩过」(红钮语义已扩展到全部未玩过关, 见下)
+        const t = label(nPending > 0 ? '回玩关卡 · 红色=没玩过'
                                      : '回玩已过关卡', 40, C.green, true);
         t.setPosition(0, 320, 0);
         card.addChild(t);
@@ -2083,16 +2100,18 @@ export class FlipDemo {
             //  用户改口径「每过一关体现一下学习次数进度」。颜色走按钮自身
             //  绘制, 无叠加层圆角天然吻合绝不出界。
             const learns = this.levelLearns(lv);
-            // v177 未补官方新增关红钮(与玩过的颜色区分, 点玩即进补课模式);
-            // 屏上关金色优先, 已补新关按遍数档位正常走绿阶
-            const pendingNew = this.isNewLv(lv) && !this.newDone.has(lv);
+            // v178 红钮语义扩展(用户「一次都没玩过的关卡比如 654 没有标记
+            // 出来」): learns===0(窗内有零分词=从未完整玩过)一律红——涵盖
+            // v177 官方新增未补关与语料序重排错位产生的未玩过存量关; 屏上
+            // 关金色优先; 玩过(learns>=1)按遍数档位走绿阶。点未补新关仍进
+            // 补课模式(playLevel 内 isNewLv 判定不变)。
             const baseCol = lv === this.level ? C.gold
-                : pendingNew ? C.red : C.btnSoft;
+                : learns === 0 ? C.red : C.btnSoft;
             const tier = Math.min(10, Math.floor(learns / 10));
-            const chipCol = tier > 0 && !pendingNew
+            const chipCol = tier > 0
                 ? mix(baseCol, C.green, tier / 10) : baseCol;
             const chip = button(card, 70, 70, String(lv),
-                chipCol, pendingNew ? C.card : C.ink,
+                chipCol, learns === 0 ? C.card : C.ink,
                 () => this.playLevel(lv), 28);
             chip.setPosition(-234 + (k % 7) * 78, 210 - Math.floor(k / 7) * 80, 0);
             if (learns > 0) {
