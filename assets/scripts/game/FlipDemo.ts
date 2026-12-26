@@ -596,6 +596,17 @@
  * 选关层/点再玩一次时 newDone 没记红钮不灭; 修复=通关瞬间即记(幂等,
  * advance 内同调用保留无害; 复习关的 level 非真实所玩关不记)。
  * MG_VER 177→178。
+ * v179(2026-12-26, 用户「玩过的关卡标记成了没玩过」): v178 红钮口径
+ * learns===0(窗内有零分词)在语料序重排后的老存档上大面积误红——词积分
+ * 按「词」记, 重排把存量词顺序全打乱后「玩过这个关」≠「窗内词都有分」,
+ * 模拟实证老玩家 3099 关里 2102 关(68%)红, 孩子观感=玩过的全标成了没
+ * 玩过。修复=红钮真源换**关级通关记录**: 新增本地存档 flip_lv_v1
+ * {done: 关号[]}(设备本地同 flip_new_v1 口径)+通关瞬间 markLvCleared
+ * (与 markNewCleared 同点同守卫); 老玩家一次性种子迁移(startInit 词表
+ * 就绪后, flip_lv_v1 缺失且 prog>1 时把已越过区间里 learns>0 的关+已补
+ * 新增关种子进 lvDone——内容学过的关绿, 真正没玩过的关(654 类窗内有
+ * 生词)保持红, 此后以实际通关逐关记录)。绿阶遍数档与 ×N 角标仍按
+ * learns; 补课路由(NEW_SET+newDone)零变化。MG_VER 178→179。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -619,6 +630,8 @@ import { GestureCtl } from './GestureCtl';
 const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 真实进度关(v34 起与屏上关分离)}
 const NEW_KEY = 'flip_new_v1';     // v177 新增关卡已补存档键: {done: 关号[]}(设备本地;
                                    // 服务器只存单一 prog, 补课态跨设备不漫游)
+const LV_KEY = 'flip_lv_v1';       // v179 关级通关存档键: {done: 关号[]}(设备本地同上;
+                                   // 选关红钮「一次都没玩过」的真源, 首次缺失按词积分种子迁移)
 const NEW_SET = new Set<number>(); // v177 官方新增关号集合(startInit 建词表时填充,
                                    // 升序; 选关红钮与补课路由的数据源)
 export const MAX_LEVEL = 7614;            // 7614 词全表(v177 语料序重排: 语料段 4926=存量 3543+插入新词 1383(带 new 旗标补课)+尾段存量 2688; 220 sight + 95 Dolch名词 + 646 A1 + 706 A2 + 图解扩词 4564 + 语料序扩词 1383)
@@ -627,7 +640,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 178;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v178=选关红钮扩展到全部未玩过关+通关瞬间记已补
+const MG_VER = 179;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v179=红钮真源换关级通关记录 flip_lv_v1+老玩家种子迁移
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -783,6 +796,9 @@ export class FlipDemo {
     private prog = 1;                       // 真实进度关(下一关该玩的关号): 存档/上报/续关全走它
     private newDone = new Set<number>();    // v177 已补新增关集合(词带 new 旗标的官方插入关,
                                             // 通关即记; 选关红钮熄灭+补课路由跳过)
+    private lvDone = new Set<number>();     // v179 已通关关号集合(设备本地; 选关红钮
+                                            // 「没玩过」的真源——词积分会因重排错位在
+                                            // 玩过的关上失真, 关级记录才精确)
     private backfillMode = false;           // v177 补课模式: 正按关序回补官方新增关
                                             // (通关后下一关继续切下一个未补关, 补完回返回点)
     private backfillReturn = 1;             // v177 补课结束的返回关(进入补课前的自然去向)
@@ -1417,6 +1433,25 @@ export class FlipDemo {
         this.allWords.forEach((wd, i) => {
             if (wd.new === 1) NEW_SET.add(i + 1);
         });
+        // v179 关级通关记录加载+老玩家一次性种子迁移(v178 按 learns===0 判
+        // 「没玩过」在重排后的老存档上大面积误红——词积分按词记, 重排后玩家
+        // 「玩过这个关」≠「窗内词都有分」; 改以关级通关为准, 存档缺失时把
+        // 已越过区间里窗内全词有分的关+已补新增关种子进去, 此后以实际通关
+        // 为准逐关记录)
+        const lvdSaved = loadLocal(LV_KEY) as { done?: number[] } | null;
+        if (lvdSaved && Array.isArray(lvdSaved.done)) {
+            for (const x of lvdSaved.done) {
+                if (typeof x === 'number') {
+                    const n = Math.floor(x);
+                    if (n >= 1) this.lvDone.add(n);
+                }
+            }
+        } else if (this.prog > 1) {
+            for (let l = 1; l < this.prog; l++) {
+                if (this.levelLearns(l) > 0 || this.newDone.has(l)) this.lvDone.add(l);
+            }
+            saveLocal(LV_KEY, { done: [...this.lvDone] });
+        }
 
         this.refreshCollBtn(); // v38 词表就绪后刷新收集按钮张数
         mgReport('start', {words: this.allWords.length, level: this.level,
@@ -1868,7 +1903,11 @@ export class FlipDemo {
                 // 用户「候补上的关卡比如 20 关, 玩完还是红的」——玩完直接回
                 // 选关层/点再玩一次时 newDone 没记红钮不灭; 幂等, advance
                 // 内同调用保留无害; 复习关的 level 非真实所玩关不记)
-                if (!this.revMode) this.markNewCleared(this.level);
+                // v179 同点记关级通关(lvDone, 选关红钮真源)
+                if (!this.revMode) {
+                    this.markNewCleared(this.level);
+                    this.markLvCleared(this.level);
+                }
                 // v65 横幅降为单行兜底文案(词表专属鼓励句由鼓励卡展示)
                 this.bannerLab.fontSize = 40;
                 this.bannerLab.string = this.revMode
@@ -1958,6 +1997,13 @@ export class FlipDemo {
         if (!this.isNewLv(lv) || this.newDone.has(lv)) return;
         this.newDone.add(lv);
         saveLocal(NEW_KEY, { done: [...this.newDone] });
+    }
+
+    /** v179 记已通关关号(幂等, 本地存档; 选关红钮「没玩过」的真源) */
+    private markLvCleared(lv: number): void {
+        if (lv < 1 || this.lvDone.has(lv)) return;
+        this.lvDone.add(lv);
+        saveLocal(LV_KEY, { done: [...this.lvDone] });
     }
 
     /** 下一关: 关号 +1 存档重开(第 220 关按钮不出现, 双保险拦)。
@@ -2100,18 +2146,19 @@ export class FlipDemo {
             //  用户改口径「每过一关体现一下学习次数进度」。颜色走按钮自身
             //  绘制, 无叠加层圆角天然吻合绝不出界。
             const learns = this.levelLearns(lv);
-            // v178 红钮语义扩展(用户「一次都没玩过的关卡比如 654 没有标记
-            // 出来」): learns===0(窗内有零分词=从未完整玩过)一律红——涵盖
-            // v177 官方新增未补关与语料序重排错位产生的未玩过存量关; 屏上
-            // 关金色优先; 玩过(learns>=1)按遍数档位走绿阶。点未补新关仍进
+            // v179 红钮真源=关级通关记录 lvDone(v178 的 learns===0 口径在
+            // 重排后老存档上大面积误红: 词积分按词记, 玩过这个关≠窗内词都
+            // 有分; 用户「玩过的关卡标记成了没玩过」)。屏上关金色优先;
+            // 已通关按遍数档位走绿阶, ×N 角标仍按 learns。点未补新关仍进
             // 补课模式(playLevel 内 isNewLv 判定不变)。
+            const unplayed = !this.lvDone.has(lv);
             const baseCol = lv === this.level ? C.gold
-                : learns === 0 ? C.red : C.btnSoft;
+                : unplayed ? C.red : C.btnSoft;
             const tier = Math.min(10, Math.floor(learns / 10));
             const chipCol = tier > 0
                 ? mix(baseCol, C.green, tier / 10) : baseCol;
             const chip = button(card, 70, 70, String(lv),
-                chipCol, learns === 0 ? C.card : C.ink,
+                chipCol, unplayed ? C.card : C.ink,
                 () => this.playLevel(lv), 28);
             chip.setPosition(-234 + (k % 7) * 78, 210 - Math.floor(k / 7) * 80, 0);
             if (learns > 0) {
