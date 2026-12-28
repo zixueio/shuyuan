@@ -5,5 +5,5 @@
 $d = Get-ChildItem 'C:\Program Files (x86)\Tencent' -Directory | Where-Object { $_.Name -like '*web*' } | Select-Object -First 1
 $cli = Join-Path $d.FullName 'cli.bat'
 $pkg = 'C:\Users\23569\PycharmProjects\shuyuan\build\wechatgame_fortified3'
-& $cli upload --project $pkg --version '0.0.193' --desc 'v190 diag badge: MG_VER 190 to make the PC-resizable test observable (game.json resizable:true shipped in 0.0.192 but badge could not tell 191 from 192). Game logic unchanged from v189.' 2>&1 | Out-String
+& $cli upload --project $pkg --version '0.0.194' --desc 'v191 PC displayMode=desktop per official pc-adapter guide (resizable:true proven ignored on device; unadapted games lock to 414x736). Maximizing now reflows to auto-landscape. Game logic unchanged from v189.' 2>&1 | Out-String
 Write-Output ('UPLOAD_RC=' + $LASTEXITCODE)

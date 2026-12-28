@@ -18,7 +18,7 @@ async function main() {
   fs.rmSync(DST, { recursive: true, force: true });
   fs.cpSync(SRC, DST, { recursive: true });
   patchCardsSubpackage(DST);
-  patchResizable(DST);
+  patchPcDisplayMode(DST);
   const ok = await protect(SRC, DST, {
     secretConfigPath: path.join(__dirname, 'id_rsa.conf'),
     protectConfigPath: path.join(__dirname, 'code.fortify.config.json'),
@@ -74,21 +74,34 @@ function patchCardsSubpackage(dir) {
   console.log('[patch] cards subpackage declared (game.json+settings+game.js stub)');
 }
 
-// v190(2026-12-28): PC 微信最大化不再自动全屏——用户「微信小游戏电脑上,
-// 点击最大化, 不能自动全屏了」。本工程 game.json 从未声明 resizable(全仓
-// git 历史零命中), 早年 PC 拖拽/最大化重排(v138~v146 resize 三重保险时代)
-// 一直能用=旧版 PC 微信客户端不强制该校验; 用户机器客户端升级后按默认
-// false 收紧——OS 窗口照常最大化, 但平台不再 reflow 游戏视口/canvas,
-// 引擎 visibleSize 不变, 三重保险全部空转。修复=game.json 声明
-// resizable:true(官方字段, 仅 PC 微信生效, 声明后拖拽/最大化且引擎收到
-// 窗口尺寸变化; 手机端零影响)。Cocos 构建器每次重新生成 game.json 且无
-// 此项配置入口, 故与 cards 分包声明同点在加固流水线补, 上传/预览必经。
-function patchResizable(dir) {
+// v191(2026-12-28): PC 微信最大化不再自动全屏(二轮修正)——官方 PC 适配
+// 指南(minigame/dev/guide/open-ability/pc-adapter.html)明载: 未适配小游戏
+// 「无法在 PC 端切换窗口尺寸, 总是以手机尺寸 414x736 显示」, 适配=game.json
+// 声明 displayMode 字段(mobile=736x414 不拉伸/pad=1024x768 不拉伸/
+// desktop=1024x768 可等比例拉伸)。mglog 实证 0.0.193(ver=190, resizable:
+// true)已到用户机器(16:46~16:49 四次 boot)而视口仍 411x730/430x932=
+// resizable 被平台无视——小游戏适配不走 resizable(那是小程序 app.json
+// 的字段), 正解是 displayMode:"desktop"(基础库要求 2.26.1+, 用户 3.18.3
+// 达标)。desktop 模式下 PC 初始窗 1024x768(FIXED_HEIGHT 可见设计宽
+// ~1707), 最大化 1920x1080 视窗→可见 ~2286>LAND_MIN_W 自动横屏大卡阵,
+// 引擎侧 wx.onWindowResize 注册已在(cc.js 实证)+游戏侧 v141 三重保险
+// 兜底全就绪。resizable:true 保留(小程序字段, 小游戏侧未知字段被忽略,
+// 无害)。Cocos 构建器每次重新生成 game.json 且无此项配置入口, 故与
+// cards 分包声明同点在加固流水线补, 上传/预览必经。
+function patchPcDisplayMode(dir) {
   const gj = path.join(dir, 'game.json');
   const g = JSON.parse(fs.readFileSync(gj, 'utf-8'));
+  let changed = false;
+  if (g.displayMode !== 'desktop') {
+    g.displayMode = 'desktop';
+    changed = true;
+  }
   if (g.resizable !== true) {
     g.resizable = true;
+    changed = true;
+  }
+  if (changed) {
     fs.writeFileSync(gj, JSON.stringify(g, null, 2));
-    console.log('[patch] game.json resizable=true (PC 最大化/拖拽窗口)');
+    console.log('[patch] game.json displayMode=desktop+resizable=true (PC 大屏适配)');
   }
 }

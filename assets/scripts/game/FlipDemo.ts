@@ -693,7 +693,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}; v182 起兼作选关红钮「没玩过」真源(零遍数=红)
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 190;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v190=PC resizable 诊断版: 0.0.192 已带 game.json resizable:true 但无法从角标分辨用户跑的是 191 还是 192——bump 出可观察标志, boot dev vw/vh 直接判定平台是否 reflow(游戏逻辑与 v189 零差异)
+const MG_VER = 191;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v191=PC 大屏适配: game.json displayMode=desktop(官方 pc-adapter 指南正解; resizable:true 已实证被平台无视——0.0.193 ver=190 四次 boot 视口仍 411x730), 最大化 1920x1080 视窗自动横屏(游戏逻辑与 v189 零差异)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
