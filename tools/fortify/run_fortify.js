@@ -4,7 +4,9 @@ const { protect } = require('minigame-code-fortify-cli');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const SRC = path.join(ROOT, 'build', 'wechatgame');
-const DST = path.join(ROOT, 'build', 'wechatgame_fortified');
+// v186: 原 wechatgame_fortified 目录被残留 IDE 进程占住删不掉(EPERM),
+// 输出目录临时换 fortified2——目录句柄释放后可改回
+const DST = path.join(ROOT, 'build', 'wechatgame_fortified2');
 
 async function main() {
   if (!fs.existsSync(path.join(SRC, 'game.json'))) {
@@ -13,6 +15,7 @@ async function main() {
   // CLI 只往 outputDir 写加固 js+map, 不整包拷贝 → 先整包复制再被加固产物覆盖
   fs.rmSync(DST, { recursive: true, force: true });
   fs.cpSync(SRC, DST, { recursive: true });
+  patchCardsSubpackage(DST);
   const ok = await protect(SRC, DST, {
     secretConfigPath: path.join(__dirname, 'id_rsa.conf'),
     protectConfigPath: path.join(__dirname, 'code.fortify.config.json'),
@@ -32,3 +35,38 @@ async function main() {
 }
 
 main().catch(e => { console.error(e); process.exit(1); });
+
+// v186(2026-12-28): 微信平台收紧主包 4MB 源码校验——同构包 11:14 upload
+// 0.0.187 成功, 11:53 起被服务端拒「main package source size 17459KB
+// exceed max limit 4096KB」。cards bundle(13.5MB 图解词典资源)按构建配置
+// compressionType=subpackage 本该是分包, 但 Cocos 3.8.8 构建器恒把它发在
+// 主包 assets/cards 且 game.json/settings.json 从不声明。这里把三件补齐:
+// ①game.json subpackages += {name:cards, root:assets/cards/}
+// ②src/settings.json assets.subpackages 列表 += cards(引擎据此走
+//   wx.loadSubpackage 路由)
+// ③assets/cards/game.js 注释存根——微信分包 root 必须含 game.js 文件
+//   否则编译报「未找到 /assets/cards/game.js」; bundle 真入口是构建器
+//   发的 index.js, 存根不被引擎执行
+// 主包随之 17459KB→~3.6MB(<4MB); 预览包 devtool 会剥 cards 内容属既有
+// 已知行为(FlipCard.ts 预览剥包注释), 体验版/正式版完整。
+function patchCardsSubpackage(dir) {
+  const gj = path.join(dir, 'game.json');
+  const g = JSON.parse(fs.readFileSync(gj, 'utf-8'));
+  if (!g.subpackages.some(s => s.name === 'cards')) {
+    g.subpackages.push({ name: 'cards', root: 'assets/cards/' });
+    fs.writeFileSync(gj, JSON.stringify(g, null, 2));
+  }
+  const sj = path.join(dir, 'src', 'settings.json');
+  const s = JSON.parse(fs.readFileSync(sj, 'utf-8'));
+  const lst = s.assets && s.assets.subpackages;
+  if (Array.isArray(lst) && !lst.includes('cards')) {
+    lst.splice(1, 0, 'cards');   // internal 之后 main 之前
+    fs.writeFileSync(sj, JSON.stringify(s));
+  }
+  const stub = path.join(dir, 'assets', 'cards', 'game.js');
+  if (!fs.existsSync(stub)) {
+    fs.writeFileSync(stub,
+      '// cards bundle subpackage stub (engine loads index.js via bundle config)\n');
+  }
+  console.log('[patch] cards subpackage declared (game.json+settings+game.js stub)');
+}

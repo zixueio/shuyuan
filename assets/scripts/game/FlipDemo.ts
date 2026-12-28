@@ -647,6 +647,16 @@
  * 同步换零遍数口径, 红色与「下一关跳没玩过的关」完全同一集合; flip_new_v1
  * (newDone/NEW_SET/isNewLv/markNewCleared)随路由换源一并删除。MG_VER
  * 181→182。
+ * v186(2026-12-28, 用户「横屏模式下在选关、竖屏模式下显示一个计数器, 用来
+ * 显示当天累计玩了多少个关卡, 同样的关卡玩多次算一关; 依次下方显示当周累计、
+ * 当月累计; 设计要简洁一下, 不要出现冗余文字」): 选关层底部加三行游玩计数
+ * (今日 N 关 / 本周 N 关 / 本月 N 关, 依次向下)——口径=期间内通关的**不同**
+ * 关数, 同关多次算一关。数据真源在服务端(v182 教训: 本地记录升级/换设备
+ * 必漂移): 通关上报 reviewDone 随带 level(复习关不带——复习不是关卡),
+ * 服务器 mg_level_plays(uid, level, day) 幂等落行, GET /mgapi/level/stats
+ * 返回 DISTINCT 口径三计数(周界=周一, 月界=自然月)。打开选关层异步拉取
+ * 填充(会话内缓存, 通关后失效重拉), 离线静默空着; 层卡 640x760→900 腾
+ * 底部, 既有元素坐标零变化。MG_VER 185→186。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -662,7 +672,7 @@ import { SIGHT_WORDS } from './WordData';
 import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
          audioUrl, audioUrlZh, audioZhFile, sightImgUrl, encUrl, encZhUrl, flipScore, getFlipScore, myInvite,
          afterLogin, friendsAdd, friendsLeaderboard, saveProfile,
-         reviewPlan, reviewDone, syncCode, syncRedeem,
+         reviewPlan, reviewDone, levelStats, syncCode, syncRedeem,
          qrStart, qrPoll, qrConfirm, authReq } from '../api/mgapi';
 import { Toast } from './Toast';
 import { GestureCtl } from './GestureCtl';
@@ -674,7 +684,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}; v182 起兼作选关红钮「没玩过」真源(零遍数=红)
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 185;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v184=语料批卡面 cn 全面短译(1053 词描述式定义改短直译, 与旧批次「交流；通讯」风格对齐; 图证纠偏 server/punch/ass/closer/sooner)
+const MG_VER = 186;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v186=选关层日/周/月游玩计数器(通关 reviewDone 随带 level, 服务端 DISTINCT 口径)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -869,6 +879,7 @@ export class FlipDemo {
     private lbUib: any = null;              // v47 原生用户信息按钮(铺自己行上)
     private picker: Node | null = null;     // v34 选关回玩覆盖层(非 null=展示中)
     private pickerPage = 1;                 // 选关层当前页(1 起, 翻页重画保持)
+    private lvlStats: any = null;           // v186 日/周/月游玩计数缓存(通关失效, 选关层重开重拉)
     private encOv: Node | null = null;      // v65 过关鼓励卡覆盖层(非 null=展示中)
     private encSeq = 0;                     // v65 鼓励卡播放代际: 拆卡++, 未决回调作废
     private encGo: Node | null = null;      // v65 「听完再走」按钮(解锁前灰锁)
@@ -1903,7 +1914,12 @@ export class FlipDemo {
                 this.uploadScores();   // v45 通关即上报积分(好友榜实时性)
                 // v66 艾宾浩斯配对记账(任意关卡通关都算): 每词累计+1(封顶100
                 // 毕业), 到期词顺延档期——复习关与正常关同一条上报, 离线静默
-                reviewDone(this.curWin.map(x => x.w)).catch(() => { /* 离线静默 */ });
+                // v186 随带 level 供服务端日/周/月游玩计数(复习关不带——
+                // 复习不是关卡); 同关多次服务端幂等算一关
+                reviewDone(this.curWin.map(x => x.w),
+                    this.revMode ? 0 : this.level)
+                    .catch(() => { /* 离线静默 */ });
+                this.lvlStats = null;   // v186 计数缓存失效, 选关层重开重拉
                 // v182: 红钮真源已换词积分遍数, 熄红由配对成功 +1 自愈
                 // (通关=窗内全词各 +1, learns>=1), 无需通关记录(v178/179 的
                 // 通关瞬间记档随 flip_new_v1/flip_lv_v1 机制一并删除)
@@ -2108,7 +2124,7 @@ export class FlipDemo {
         // 空监听让 hit test 命中最顶层遮罩, 下层卡区收不到任何触摸
         mask.on(Node.EventType.TOUCH_END, () => { /* 拦截 */ });
         ov.addChild(mask);
-        const card = panel(640, 760, C.card, 28);
+        const card = panel(640, 900, C.card, 28);   // v186 760→900 腾底部计数区
         ov.addChild(card);
         // v182 待补口径=零遍数关(红钮/角标同源), 标题「红色=没玩过」与
         // 红钮一致; 词积分真源升级/换设备都不漂移
@@ -2189,6 +2205,33 @@ export class FlipDemo {
             const close = button(card, 280, 64, '✕ 关闭', C.btnSoft, C.ink,
                 () => this.hidePicker(), 28);
             close.setPosition(0, -300, 0);
+        }
+        // v186 日/周/月游玩计数(用户「当天累计玩了多少个关卡, 同样的关卡玩
+        // 多次算一关; 依次下方当周、当月; 简洁不要冗余文字」): 服务端 DISTINCT
+        // 口径(周界=周一, 月界=自然月), 异步拉取填充, 离线静默空着; 横屏
+        // (侧栏档 sidePick)/竖屏(◁)同一选关层, 无需分形态
+        const dayLab = label('', 28, C.green, true);
+        dayLab.setPosition(0, -352, 0);
+        card.addChild(dayLab);
+        const wkLab = label('', 24, C.ink2, false);
+        wkLab.setPosition(0, -392, 0);
+        card.addChild(wkLab);
+        const moLab = label('', 24, C.ink2, false);
+        moLab.setPosition(0, -432, 0);
+        card.addChild(moLab);
+        const statFill = (s: any) => {
+            dayLab.getComponent(Label)!.string = '今日 ' + s.day + ' 关';
+            wkLab.getComponent(Label)!.string = '本周 ' + s.week + ' 关';
+            moLab.getComponent(Label)!.string = '本月 ' + s.month + ' 关';
+        };
+        if (this.lvlStats) {
+            statFill(this.lvlStats);
+        } else {
+            levelStats().then((s: any) => {
+                if (!s || s.ok !== 1 || !Number.isFinite(s.day)) return;
+                this.lvlStats = s;
+                if (this.picker === ov && ov.isValid) statFill(s);
+            }).catch(() => { /* 离线静默: 空着不显示 */ });
         }
         this.picker = ov;
         this.root.addChild(ov);

@@ -282,9 +282,20 @@ export function reviewPlan(): Promise<any> {
 }
 
 /** 上报一次配对(任意关卡通关调用, words=本关词表): 每词累计配对+1(封顶100,
- *  满100=毕业收集词卡), 到期词顺延艾宾浩斯档期(提前复习不白做)。 */
-export function reviewDone(words: string[]): Promise<any> {
-    return authReq('POST', '/mgapi/review/done', {words: words});
+ *  满100=毕业收集词卡), 到期词顺延艾宾浩斯档期(提前复习不白做)。
+ *  level(v186 可选): 本次通关关号, 选关层日/周/月游玩计数器的数据源;
+ *  复习关不传(复习不是关卡), 旧包不带字段服务端不记账。 */
+export function reviewDone(words: string[], level?: number): Promise<any> {
+    const body: any = {words: words};
+    if (level && level >= 1) body.level = level;
+    return authReq('POST', '/mgapi/review/done', body);
+}
+
+/** v186 关卡游玩计数(选关层计数器): {ok, day, week, month}——当天/本周
+ *  (周一起)/本月各玩过多少个**不同的**关(同关多次算一关), 通关记账在
+ *  服务端(跨设备不漂移), 离线拉不到就空着。 */
+export function levelStats(): Promise<any> {
+    return authReq('GET', '/mgapi/level/stats', undefined);
 }
 
 // ---- v45 好友邀请与单词积分排行榜(2026-12-09) ----
