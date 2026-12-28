@@ -6,7 +6,9 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const SRC = path.join(ROOT, 'build', 'wechatgame');
 // v186: 原 wechatgame_fortified 目录被残留 IDE 进程占住删不掉(EPERM),
 // 输出目录临时换 fortified2——目录句柄释放后可改回
-const DST = path.join(ROOT, 'build', 'wechatgame_fortified2');
+// v190: fortified2 又被握住(疑似 upload CLI 的 IDE 服务进程残留句柄,
+// 用户 WeChatAppEx 在跑不能杀)——输出目录再换 fortified3, ship $pkg 同步
+const DST = path.join(ROOT, 'build', 'wechatgame_fortified3');
 
 async function main() {
   if (!fs.existsSync(path.join(SRC, 'game.json'))) {

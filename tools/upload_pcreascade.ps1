@@ -4,6 +4,6 @@
 # 重进游戏即按窗口尺寸 reflow, 最大化自动全屏恢复
 $d = Get-ChildItem 'C:\Program Files (x86)\Tencent' -Directory | Where-Object { $_.Name -like '*web*' } | Select-Object -First 1
 $cli = Join-Path $d.FullName 'cli.bat'
-$pkg = 'C:\Users\23569\PycharmProjects\shuyuan\build\wechatgame_fortified2'
-& $cli upload --project $pkg --version '0.0.192' --desc 'v189 PC fix only: declare game.json resizable=true so PC WeChat maximize/drag reflows the canvas (client update made default false enforce fixed viewport). No game code change.' 2>&1 | Out-String
+$pkg = 'C:\Users\23569\PycharmProjects\shuyuan\build\wechatgame_fortified3'
+& $cli upload --project $pkg --version '0.0.193' --desc 'v190 diag badge: MG_VER 190 to make the PC-resizable test observable (game.json resizable:true shipped in 0.0.192 but badge could not tell 191 from 192). Game logic unchanged from v189.' 2>&1 | Out-String
 Write-Output ('UPLOAD_RC=' + $LASTEXITCODE)
