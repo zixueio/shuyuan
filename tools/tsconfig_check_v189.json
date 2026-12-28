@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "ES2018",
+    "module": "ES2015",
+    "moduleResolution": "node",
+    "lib": [
+      "ES2018",
+      "DOM"
+    ],
+    "strict": true,
+    "noImplicitAny": false,
+    "experimentalDecorators": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "paths": {
+      "cc": [
+        "./cc-stub.d.ts"
+      ]
+    }
+  },
+  "include": [
+    "cc-stub.d.ts",
+    "../assets/scripts/**/*.ts"
+  ]
+}

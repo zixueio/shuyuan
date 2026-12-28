@@ -671,7 +671,7 @@ import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
          view } from 'cc';
 import { C, uiNode, label, burst, button, getCards, sfx, cardsAttempts,
-         panel, fillRect, loadAudio, drawButtonShape, pulse,
+         cardsNow, panel, fillRect, loadAudio, drawButtonShape, pulse,
          popIn, floatUp, coinFly, maskW, landState } from './Theme';
 import { FlipCard, FlipWord, dispWord } from './FlipCard';
 import { Battle } from './Battle';
@@ -693,7 +693,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}; v182 起兼作选关红钮「没玩过」真源(零遍数=红)
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 188;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v188=cards 分包退避重试自愈+探针文案改人话(v186 真分包后弱网首下失败偶发「cards包失败 null」)
+const MG_VER = 189;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v189=音频/插画链脱钩分包下载(cardsNow 分流)+重试慢车道 10/30/60s+去报错 Toast+flipart 压 384px(~15MB→~6MB)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -1649,13 +1649,15 @@ export class FlipDemo {
         // 并发 addArt 各开一趟, 空桩 game.js 时代挂 17s 的失败态被 SystemJS
         // 缓存后整包全爆——统一入口后游戏代码永不重入加载链。
         getCards((bundle: any) => {
-            // v188: bundle null 已含退避重试 3 轮(~17s)全败=真持续失败;
-            // rt=重试次数, 弱网首下成功 rt>0 也能从 mglog 看出
+            // v188: bundle null 已含退避重试全败=真持续失败; rt=重试次数,
+            // 弱网首下成功 rt>0 也能从 mglog 看出
+            // v189: 不再弹报错 Toast——音频/插画链已改 cardsNow 分流(包没
+            // 就绪直接远端), 全败时游戏照常可玩, 弹「下载失败」只会误导
+            // (远端图音明明全通); 只留副标题 ⚠ 小字与 mglog 留痕
             mgReport('bundle', {ok: !!bundle, rt: cardsAttempts()});
             if (!bundle) {
                 const msg = '卡面资源包下载失败, 请检查网络';
                 this.subLab.string += '  ⚠' + msg;
-                Toast.show(msg, C.red);
             }
             // 成功不占屏: 卡翻开后图直接出 = 分包健康, 不打扰
         });
@@ -2653,16 +2655,17 @@ export class FlipDemo {
                 Math.round(iw * sc), Math.round(ih * sc));
         };
         const finish = () => {
-            getCards((bundle: any) => {
-                if (!bundle || !imgN.isValid) return;
-                bundle.load('flipart/' + art + '/spriteFrame', SpriteFrame,
-                    (err: Error | null, sf: any) => {
-                        if (!err && sf && imgN.isValid) {
-                            ok(sf.width || imgS, sf.height || imgS,
-                                sf as SpriteFrame);
-                        }
-                    });
-            });
+            // v189: cardsNow 直取(包没就绪放弃本地兜底——网络图已到才会走这,
+            // 不排队等下载)
+            const bundle = cardsNow();
+            if (!bundle || !imgN.isValid) return;
+            bundle.load('flipart/' + art + '/spriteFrame', SpriteFrame,
+                (err: Error | null, sf: any) => {
+                    if (!err && sf && imgN.isValid) {
+                        ok(sf.width || imgS, sf.height || imgS,
+                            sf as SpriteFrame);
+                    }
+                });
         };
         const wxapi: any = typeof wx !== 'undefined' ? wx : null;
         if (wxapi && wxapi.createImage) {
@@ -3522,18 +3525,20 @@ export class FlipDemo {
         };
         const remote = (cb: (c: AudioClip | null) => void) =>
             loadAudio(audioUrl(w.au), (rc) => cb(rc));
+        // v189: local 改 cardsNow 直取——包没就绪直接远端(不再排队等整包
+        // 下载; 12-28 实证弱网首下分钟级, 新词门卡的「开始本关」解锁挂在
+        // 这条链上, 排队=半天读不出来)
         const local = (cb: (c: AudioClip | null) => void) => {
-            getCards((bundle: any) => {
-                if (bundle) {
-                    bundle.load('wordaudio/' + w.au.replace(/\.mp3$/i, ''),
-                        AudioClip, (err: Error | null, clip: any) => {
-                            if (!err && clip) { cb(clip as AudioClip); return; }
-                            remote(cb);
-                        });
-                    return;
-                }
-                remote(cb);
-            });
+            const bundle = cardsNow();
+            if (bundle) {
+                bundle.load('wordaudio/' + w.au.replace(/\.mp3$/i, ''),
+                    AudioClip, (err: Error | null, clip: any) => {
+                        if (!err && clip) { cb(clip as AudioClip); return; }
+                        remote(cb);
+                    });
+                return;
+            }
+            remote(cb);
         };
         local((c) => {
             if (seq !== this.nwSeq || !this.overlay) return;
@@ -3696,9 +3701,11 @@ export class FlipDemo {
                 Math.round(iw * s), Math.round(ih * s));
         };
         let haveNet = false;   // 网络图已定: 迟到的 flipart 回调不得覆盖
-        getCards((bundle: any) => {
-            if (!bundle || haveNet || !imgN.isValid) return;
-            bundle.load('flipart/' + art + '/spriteFrame', SpriteFrame,
+        // v189: cardsNow 直取(包没就绪跳过本地——网络图到手会 ok 热替换,
+        // 全败才占位; 不排队等下载)
+        const lb = cardsNow();
+        if (lb && !haveNet) {
+            lb.load('flipart/' + art + '/spriteFrame', SpriteFrame,
                 (err: Error | null, sf: any) => {
                     if (!err && sf && !haveNet && imgN.isValid) {
                         ok(sf.width || BOX, sf.height || BOX,
@@ -3707,7 +3714,7 @@ export class FlipDemo {
                         drawPh();   // 分包也没有: 先占位, 网络到了 ok 会替换
                     }
                 });
-        });
+        }
         const wxapi: any = typeof wx !== 'undefined' ? wx : null;
         if (wxapi && wxapi.createImage) {
             cachedImageSrc(art, 384, (src) => {

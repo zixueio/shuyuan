@@ -20,7 +20,7 @@ import {
     Sprite, SpriteFrame, ImageAsset, Texture2D, assetManager,
 } from 'cc';
 import {
-    C, uiNode, label, panel, loadAudio, sfx, pulse, getCards,
+    C, uiNode, label, panel, loadAudio, sfx, pulse, cardsNow,
 } from './Theme';
 import { cachedImageSrc, nativeImageLoad } from './Cache';
 import { audioUrl, sightImgUrl, mgReport } from '../api/mgapi';
@@ -509,22 +509,22 @@ export class FlipCard {
         });
     }
 
-    /** 发音装载: cards 分包本地 mp3(wordaudio/<au>) 优先——真机远程 mp3 走
-     *  wx.downloadFile 需配 downloadFile 合法域名, 未配时静默失败(点卡无声
-     *  根因), 本地分包零域名依赖; 本地失败回退远端, 两路全败计缺声。
-     *  经 getCards 单例(防 SystemJS 失败态缓存后重入加载链全爆)。 */
+    /** 发音装载: cards 分包本地 mp3(wordaudio/<au>) 包已就绪才优先(真机
+     *  远程 mp3 走 wx.downloadFile 需配 downloadFile 合法域名, 未配时静默
+     *  失败——包就绪时本地零域名依赖最稳); v189 包没就绪直接远端(不再排队
+     *  等整包下载——12-28 实证弱网首下动辄分钟级, 冷启动翻卡半天没声),
+     *  两路全败计缺声。 */
     private loadClip(cb: (c: AudioClip | null) => void): void {
-        getCards((bundle: any) => {
-            if (bundle) {
-                bundle.load('wordaudio/' + this.word.au.replace(/\.mp3$/i, ''),
-                    AudioClip, (err: Error | null, clip: any) => {
-                        if (!err && clip) { cb(clip as AudioClip); return; }
-                        this.loadRemoteClip(cb);
-                    });
-                return;
-            }
-            this.loadRemoteClip(cb);
-        });
+        const bundle = cardsNow();
+        if (bundle) {
+            bundle.load('wordaudio/' + this.word.au.replace(/\.mp3$/i, ''),
+                AudioClip, (err: Error | null, clip: any) => {
+                    if (!err && clip) { cb(clip as AudioClip); return; }
+                    this.loadRemoteClip(cb);
+                });
+            return;
+        }
+        this.loadRemoteClip(cb);
     }
 
     /** 远端兜底(atlas mp3); 失败=缺声计数+1+远程上报 */
@@ -660,15 +660,16 @@ export class FlipCard {
         let settled = false;
         // v61: 分包 flipart 先上屏(离线零等待, 快速闯关时预下载未完也不空卡),
         // 网络/缓存图到手由下方 onload 热替换; 失败静默(占位由兜底链负责)
-        getCards((bundle: any) => {
-            if (!bundle || settled) return;
-            bundle.load('flipart/' + art + '/spriteFrame', SpriteFrame,
+        // v189: 包没就绪跳过(不再排队等下载——网络图 12s 兜底链不受影响)
+        const lb = cardsNow();
+        if (lb && !settled) {
+            lb.load('flipart/' + art + '/spriteFrame', SpriteFrame,
                 (err: Error | null, sf: any) => {
                     if (!err && sf && !settled && sp.isValid) {
                         sp.spriteFrame = sf as SpriteFrame;
                     }
                 });
-        });
+        }
         const finishErr = (why: string) => {
             if (settled) return;
             settled = true;
@@ -721,25 +722,26 @@ export class FlipCard {
         catch (_) { return 'unserializable'; }
     }
 
-    /** 本地兜底: cards 分包 flipart/<art>/spriteFrame —— 失败走占位圈 */
+    /** 本地兜底: cards 分包 flipart/<art>/spriteFrame —— 失败走占位圈。
+     *  v189: 包没就绪立刻占位(不再排队等下载——12-28 实证冷启动排队能把
+     *  占位圈拖到分钟级, 卡面空白半天; 远端失败本来就该秒落占位)。 */
     private loadLocalArt(sp: Sprite, art: string,
                          box: number, yPos: number, quiet: boolean): void {
-        getCards((bundle: any) => {
-            if (!bundle) {
-                FlipCard.lastArtErr = '包:null';
-                if (!quiet) mgReport('artpkg', {w: this.word.w, err: FlipCard.lastArtErr});
-                this.drawImgPlaceholder(box, yPos, quiet); return;
-            }
-            bundle.load('flipart/' + art + '/spriteFrame', SpriteFrame,
-                (err: Error | null, sf: any) => {
-                    if (err || !sf) {
-                        FlipCard.lastArtErr = '载:' + String(err && err.message || err).slice(0, 50);
-                        if (!quiet) mgReport('artload', {w: this.word.w, err: FlipCard.lastArtErr});
-                        this.drawImgPlaceholder(box, yPos, quiet); return;
-                    }
-                    sp.spriteFrame = sf as SpriteFrame;
-                });
-        });
+        const bundle = cardsNow();
+        if (!bundle) {
+            FlipCard.lastArtErr = '包:null';
+            if (!quiet) mgReport('artpkg', {w: this.word.w, err: FlipCard.lastArtErr});
+            this.drawImgPlaceholder(box, yPos, quiet); return;
+        }
+        bundle.load('flipart/' + art + '/spriteFrame', SpriteFrame,
+            (err: Error | null, sf: any) => {
+                if (err || !sf) {
+                    FlipCard.lastArtErr = '载:' + String(err && err.message || err).slice(0, 50);
+                    if (!quiet) mgReport('artload', {w: this.word.w, err: FlipCard.lastArtErr});
+                    this.drawImgPlaceholder(box, yPos, quiet); return;
+                }
+                sp.spriteFrame = sf as SpriteFrame;
+            });
     }
 
     /** 词灵蛋剪影: 两圆+中段胶囊并色成蛋形, 同色填充无缝; 蛋斑三粒 */

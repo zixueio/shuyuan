@@ -28,13 +28,13 @@ import { Node, Vec3, Vec2, Label, Color, UITransform, Graphics, Sprite,
          SpriteFrame, Texture2D, ImageAsset, UIOpacity, Mask, tween, view } from 'cc';
 import {
     C, uiNode, label, fillRect, panel, button, burst, popIn, pulse, sfx,
-    loadAudio, getCards, maskW,
+    loadAudio, cardsNow, maskW,
 } from './Theme';
 import { FlipWord, dispWord } from './FlipCard';
 import { cachedImageSrc, warmImage, nativeImageLoad } from './Cache';
 import { audioUrl, sightImgUrl, mgReport } from '../api/mgapi';
 
-const MG_VER_SLICE = 188;   // 切水果侧埋点版本(切水果自身改动才 bump; v188=cards 分包重试跟随)
+const MG_VER_SLICE = 189;   // 切水果侧埋点版本(切水果自身改动才 bump; v189=cards 分包脱钩跟随)
 const FRUIT_N = 12;         // 每局果实数
 const TOSS_MS = 1150;       // 抛掷间隔(±150ms 抖动)
 const SIZE = 116;           // 果实图框边长(contain-fit)
@@ -289,16 +289,17 @@ export class FruitSlice {
         const art = f.word.art || '';
         if (!art) { this.drawPlaceholder(f); return; }
         let settled = false;
-        getCards((bundle: any) => {
-            if (!bundle || settled || !f.n.isValid) return;
-            bundle.load('flipart/' + art + '/spriteFrame', SpriteFrame,
+        // v189: cardsNow 直取(包没就绪跳过本地, 不排队等下载)
+        const lb = cardsNow();
+        if (lb) {
+            lb.load('flipart/' + art + '/spriteFrame', SpriteFrame,
                 (err: Error | null, sf: any) => {
                     if (!err && sf && !settled && f.n.isValid
                         && !sp.spriteFrame) {
                         sp.spriteFrame = sf as SpriteFrame;
                     }
                 });
-        });
+        }
         const wxapi: any = (globalThis as any).wx;
         const fitAndSet = (src: any, iw: number, ih: number): boolean => {
             try {

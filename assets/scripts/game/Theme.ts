@@ -408,14 +408,19 @@ const _clips: { [k: string]: AudioClip | null | undefined } = {};
  * 这里只是双保险, 但并发 addArt 风暴下仍值得保留。
  * v188: cards 于 v186 起为真按需分包(~13MB, 此前随主包本地必在), 弱网首下
  * 失败偶发(「cards包失败 null」v186 后才开始出现)——失败退避静默重试
- * 2s/5s/10s 共 3 轮, 期间回调继续排队等同一趟(单例语义不变), 全败才回 null。 */
+ * 2s/5s/10s 共 3 轮, 期间回调继续排队等同一趟(单例语义不变), 全败才回 null。
+ * v189: 12-28 真机实证弱网下 17MB 分包下载动辄分钟级且反复全败(rt=3 多轮),
+ * 而同期远端图/音全通(artFail=0)——游戏可玩性不再依赖分包: 音频/插画链
+ * 改走 cardsNow()(包没就绪直接远端, 不排队等下载), 排队语义只留给纯增强
+ * 场景(开屏门/探针); 重试拉长为慢车道 10s/30s/60s(下载本身动辄分钟级,
+ * 2s/5s/10s 连发只会互相踩), 探针不再弹报错 Toast(包全败时游戏照常可玩)。 */
 let _cardsBundle: any = null;
 let _cardsBusy = false;
 let _cardsTimer: any = null;   // 退避重试排程中(与 _cardsBusy 互斥防并发双载)
 let _cardsAttempt = 0;         // 本轮已重试次数(成功清零; 探针随 mglog 上报)
 const _cardsQueue: ((b: any) => void)[] = [];
 const _CARDS_RETRY_MAX = 3;
-const _CARDS_RETRY_DELAYS = [2000, 5000, 10000];
+const _CARDS_RETRY_DELAYS = [10000, 30000, 60000];
 
 function _loadCards(): void {
     _cardsBusy = true;
@@ -452,9 +457,18 @@ export function cardsAttempts(): number {
     return _cardsAttempt;
 }
 
+/** v189: 立刻取已就绪的 cards bundle(没就绪回 null, 不触发下载不排队)——
+ *  音频/插画链用它做「就绪走本地, 没就绪直接远端」分流, 冷启动不再被
+ *  分包下载阻塞; 开屏后台预载(探针 getCards)继续把包带热供后续用。 */
+export function cardsNow(): any {
+    return _cardsBundle;
+}
+
 /** 内置音效(click/coin/right/wrong), 加载结果缓存。
  *  resources 包在微信构建里被剔除(round8 启动卡死教训), 直走 cards 分包
- *  同名录副本(sfx/<name>), 经 getCards 单例; 失败记 null 不再重复请求。 */
+ *  同名录副本(sfx/<name>), 经 cardsNow 直取; 包没就绪本轮静默跳过(v189:
+ *  不排队等下载——音效是装饰性的, 冷启动分包慢不该把点击反馈憋住);
+ *  失败记 null 不再重复请求。 */
 // 音效开关(v93 规范: 持久化, 只闸音效不闸词音等学习内容音频)
 let _soundOn: boolean | null = null;
 const SOUND_KEY = 'mg_sound_v1';
@@ -479,14 +493,11 @@ export function sfx(name: string): void {
         if (hit) { try { hit.play(); } catch (e) { /* ignore */ } }
         return;
     }
-    const keep = (ok: AudioClip | null): void => {
-        _clips[name] = ok;
-        if (ok) { try { ok.play(); } catch (e) { /* ignore */ } }
-    };
-    getCards((bundle: any) => {
-        if (!bundle) { keep(null); return; }
-        bundle.load('sfx/' + name, AudioClip, (e2: Error | null, c2: any) => {
-            keep((!e2 && c2) ? c2 as AudioClip : null);
-        });
+    const bundle = cardsNow();
+    if (!bundle) return;   // 包没就绪: 跳过本次(不缓存, 包热了自动恢复)
+    bundle.load('sfx/' + name, AudioClip, (e2: Error | null, c2: any) => {
+        const clip = (!e2 && c2) ? c2 as AudioClip : null;
+        _clips[name] = clip;
+        if (clip) { try { clip.play(); } catch (e) { /* ignore */ } }
     });
 }

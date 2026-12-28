@@ -65,7 +65,7 @@ import { Node, Label, Color, UITransform, Graphics, Vec3,
          Sprite, SpriteFrame, Texture2D, ImageAsset, assetManager } from 'cc';
 import {
     C, uiNode, label, panel, fillRect, button, drawButtonShape,
-    burst, pulse, floatUp, sfx, loadAudio, popIn, getCards, maskW,
+    burst, pulse, floatUp, sfx, loadAudio, popIn, cardsNow, maskW,
 } from './Theme';
 import { FlipWord } from './FlipCard';
 import { SIGHT_WORDS } from './WordData';
@@ -490,16 +490,17 @@ export class Battle {
         if (!art) { this.drawPlaceholder(imgN); return; }
         let settled = false;
         // 分包 flipart 立即兜底上屏(与卡面同源, 离线也有图)
-        getCards((bundle: any) => {
-            if (!bundle || settled || !imgN.isValid) return;
-            bundle.load('flipart/' + art + '/spriteFrame', SpriteFrame,
+        // v189: cardsNow 直取(包没就绪跳过, 不排队等下载)
+        const lb = cardsNow();
+        if (lb) {
+            lb.load('flipart/' + art + '/spriteFrame', SpriteFrame,
                 (err: Error | null, sf: any) => {
                     if (!err && sf && !settled && imgN.isValid
                         && !sp.spriteFrame) {
                         sp.spriteFrame = sf as SpriteFrame;
                     }
                 });
-        });
+        }
         const wxapi: any = (globalThis as any).wx;
         const fitAndSet = (src: any, iw: number, ih: number): boolean => {
             try {
