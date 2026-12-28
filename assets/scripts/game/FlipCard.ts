@@ -355,6 +355,17 @@ const DISPLAY_CAPS: { [k: string]: string } = {
     'ph': 'pH',
     'iii': 'III',
     'iv': 'IV',
+
+    // v184 补录人像名(v183 漏网)
+    'luke': 'Luke',
+    'howard': 'Howard',
+    'maria': 'Maria',
+    'lloyd': 'Lloyd',
+    'charlotte': 'Charlotte',
+    'morris': 'Morris',
+
+    // v184 补录人像名(v183 漏网)
+    'edward': 'Edward',
 };
 export function dispWord(w: string): string {
     return DISPLAY_CAPS[w] || w;
