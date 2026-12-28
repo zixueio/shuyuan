@@ -34,7 +34,7 @@ import { FlipWord, dispWord } from './FlipCard';
 import { cachedImageSrc, warmImage, nativeImageLoad } from './Cache';
 import { audioUrl, sightImgUrl, mgReport } from '../api/mgapi';
 
-const MG_VER_SLICE = 187;   // 切水果侧埋点版本(切水果自身改动才 bump; v187=常驻游玩计数行跟随)
+const MG_VER_SLICE = 188;   // 切水果侧埋点版本(切水果自身改动才 bump; v188=cards 分包重试跟随)
 const FRUIT_N = 12;         // 每局果实数
 const TOSS_MS = 1150;       // 抛掷间隔(±150ms 抖动)
 const SIZE = 116;           // 果实图框边长(contain-fit)

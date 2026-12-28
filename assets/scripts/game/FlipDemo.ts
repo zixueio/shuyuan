@@ -670,7 +670,7 @@
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
          view } from 'cc';
-import { C, uiNode, label, burst, button, getCards, sfx,
+import { C, uiNode, label, burst, button, getCards, sfx, cardsAttempts,
          panel, fillRect, loadAudio, drawButtonShape, pulse,
          popIn, floatUp, coinFly, maskW, landState } from './Theme';
 import { FlipCard, FlipWord, dispWord } from './FlipCard';
@@ -693,7 +693,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}; v182 起兼作选关红钮「没玩过」真源(零遍数=红)
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 187;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v187=常驻游玩计数行(竖屏挨◁选关钮/侧栏右上角, 窄横屏隐; v186 藏选关弹层真机从未打开=看不到)
+const MG_VER = 188;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v188=cards 分包退避重试自愈+探针文案改人话(v186 真分包后弱网首下失败偶发「cards包失败 null」)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -1649,9 +1649,11 @@ export class FlipDemo {
         // 并发 addArt 各开一趟, 空桩 game.js 时代挂 17s 的失败态被 SystemJS
         // 缓存后整包全爆——统一入口后游戏代码永不重入加载链。
         getCards((bundle: any) => {
-            mgReport('bundle', {ok: !!bundle});
+            // v188: bundle null 已含退避重试 3 轮(~17s)全败=真持续失败;
+            // rt=重试次数, 弱网首下成功 rt>0 也能从 mglog 看出
+            mgReport('bundle', {ok: !!bundle, rt: cardsAttempts()});
             if (!bundle) {
-                const msg = 'cards包失败 null';
+                const msg = '卡面资源包下载失败, 请检查网络';
                 this.subLab.string += '  ⚠' + msg;
                 Toast.show(msg, C.red);
             }

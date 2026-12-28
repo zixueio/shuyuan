@@ -378,7 +378,11 @@ export function skinSprite(
     loadFrame(name, (sf) => {
         if (!sf) { if (done) done(null); return; }
         if (border > 0) {
-            sf.border = new Rect(border, border, border, border);
+            // 3.8 无 SpriteFrame.border(2.x 旧 API, 真成员是 insetTop/Bottom/
+            // Left/Right)——此处运行时一直是 expando 赋值=SLICED 零 inset 拉伸,
+            // 现役面板观感即此形态(用户已定版); 切真 9-slice 需另走视觉确认,
+            // 这里只做类型安全的行为保真
+            (sf as any).border = new Rect(border, border, border, border);
             sp.type = Sprite.Type.SLICED;
         }
         sp.spriteFrame = sf;
@@ -401,25 +405,51 @@ const _clips: { [k: string]: AudioClip | null | undefined } = {};
  * SystemJS 缓存失败态 -> 后续 loadBundle 全爆「Unable to instantiate」。
  * 单例三防: ①首成功缓存 bundle 永不重入加载链 ②in-flight 排队防并发重入
  * ③失败不缓存, 下次调用自动重试。根修(分包 game.js require index.js)落地后
- * 这里只是双保险, 但并发 addArt 风暴下仍值得保留。 */
+ * 这里只是双保险, 但并发 addArt 风暴下仍值得保留。
+ * v188: cards 于 v186 起为真按需分包(~13MB, 此前随主包本地必在), 弱网首下
+ * 失败偶发(「cards包失败 null」v186 后才开始出现)——失败退避静默重试
+ * 2s/5s/10s 共 3 轮, 期间回调继续排队等同一趟(单例语义不变), 全败才回 null。 */
 let _cardsBundle: any = null;
 let _cardsBusy = false;
+let _cardsTimer: any = null;   // 退避重试排程中(与 _cardsBusy 互斥防并发双载)
+let _cardsAttempt = 0;         // 本轮已重试次数(成功清零; 探针随 mglog 上报)
 const _cardsQueue: ((b: any) => void)[] = [];
+const _CARDS_RETRY_MAX = 3;
+const _CARDS_RETRY_DELAYS = [2000, 5000, 10000];
 
-/** 取 cards bundle(单例缓存; 失败不缓存可重试, 并发调用排队等同一趟) */
-export function getCards(cb: (bundle: any) => void): void {
-    if (_cardsBundle) { cb(_cardsBundle); return; }
-    _cardsQueue.push(cb);
-    if (_cardsBusy) return;
+function _loadCards(): void {
     _cardsBusy = true;
+    _cardsTimer = null;
     assetManager.loadBundle('cards', (err: Error | null, bundle: any) => {
         _cardsBusy = false;
-        if (!err && bundle) _cardsBundle = bundle;
+        if (!err && bundle) {
+            _cardsBundle = bundle;
+            _cardsAttempt = 0;
+        } else if (_cardsAttempt < _CARDS_RETRY_MAX) {
+            const delay = _CARDS_RETRY_DELAYS[_cardsAttempt];
+            _cardsAttempt += 1;
+            _cardsTimer = setTimeout(_loadCards, delay);
+            return;   // 队列不清, 重试落定后统一放行
+        }
         const q = _cardsQueue.splice(0, _cardsQueue.length);
         for (const fn of q) {
             try { fn(_cardsBundle); } catch (e) { /* ignore */ }
         }
     });
+}
+
+/** 取 cards bundle(单例缓存; 失败退避重试后仍败不缓存可再试, 并发调用排队
+ *  等同一趟——含重试排程期间的新调用) */
+export function getCards(cb: (bundle: any) => void): void {
+    if (_cardsBundle) { cb(_cardsBundle); return; }
+    _cardsQueue.push(cb);
+    if (_cardsBusy || _cardsTimer) return;
+    _loadCards();
+}
+
+/** v188 诊断: 本轮已消耗的重试次数(mglog bundle 埋点随带) */
+export function cardsAttempts(): number {
+    return _cardsAttempt;
 }
 
 /** 内置音效(click/coin/right/wrong), 加载结果缓存。
