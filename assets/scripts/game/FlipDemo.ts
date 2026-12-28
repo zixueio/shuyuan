@@ -666,6 +666,10 @@
  * applyLvlStats 与选关层三行共用 lvlStats 缓存(开屏登录链首拉+通关失效
  * 即时刷新+开选关层兜底刷新; 失败静默保留「–」占位符)。选关层三行
  * 今日/本周/本月 保留。MG_VER 186→187。
+ * v192(2026-12-28, 用户「横屏模式, 日、周、月放到选关、竖屏下面…分行显示,
+ * 字体大小和上方按钮选关一致」): 侧栏档常驻计数从右上角单行改 ◁选关/↻
+ * 竖屏双钮下方三行分行(居右列列心, 30px=选关钮字号; H5 体感钮在时让位
+ * 其下, 底缘钳屏内), 竖屏仍单行(挨◁/↻行), 窄横屏仍隐。MG_VER 191→192。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -693,7 +697,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}; v182 起兼作选关红钮「没玩过」真源(零遍数=红)
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 191;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v191=PC 大屏适配: game.json displayMode=desktop(官方 pc-adapter 指南正解; resizable:true 已实证被平台无视——0.0.193 ver=190 四次 boot 视口仍 411x730), 最大化 1920x1080 视窗自动横屏(游戏逻辑与 v189 零差异)
+const MG_VER = 192;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v192=侧栏档日/周/月计数移◁选关/↻竖屏双钮下方分行(30px 同选关钮字号; 竖屏单行/窄横屏隐不变)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -889,7 +893,8 @@ export class FlipDemo {
     private picker: Node | null = null;     // v34 选关回玩覆盖层(非 null=展示中)
     private pickerPage = 1;                 // 选关层当前页(1 起, 翻页重画保持)
     private lvlStats: any = null;           // v186 日/周/月游玩计数缓存(通关失效, 重拉)
-    private statHud: Label | null = null;   // v187 常驻计数行(竖屏挨着◁选关钮/侧栏右上角, 窄横屏隐)
+    private statHud: Label | null = null;   // v187 常驻计数行(竖屏挨着◁选关钮, 窄横屏隐)
+    private statSideLabs: Node[] = [];      // v192 侧栏档日/周/月三行(◁选关/↻竖屏双钮下方分行, placeSideBtns 落位)
     private pickerStatLabs: Node[] | null = null;   // v187 选关层三行(今日/本周/本月, hidePicker 清)
     private encOv: Node | null = null;      // v65 过关鼓励卡覆盖层(非 null=展示中)
     private encSeq = 0;                     // v65 鼓励卡播放代际: 拆卡++, 未决回调作废
@@ -1011,6 +1016,15 @@ export class FlipDemo {
         (statN as any).anchorX = 0;
         statN.setPosition(-150, 575, 0);
         this.root.addChild(statN);
+
+        // v192 侧栏档三行形态(◁选关/↻竖屏双钮下方分行, 字号与选关钮同 30):
+        // 竖屏仍走上方单行 statHud, 显隐/落位在 applyLandFrame/placeSideBtns
+        this.statSideLabs = ['日 –', '周 –', '月 –'].map(t => {
+            const ln = label(t, 30, C.ink, true);
+            ln.active = false;
+            this.root.addChild(ln);
+            return ln;
+        });
 
         // v108: 好友排行/词卡收集两入口按钮撤除(页面整洁), 入口迁移到
         // 过关卡图标——点 🏆=好友排行, 点词汇金行 ✨=我的单词卡
@@ -1256,13 +1270,9 @@ export class FlipDemo {
             this.placeSideBtns();
             this.placeLevelBtns();
             this.verLabN.setPosition(W / 2 - 70, -605, 0);
-            // v187 常驻计数行侧栏位: 右上角右缘对齐(左列被关卡信息占用,
-            // 右列顶部是进度列表, 角落唯一空位)
-            if (this.statHud) {
-                this.statHud.node.active = true;
-                (this.statHud.node as any).anchorX = 1;
-                this.statHud.node.setPosition(W / 2 - 30, 575, 0);
-            }
+            // v192 计数侧栏位改双钮下方三行分行(placeSideBtns 落位),
+            // v187 的右上角单行形态在侧栏档退役
+            if (this.statHud) this.statHud.node.active = false;
         } else if (this.landNarrow()) {
             this.zone.setPosition(0, 0, 0);
             this.subLab.node.active = false;
@@ -1277,6 +1287,7 @@ export class FlipDemo {
             this.landBtn.active = true;
             this.landBtn.setPosition(-(W / 2 - 68), -605, 0);
             if (this.statHud) this.statHud.node.active = false;   // v187 窄横屏极简隐
+            for (const ln of this.statSideLabs) ln.active = false;   // v192 窄横屏同隐
             this.gestSym.active = false;
             this.gestBtn.active = false;
             this.stopGestureIfRunning();
@@ -1312,6 +1323,7 @@ export class FlipDemo {
                 (this.statHud.node as any).anchorX = 0;
                 this.statHud.node.setPosition(-150, 575, 0);
             }
+            for (const ln of this.statSideLabs) ln.active = false;   // v192 竖屏单行
             // v163 竖屏也支持体感(用户需求): 𓀠 入口显示+识别不中断, 视频盒
             // 切竖屏摆位(之前竖屏=自动停, v163 起只有窄横屏停)
             this.gestSym.active = GestureCtl.supported();
@@ -2280,11 +2292,17 @@ export class FlipDemo {
         }).catch(() => { /* 离线静默: 占位符保留 */ });
     }
 
-    /** v187 计数落两处: 常驻 HUD 行(日 N · 周 N · 月 N)+选关层三行(若开着) */
+    /** v187 计数落多处: 常驻 HUD 单行(竖屏)+侧栏三行(v192)+选关层三行 */
     private applyLvlStats(s: any): void {
         if (this.statHud && this.statHud.node.isValid) {
             this.statHud.string =
                 '日 ' + s.day + ' · 周 ' + s.week + ' · 月 ' + s.month;
+        }
+        if (this.statSideLabs.length) {
+            const vals = ['日 ' + s.day, '周 ' + s.week, '月 ' + s.month];
+            this.statSideLabs.forEach((ln, i) => {
+                if (ln.isValid) (ln.getComponent(Label) as Label).string = vals[i];
+            });
         }
         const rows = this.pickerStatLabs;
         if (rows && this.picker && this.picker.isValid) {
@@ -2417,6 +2435,18 @@ export class FlipDemo {
         this.sideLand.setPosition(g.colX + 97, byy, 0);
         // v162 体感钮第二行(与双胶囊同列心, 钳底缘不沉出屏)
         this.gestBtn.setPosition(g.colX, Math.max(byy - 110, -586), 0);
+        // v192 日/周/月三行落双钮下方(用户「放到选关、竖屏下面…分行显示,
+        // 字体大小和上方按钮选关一致」): 居右列列心 30px 分行, H5 体感钮
+        // 在时让位其下; 钳屏内(三行底缘不出屏)
+        if (this.statSideLabs.length) {
+            const gY = this.gestBtn.active ? Math.max(byy - 110, -586) : byy;
+            let sy = Math.max(gY - (this.gestBtn.active ? 96 : 72), -512);
+            for (const ln of this.statSideLabs) {
+                ln.active = true;
+                ln.setPosition(g.colX, sy, 0);
+                sy -= 46;
+            }
+        }
     }
 
     /** v159 侧栏档右列几何(进度列表与选关/竖屏双钮共用同源同拍):
