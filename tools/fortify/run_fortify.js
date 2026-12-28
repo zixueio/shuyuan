@@ -16,6 +16,7 @@ async function main() {
   fs.rmSync(DST, { recursive: true, force: true });
   fs.cpSync(SRC, DST, { recursive: true });
   patchCardsSubpackage(DST);
+  patchResizable(DST);
   const ok = await protect(SRC, DST, {
     secretConfigPath: path.join(__dirname, 'id_rsa.conf'),
     protectConfigPath: path.join(__dirname, 'code.fortify.config.json'),
@@ -69,4 +70,23 @@ function patchCardsSubpackage(dir) {
       '// cards bundle subpackage stub (engine loads index.js via bundle config)\n');
   }
   console.log('[patch] cards subpackage declared (game.json+settings+game.js stub)');
+}
+
+// v190(2026-12-28): PC 微信最大化不再自动全屏——用户「微信小游戏电脑上,
+// 点击最大化, 不能自动全屏了」。本工程 game.json 从未声明 resizable(全仓
+// git 历史零命中), 早年 PC 拖拽/最大化重排(v138~v146 resize 三重保险时代)
+// 一直能用=旧版 PC 微信客户端不强制该校验; 用户机器客户端升级后按默认
+// false 收紧——OS 窗口照常最大化, 但平台不再 reflow 游戏视口/canvas,
+// 引擎 visibleSize 不变, 三重保险全部空转。修复=game.json 声明
+// resizable:true(官方字段, 仅 PC 微信生效, 声明后拖拽/最大化且引擎收到
+// 窗口尺寸变化; 手机端零影响)。Cocos 构建器每次重新生成 game.json 且无
+// 此项配置入口, 故与 cards 分包声明同点在加固流水线补, 上传/预览必经。
+function patchResizable(dir) {
+  const gj = path.join(dir, 'game.json');
+  const g = JSON.parse(fs.readFileSync(gj, 'utf-8'));
+  if (g.resizable !== true) {
+    g.resizable = true;
+    fs.writeFileSync(gj, JSON.stringify(g, null, 2));
+    console.log('[patch] game.json resizable=true (PC 最大化/拖拽窗口)');
+  }
 }
