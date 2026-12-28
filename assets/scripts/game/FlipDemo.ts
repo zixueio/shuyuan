@@ -657,6 +657,15 @@
  * 返回 DISTINCT 口径三计数(周界=周一, 月界=自然月)。打开选关层异步拉取
  * 填充(会话内缓存, 通关后失效重拉), 离线静默空着; 层卡 640x760→900 腾
  * 底部, 既有元素坐标零变化。MG_VER 185→186。
+ * v187(2026-12-28, 用户「看不到计数器」): v186 计数器只放选关弹层底部,
+ * 主界面零可见物——真机日志实证(mglog ver=186 多次 boot+正常玩关+通关
+ * 上报带 level 落库, 而 /mgapi/level/stats 全天零调用)=选关弹层从未被
+ * 打开过, 计数器藏在用户到不了的地方。改主界面常驻一行「日 N · 周 N ·
+ * 月 N」: 竖屏紧挨 ◁ 选关钮同行(-150,575 左对齐), 侧栏横屏右上角右缘
+ * 对齐((W/2-30,575), 窄横屏极简形态隐); 数据拉取/填充抽 refreshLvlStats/
+ * applyLvlStats 与选关层三行共用 lvlStats 缓存(开屏登录链首拉+通关失效
+ * 即时刷新+开选关层兜底刷新; 失败静默保留「–」占位符)。选关层三行
+ * 今日/本周/本月 保留。MG_VER 186→187。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -684,7 +693,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}; v182 起兼作选关红钮「没玩过」真源(零遍数=红)
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 186;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v186=选关层日/周/月游玩计数器(通关 reviewDone 随带 level, 服务端 DISTINCT 口径)
+const MG_VER = 187;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v187=常驻游玩计数行(竖屏挨◁选关钮/侧栏右上角, 窄横屏隐; v186 藏选关弹层真机从未打开=看不到)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -879,7 +888,9 @@ export class FlipDemo {
     private lbUib: any = null;              // v47 原生用户信息按钮(铺自己行上)
     private picker: Node | null = null;     // v34 选关回玩覆盖层(非 null=展示中)
     private pickerPage = 1;                 // 选关层当前页(1 起, 翻页重画保持)
-    private lvlStats: any = null;           // v186 日/周/月游玩计数缓存(通关失效, 选关层重开重拉)
+    private lvlStats: any = null;           // v186 日/周/月游玩计数缓存(通关失效, 重拉)
+    private statHud: Label | null = null;   // v187 常驻计数行(竖屏挨着◁选关钮/侧栏右上角, 窄横屏隐)
+    private pickerStatLabs: Node[] | null = null;   // v187 选关层三行(今日/本周/本月, hidePicker 清)
     private encOv: Node | null = null;      // v65 过关鼓励卡覆盖层(非 null=展示中)
     private encSeq = 0;                     // v65 鼓励卡播放代际: 拆卡++, 未决回调作废
     private encGo: Node | null = null;      // v65 「听完再走」按钮(解锁前灰锁)
@@ -989,6 +1000,17 @@ export class FlipDemo {
         this.pickBtn.setPosition(-250, 575, 0);
         this.root.addChild(this.pickBtn);
         this.pickBtn.active = this.prog >= 2;
+
+        // v187 常驻游玩计数行(用户「看不到计数器」: v186 只放选关弹层底部,
+        // 主界面零可见物——真机日志实证选关层从未被打开过。改主界面常驻
+        // 一行紧挨 ◁ 选关钮, 侧栏横屏挪右上角右缘对齐, 窄横屏隐):
+        // 期间通关的不同关数(同关多次算一关), 服务端真源, 数据落地见
+        // refreshLvlStats/applyLvlStats
+        const statN = label('日 – · 周 – · 月 –', 24, C.ink, true);
+        this.statHud = statN.getComponent(Label)!;
+        (statN as any).anchorX = 0;
+        statN.setPosition(-150, 575, 0);
+        this.root.addChild(statN);
 
         // v108: 好友排行/词卡收集两入口按钮撤除(页面整洁), 入口迁移到
         // 过关卡图标——点 🏆=好友排行, 点词汇金行 ✨=我的单词卡
@@ -1234,6 +1256,13 @@ export class FlipDemo {
             this.placeSideBtns();
             this.placeLevelBtns();
             this.verLabN.setPosition(W / 2 - 70, -605, 0);
+            // v187 常驻计数行侧栏位: 右上角右缘对齐(左列被关卡信息占用,
+            // 右列顶部是进度列表, 角落唯一空位)
+            if (this.statHud) {
+                this.statHud.node.active = true;
+                (this.statHud.node as any).anchorX = 1;
+                this.statHud.node.setPosition(W / 2 - 30, 575, 0);
+            }
         } else if (this.landNarrow()) {
             this.zone.setPosition(0, 0, 0);
             this.subLab.node.active = false;
@@ -1247,6 +1276,7 @@ export class FlipDemo {
             this.verLabN.setPosition(W / 2 - 70, -605, 0);
             this.landBtn.active = true;
             this.landBtn.setPosition(-(W / 2 - 68), -605, 0);
+            if (this.statHud) this.statHud.node.active = false;   // v187 窄横屏极简隐
             this.gestSym.active = false;
             this.gestBtn.active = false;
             this.stopGestureIfRunning();
@@ -1276,6 +1306,12 @@ export class FlipDemo {
             this.landBtn.setPosition(-200, 575, 0);
             this.verLabN.setPosition(250, -605, 0);
             this.gestBtn.active = false;
+            // v187 常驻计数行竖屏位: 紧挨 ◁/↻ 行右侧(左缘 -150 与 ↻ 错开)
+            if (this.statHud) {
+                this.statHud.node.active = true;
+                (this.statHud.node as any).anchorX = 0;
+                this.statHud.node.setPosition(-150, 575, 0);
+            }
             // v163 竖屏也支持体感(用户需求): 𓀠 入口显示+识别不中断, 视频盒
             // 切竖屏摆位(之前竖屏=自动停, v163 起只有窄横屏停)
             this.gestSym.active = GestureCtl.supported();
@@ -1553,6 +1589,7 @@ export class FlipDemo {
                 }
             }).catch(() => { /* 离线静默 */ });
             this.uploadScores();   // v45 本地积分全量上报(合并后=双向 max 单调)
+            this.refreshLvlStats();   // v187 常驻计数行开屏首拉
             return getProgress().then((p: any) => {
                 const mc = p && typeof p.max_cleared === 'number'
                     ? Math.floor(p.max_cleared) : 0;
@@ -1919,7 +1956,8 @@ export class FlipDemo {
                 reviewDone(this.curWin.map(x => x.w),
                     this.revMode ? 0 : this.level)
                     .catch(() => { /* 离线静默 */ });
-                this.lvlStats = null;   // v186 计数缓存失效, 选关层重开重拉
+                this.lvlStats = null;   // v187 计数缓存失效, 常驻行即时刷新
+                this.refreshLvlStats();
                 // v182: 红钮真源已换词积分遍数, 熄红由配对成功 +1 自愈
                 // (通关=窗内全词各 +1, learns>=1), 无需通关记录(v178/179 的
                 // 通关瞬间记档随 flip_new_v1/flip_lv_v1 机制一并删除)
@@ -2084,6 +2122,7 @@ export class FlipDemo {
     /** 拆选关层(幂等): 节点整个销毁, 配对态由 startLevel 统一复位 */
     private hidePicker(): void {
         if (this.picker) { this.picker.destroy(); this.picker = null; }
+        this.pickerStatLabs = null;   // v187 三行 Label 随层销毁
     }
 
     /** 直进第 lv 关: 同关=原地重开(reset), 异关=换屏发卡(不动存档/不上报)。
@@ -2206,35 +2245,49 @@ export class FlipDemo {
                 () => this.hidePicker(), 28);
             close.setPosition(0, -300, 0);
         }
-        // v186 日/周/月游玩计数(用户「当天累计玩了多少个关卡, 同样的关卡玩
-        // 多次算一关; 依次下方当周、当月; 简洁不要冗余文字」): 服务端 DISTINCT
-        // 口径(周界=周一, 月界=自然月), 异步拉取填充, 离线静默空着; 横屏
-        // (侧栏档 sidePick)/竖屏(◁)同一选关层, 无需分形态
-        const dayLab = label('', 28, C.green, true);
-        dayLab.setPosition(0, -352, 0);
-        card.addChild(dayLab);
-        const wkLab = label('', 24, C.ink2, false);
-        wkLab.setPosition(0, -392, 0);
-        card.addChild(wkLab);
-        const moLab = label('', 24, C.ink2, false);
-        moLab.setPosition(0, -432, 0);
-        card.addChild(moLab);
-        const statFill = (s: any) => {
-            dayLab.getComponent(Label)!.string = '今日 ' + s.day + ' 关';
-            wkLab.getComponent(Label)!.string = '本周 ' + s.week + ' 关';
-            moLab.getComponent(Label)!.string = '本月 ' + s.month + ' 关';
-        };
-        if (this.lvlStats) {
-            statFill(this.lvlStats);
-        } else {
-            levelStats().then((s: any) => {
-                if (!s || s.ok !== 1 || !Number.isFinite(s.day)) return;
-                this.lvlStats = s;
-                if (this.picker === ov && ov.isValid) statFill(s);
-            }).catch(() => { /* 离线静默: 空着不显示 */ });
-        }
+        // v186 日/周/月游玩计数三行(用户「当天累计玩了多少个关卡, 同样的关卡
+        // 玩多次算一关; 依次下方当周、当月; 简洁不要冗余文字」): 服务端
+        // DISTINCT 口径(周界=周一, 月界=自然月); v187 数据拉取/填充抽
+        // refreshLvlStats/applyLvlStats 与常驻 HUD 行共用 lvlStats 缓存
+        this.pickerStatLabs = [
+            label('', 28, C.green, true),
+            label('', 24, C.ink2, false),
+            label('', 24, C.ink2, false),
+        ];
+        this.pickerStatLabs[0].setPosition(0, -352, 0);
+        this.pickerStatLabs[1].setPosition(0, -392, 0);
+        this.pickerStatLabs[2].setPosition(0, -432, 0);
+        card.addChild(this.pickerStatLabs[0]);
+        card.addChild(this.pickerStatLabs[1]);
+        card.addChild(this.pickerStatLabs[2]);
+        this.refreshLvlStats();
         this.picker = ov;
         this.root.addChild(ov);
+    }
+
+    /** v187 拉取游玩计数(缓存优先): 失败静默(HUD 保留占位符, 下次通关/
+     *  开选关层再试); applyLvlStats 同步落常驻行与选关层两处 */
+    private refreshLvlStats(): void {
+        if (this.lvlStats) { this.applyLvlStats(this.lvlStats); return; }
+        levelStats().then((s: any) => {
+            if (!s || s.ok !== 1 || !Number.isFinite(s.day)) return;
+            this.lvlStats = s;
+            this.applyLvlStats(s);
+        }).catch(() => { /* 离线静默: 占位符保留 */ });
+    }
+
+    /** v187 计数落两处: 常驻 HUD 行(日 N · 周 N · 月 N)+选关层三行(若开着) */
+    private applyLvlStats(s: any): void {
+        if (this.statHud && this.statHud.node.isValid) {
+            this.statHud.string =
+                '日 ' + s.day + ' · 周 ' + s.week + ' · 月 ' + s.month;
+        }
+        const rows = this.pickerStatLabs;
+        if (rows && this.picker && this.picker.isValid) {
+            rows[0].getComponent(Label)!.string = '今日 ' + s.day + ' 关';
+            rows[1].getComponent(Label)!.string = '本周 ' + s.week + ' 关';
+            rows[2].getComponent(Label)!.string = '本月 ' + s.month + ' 关';
+        }
     }
 
     // ---- v66 艾宾浩斯每日复习(2026-12-09 用户定稿): 单词配对满 100 次毕业前
