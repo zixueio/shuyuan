@@ -697,7 +697,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}; v182 起兼作选关红钮「没玩过」真源(零遍数=红)
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 193;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v193=sfx 远端兜底(cards 分包没就绪/本地加载失败走 /atlas/audio/sfx/, mglog 实证分包持续 rt=3 时音效曾全哑)
+const MG_VER = 194;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v194=侧栏日/周/月三行左对齐排版(左缘对齐选关钮+上距钮组 46 与进度卡间距一致+行距 56 统一)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -1021,6 +1021,7 @@ export class FlipDemo {
         // 竖屏仍走上方单行 statHud, 显隐/落位在 applyLandFrame/placeSideBtns
         this.statSideLabs = ['日 –', '周 –', '月 –'].map(t => {
             const ln = label(t, 30, C.ink, true);
+            ln.getComponent(UITransform)!.anchorX = 0;   // v194 左对齐: 坐标=左缘
             ln.active = false;
             this.root.addChild(ln);
             return ln;
@@ -2435,16 +2436,20 @@ export class FlipDemo {
         this.sideLand.setPosition(g.colX + 97, byy, 0);
         // v162 体感钮第二行(与双胶囊同列心, 钳底缘不沉出屏)
         this.gestBtn.setPosition(g.colX, Math.max(byy - 110, -586), 0);
-        // v192 日/周/月三行落双钮下方(用户「放到选关、竖屏下面…分行显示,
-        // 字体大小和上方按钮选关一致」): 居右列列心 30px 分行, H5 体感钮
-        // 在时让位其下; 钳屏内(三行底缘不出屏)
+        // v194 日/周/月三行改左对齐排版(用户「整体左对齐, 左边缘与上方
+        // 『选关』按钮左对齐; 与按钮组垂直间距和按钮与上面单词进度卡间距
+        // 一致; 每行标签和数字左对齐数字紧随其后, 三行行距一致」):
+        // 左缘=选关钮左缘(colX-97-85=colX-182, anchorX=0 已在 setup 设);
+        // 首行与钮组底间距 46=进度列表底↔双钮顶同款间距(byy=botY-46-48,
+        // 钮高 96); 体感钮在时钮组底=体感钮底; 行距 56 统一; 钳屏内
         if (this.statSideLabs.length) {
-            const gY = this.gestBtn.active ? Math.max(byy - 110, -586) : byy;
-            let sy = Math.max(gY - (this.gestBtn.active ? 96 : 72), -512);
+            const gey = Math.max(byy - 110, -586);
+            const grpBot = this.gestBtn.active ? gey - 48 : byy - 48;
+            let sy = Math.max(grpBot - 46 - 20, -500);   // 20=30px 字半行高
             for (const ln of this.statSideLabs) {
                 ln.active = true;
-                ln.setPosition(g.colX, sy, 0);
-                sy -= 46;
+                ln.setPosition(g.colX - 182, sy, 0);
+                sy -= 56;
             }
         }
     }
