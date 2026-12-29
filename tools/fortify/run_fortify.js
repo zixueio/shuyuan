@@ -55,6 +55,18 @@ main().catch(e => { console.error(e); process.exit(1); });
 function patchCardsSubpackage(dir) {
   const gj = path.join(dir, 'game.json');
   const g = JSON.parse(fs.readFileSync(gj, 'utf-8'));
+  // v193: post_build_wechat.py 已原生重构(cards 移 subpackages/cards/+
+  // 注册 game.json/settings.json+分包根 game.js)——已声明则只校验不再硬补;
+  // 旧结构(assets/cards)仍走 legacy 三件补齐
+  const declared = (g.subpackages || []).find(s => s.name === 'cards');
+  if (declared) {
+    const rootDir = path.join(dir, declared.root);
+    if (!fs.existsSync(path.join(rootDir, 'game.js'))) {
+      throw new Error('cards 分包根缺 game.js: ' + declared.root);
+    }
+    console.log('[patch] cards subpackage already native (' + declared.root + ')');
+    return;
+  }
   if (!g.subpackages.some(s => s.name === 'cards')) {
     g.subpackages.push({ name: 'cards', root: 'assets/cards/' });
     fs.writeFileSync(gj, JSON.stringify(g, null, 2));

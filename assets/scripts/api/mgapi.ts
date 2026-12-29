@@ -390,6 +390,14 @@ export function encZhUrl(art: string): string {
     return BASE_URL + '/atlas/audio/enc/enczh-' + art.toLowerCase() + '.mp3?v=78';
 }
 
+/** v193 内置音效远端兜底直链: /atlas/audio/sfx/<name>(clear/coin/right/
+ *  click/wrong.wav + praise_en.mp3, atlas_audio variant 白名单放行 "sfx",
+ *  与词音同一条 atlas 链)。cards 分包没就绪或本地加载失败时 sfx() 走此链
+ *  (mglog 12-28 实证分包持续 rt=3 期间音效曾全哑)。 */
+export function sfxUrl(name: string): string {
+    return BASE_URL + '/atlas/audio/sfx/' + name;
+}
+
 /**
  * 远程诊断上报(v27 真机排障): POST /mgapi/mglog 落服务器 mglog.jsonl。
  * 真机黑盒崩溃栈/分包失败原因直接进服务器日志, 不再依赖扫码人读屏转录;

@@ -17,7 +17,7 @@ import {
     HorizontalTextAlignment, VerticalTextAlignment, resources, Rect, view,
     ImageAsset,
 } from 'cc';
-import { loadLocal, saveLocal } from '../api/mgapi';
+import { loadLocal, saveLocal, sfxUrl } from '../api/mgapi';
 import { nativeImageLoad } from './Cache';
 
 export const C = {
@@ -464,11 +464,12 @@ export function cardsNow(): any {
     return _cardsBundle;
 }
 
-/** 内置音效(click/coin/right/wrong), 加载结果缓存。
+/** 内置音效(click/coin/right/wrong/praise_en), 加载结果缓存。
  *  resources 包在微信构建里被剔除(round8 启动卡死教训), 直走 cards 分包
- *  同名录副本(sfx/<name>), 经 cardsNow 直取; 包没就绪本轮静默跳过(v189:
- *  不排队等下载——音效是装饰性的, 冷启动分包慢不该把点击反馈憋住);
- *  失败记 null 不再重复请求。 */
+ *  同名录副本(sfx/<name>), 经 cardsNow 直取。v193: 包没就绪或本地加载
+ *  失败改走 /atlas/audio/sfx/ 远端兜底(不再静默跳过/缓存 null——mglog
+ *  12-28 实证分包持续 rt=3 期间音效全哑, 而图/词音因有远端兜底照常),
+ *  远端成功同样缓存复用, 失败不缓存下次触发重试(与词音链语义一致)。 */
 // 音效开关(v93 规范: 持久化, 只闸音效不闸词音等学习内容音频)
 let _soundOn: boolean | null = null;
 const SOUND_KEY = 'mg_sound_v1';
@@ -494,10 +495,27 @@ export function sfx(name: string): void {
         return;
     }
     const bundle = cardsNow();
-    if (!bundle) return;   // 包没就绪: 跳过本次(不缓存, 包热了自动恢复)
-    bundle.load('sfx/' + name, AudioClip, (e2: Error | null, c2: any) => {
-        const clip = (!e2 && c2) ? c2 as AudioClip : null;
-        _clips[name] = clip;
-        if (clip) { try { clip.play(); } catch (e) { /* ignore */ } }
+    if (bundle) {
+        bundle.load('sfx/' + name, AudioClip, (e2: Error | null, c2: any) => {
+            const clip = (!e2 && c2) ? c2 as AudioClip : null;
+            if (clip) {
+                _clips[name] = clip;
+                try { clip.play(); } catch (e) { /* ignore */ }
+            } else {
+                sfxRemote(name);   // v193 本地加载失败也走远端兜底
+            }
+        });
+        return;
+    }
+    sfxRemote(name);   // v193 包没就绪不再静默跳过
+}
+
+/** v193 sfx 远端兜底: atlas sfx 档直下, 成功缓存复用; 失败不缓存
+ *  (下次触发重试, 与词音远端链语义一致)。 */
+function sfxRemote(name: string): void {
+    loadAudio(sfxUrl(name), (c) => {
+        if (!c) return;
+        if (_clips[name] === undefined) _clips[name] = c;
+        try { c.play(); } catch (e) { /* ignore */ }
     });
 }
