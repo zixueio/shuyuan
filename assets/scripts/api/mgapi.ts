@@ -375,19 +375,24 @@ export function wordbookDefs(words: string[]): Promise<any> {
     return authReq('POST', '/mgapi/wordbook/defs', {words: words});
 }
 
-/** v198 词图书原生播放队列轨道组(iOS 壳 AVPlayer 用, 息屏后台续读):
- *  [单词音, 释义音?, 例句音?] 绝对 URL——壳内 BASE_URL 空串同源
- *  (127.0.0.1 LocalServer 反代 yyzb), 补 location.origin; 微信端本就
- *  绝对地址。v 参数与 defUrl/encUrl 保持一致。 */
-export function wbTrackUrls(au: string, art: string, hasDef: boolean,
-                            hasEnc: boolean): string[] {
+/** v199 词图书原生轨道(iOS 壳, 息屏后台续读): [{t:'a',u:mp3 地址} |
+ *  {t:'s',x:本机合成文本}]——释义改本机朗读(用户拍板「本地朗读」:
+ *  def_en 文本走 AVSpeechSynthesizer, 离线可用, 不依赖服务器 def mp3/
+ *  网络), 单词音/例句音仍是服务器 mp3(uk/enc 全 7614 词覆盖)。壳内
+ *  BASE_URL 空串同源(127.0.0.1 LocalServer 反代 yyzb), 补 location.origin;
+ *  微信端本就绝对地址。v 参数与 defUrl/encUrl 保持一致。 */
+export function wbTracks(au: string, art: string, defText: string,
+                         encText: string): { t: string; u?: string; x?: string }[] {
     const a = art.toLowerCase();
     const base = BASE_URL || (typeof location !== 'undefined'
         && location.origin && location.origin.indexOf('http') === 0
         ? location.origin : '');
-    const out = [base + '/atlas/audio/uk/' + au];
-    if (hasDef) out.push(base + '/atlas/audio/def/def-' + a + '.mp3?v=79');
-    if (hasEnc) out.push(base + '/atlas/audio/enc/enc-' + a + '.mp3?v=79');
+    const out: { t: string; u?: string; x?: string }[] = [
+        { t: 'a', u: base + '/atlas/audio/uk/' + au },
+    ];
+    const d = (defText || '').trim();
+    if (d) out.push({ t: 's', x: d });
+    if (encText) out.push({ t: 'a', u: base + '/atlas/audio/enc/enc-' + a + '.mp3?v=79' });
     return out;
 }
 

@@ -20,7 +20,8 @@
  *
  * 播放引擎双态:
  *   iOS 壳(NATIVE): window.webkit.messageHandlers.wbPlay 桥在——词单经
- *          wbTrackUrls 交壳内原生 AVPlayer 连播(UIBackgroundModes=audio),
+ *          wbTracks 交壳内原生队列连播(v199: 释义=本机 AVSpeechSynthesizer
+ *          朗读, 单词/例句=服务器 mp3; UIBackgroundModes=audio 息屏续读),
  *          息屏后台继续(锁屏 JS 挂起也推进); 定时墙钟原生兜底; 事件经
  *          window.__wbEvt 回推同步词下标/播放态。
  *   H5/微信: JS 链前台播放(uk 词音→def 释义音→enc 例句音→下一词循环),
@@ -33,7 +34,7 @@
 import { Node, Label, Graphics, Color, UITransform, view, AudioClip } from 'cc';
 import { C, uiNode, label, panel, button, fillRect, loadAudio,
          loadSprite, shade, maskW, sfx } from './Theme';
-import { audioUrl, encUrl, defUrl, wordbookDefs, wbTrackUrls,
+import { audioUrl, encUrl, defUrl, wordbookDefs, wbTracks,
          sightImgUrl, saveLocal, loadLocal, mgReport } from '../api/mgapi';
 import { dispWord, FlipWord } from './FlipCard';
 import { Toast } from './Toast';
@@ -507,7 +508,8 @@ function startPlay(): void {
         nativeLoaded = true;
         nsend({
             cmd: 'load',
-            items: pool.map(w => wbTrackUrls(w.au, w.art, hasDef(w), !!w.enc)),
+            // 释义走本机合成(x=def_en 文本, v199 用户拍板「本地朗读」)
+            items: pool.map(w => wbTracks(w.au, w.art, defs[w.w] || '', w.enc || '')),
             start: idx,
             timer: Math.max(0, Math.round((deadline - Date.now()) / 60000)),
         });
