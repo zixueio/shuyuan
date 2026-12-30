@@ -670,6 +670,16 @@
  * 字体大小和上方按钮选关一致」): 侧栏档常驻计数从右上角单行改 ◁选关/↻
  * 竖屏双钮下方三行分行(居右列列心, 30px=选关钮字号; H5 体感钮在时让位
  * 其下, 底缘钳屏内), 竖屏仍单行(挨◁/↻行), 窄横屏仍隐。MG_VER 191→192。
+ * v195(2026-12-30, 用户「竖屏模式下将日、周、月进度调整到单词进度条下方,
+ * 与单词进度条左对齐, 与单词进度条的间距与单词进度条和上面的翻卡间距保持
+ * 一致, 字体以及颜色和单词进度条中的中文字体一致」): 竖屏常驻计数行从
+ * ◁/↻ 行右侧沉到单词进度列表下方, 落位/显隐所有权移交 rebuildProgList
+ * (列表末行白板下缘再留 45px=v53 定版的列表↔翻卡同款边距, 左缘对齐列表
+ * 白板 -320, 过关双钮亮出时让位隐藏、reset/startLevel 复位); 字体/颜色
+ * 换行内中文同款(17px C.ink2 常规体, 原 24px C.ink 粗体); 顺手修真锚:
+ * 旧 (node as any).anchorX=0 是无效属性(恒居中锚在 -150, 与 ↻/体感符号
+ * 相叠), 换 UITransform.anchorX=0(v194 同款写法)。侧栏横屏三行/选关层
+ * 三行/窄横屏隐 全不动。MG_VER 194→195。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -697,7 +707,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}; v182 起兼作选关红钮「没玩过」真源(零遍数=红)
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 194;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v194=侧栏日/周/月三行左对齐排版(左缘对齐选关钮+上距钮组 46 与进度卡间距一致+行距 56 统一)
+const MG_VER = 195;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v195=竖屏日/周/月沉到单词进度列表下方(左对齐列表白板+45px 同款边距+行内中文同款字体色, 过关双钮让位)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -1006,15 +1016,17 @@ export class FlipDemo {
         this.root.addChild(this.pickBtn);
         this.pickBtn.active = this.prog >= 2;
 
-        // v187 常驻游玩计数行(用户「看不到计数器」: v186 只放选关弹层底部,
-        // 主界面零可见物——真机日志实证选关层从未被打开过。改主界面常驻
-        // 一行紧挨 ◁ 选关钮, 侧栏横屏挪右上角右缘对齐, 窄横屏隐):
-        // 期间通关的不同关数(同关多次算一关), 服务端真源, 数据落地见
-        // refreshLvlStats/applyLvlStats
-        const statN = label('日 – · 周 – · 月 –', 24, C.ink, true);
+        // v187 常驻游玩计数行: 期间通关的不同关数(同关多次算一关), 服务端
+        // 真源, 数据落地见 refreshLvlStats/applyLvlStats。
+        // v195 竖屏沉到单词进度列表下方(rebuildProgList 落位: 左缘与列表
+        // 白板对齐, 与列表↔翻卡同款间距, 字体/颜色=行内中文 17px C.ink2),
+        // 过关双钮亮出时让位; 显隐/落位所有权=rebuildProgList, 横屏各档
+        // 仍由 applyLandFrame 隐。旧版 (node as any).anchorX 是无效属性,
+        // 一直居中锚在 -150 与 ↻/体感符号相叠, 本版换 UITransform 真左锚。
+        const statN = label('日 – · 周 – · 月 –', 17, C.ink2, false);
         this.statHud = statN.getComponent(Label)!;
-        (statN as any).anchorX = 0;
-        statN.setPosition(-150, 575, 0);
+        statN.getComponent(UITransform)!.anchorX = 0;
+        statN.active = false;   // 首次 rebuildProgList 激活+落位
         this.root.addChild(statN);
 
         // v192 侧栏档三行形态(◁选关/↻竖屏双钮下方分行, 字号与选关钮同 30):
@@ -1318,12 +1330,8 @@ export class FlipDemo {
             this.landBtn.setPosition(-200, 575, 0);
             this.verLabN.setPosition(250, -605, 0);
             this.gestBtn.active = false;
-            // v187 常驻计数行竖屏位: 紧挨 ◁/↻ 行右侧(左缘 -150 与 ↻ 错开)
-            if (this.statHud) {
-                this.statHud.node.active = true;
-                (this.statHud.node as any).anchorX = 0;
-                this.statHud.node.setPosition(-150, 575, 0);
-            }
+            // v195 竖屏常驻计数行落位/显隐移交 rebuildProgList(沉到单词
+            // 进度列表下方), 此处不再摆位
             for (const ln of this.statSideLabs) ln.active = false;   // v192 竖屏单行
             // v163 竖屏也支持体感(用户需求): 𓀠 入口显示+识别不中断, 视频盒
             // 切竖屏摆位(之前竖屏=自动停, v163 起只有窄横屏停)
@@ -1990,6 +1998,11 @@ export class FlipDemo {
                 // 保持同步(v63 重叠教训), v69 同步 -140/-548
                 this.again.active = !this.landNarrow();
                 this.placeLevelBtns();
+                // v195 竖屏常驻计数行给过关双钮让位(通关页底部空间不够共存;
+                // 复位在 reset/startLevel→rebuildProgList)
+                if (this.statHud && this.statHud.node.isValid) {
+                    this.statHud.node.active = false;
+                }
                 this.banner.active = true;
                 // v43 通关庆祝: 撒花/星星五点爆开
                 const spots: [number, number][] =
@@ -2128,6 +2141,9 @@ export class FlipDemo {
         this.banner.active = false;
         this.again.active = false;
         this.next.active = false;
+        if (this.statHud && this.statHud.node.isValid) {
+            this.statHud.node.active = !this.landCur;   // v195 过关让位后复位
+        }
         for (const k of this.cards) k.resetBack();
     }
 
@@ -2511,6 +2527,22 @@ export class FlipDemo {
             row.setPosition(0, side ? (n - 1) / 2 * 84 - i * 84
                                     : y0 - i * gap, 0);
             box.addChild(row);
+        }
+        // v195 竖屏: 日/周/月常驻行沉到列表下方——左缘与列表白板左对齐
+        // (-320), 与列表↔翻卡的间距(v53 定版 45px 边距, n≤3 实测值)同值,
+        // 行尾 UITransform 高度取真实 rowH 不复制公式; 过关双钮亮出时让位
+        // 隐藏(通关页按钮在 -548, 竖屏底部空间不够共存)。横屏不归这里管。
+        if (!side && this.statHud && this.statHud.node.isValid) {
+            const rows = box.children;
+            const lastR = rows.length ? rows[rows.length - 1] : null;
+            if (lastR) {
+                const rowH2 = lastR.getComponent(UITransform)!.height;
+                const bot = lastR.position.y - rowH2 / 2;
+                const st = this.statHud.node;
+                st.getComponent(UITransform)!.anchorX = 0;
+                st.setPosition(-320, Math.round(bot - 45 - 13), 0);
+                st.active = !(this.next.active || this.again.active);
+            }
         }
     }
 

@@ -403,8 +403,6 @@ export class SightJump {
         saveLocal(PROG_KEY, this.prog);
         this.drawPips();
         this.refreshHud();
-        // 铜钱入账(书院经济, 失败静默)
-        this.store.submitAnswer('en', 1, true).catch(() => { /* ignore */ });
 
         this.later(() => {
             const lw = this.levelWords();
