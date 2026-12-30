@@ -1,53 +1,66 @@
 /**
- * 英语争霸 — 词图书朗读页(v197, 2026-12-30)
+ * 英语争霸 — 词图书朗读页(v197 首版, v198 释义步+iOS 息屏后台, 2026-12-30)
  *
- * 用户需求: 主界面体感钮右边新增 ♫ 入口, 点开「截止当前已经玩过单词」的
- * 朗读页; 布局在语料库 EPUB(每词一页: 单词/释义/例句)基础上加配图; 朗读
- * 支持定时, 微信读书式——点定时按钮弹滑块, 最长 90 分钟; 后期做成 iOS
- * 会员权益(入口闸预留, 见 FlipDemo.onOpenWordBook)。
+ * 用户需求: 主界面体感钮右边 ♫ 入口, 点开「截止当前已经玩过单词」的朗读
+ * 页; 布局在语料库 EPUB(每词一页: 单词/释义/例句)基础上加配图; 朗读链
+ * (v198 用户定版)「读完英文单词要阅读英文释义, 然后再阅读例句」; 定时
+ * 微信读书式滑块 0~90 分钟; 息屏后要能后台阅读(仅 iOS 壳原生队列可做到);
+ * 后期做成 iOS 会员权益(入口闸预留, 见 FlipDemo.onOpenWordBook)。
  *
- * 数据面(零内容请求):
- *   词池 = 词积分>0 的词(服务器同步真源 flip_score_v1, 清缓存不丢)按
- *          allWords 语料库序; 「显示过的单词卡片缓存到本地以备后面再用」
- *          由两处天然满足——①词内容(w/cn/enc/enc_cn)全量内联 WordData
- *          随包常驻; ②卡面图/词音/例句音 URL 与玩法完全同链, 关卡里
- *          显示过的卡片媒体已被缓存层收编(WKWebView HTTP 缓存/微信磁盘
- *          mgcache), 词图书复用同 URL 即本地秒开。
- *   媒体 = 图 /sight/imgfile/<art>?w=512(比卡面 384 高一档, 朗读页大图),
- *          音 = atlas uk 真人单词音 → enc-<art> 英文例句音, 连播完自动
- *          下一词循环; 播放链代际守卫(gen)+15s 看门狗(加载挂死兜底),
- *          下一词媒体提前预热。
- *   定时 = mg_wb_timer_v1 持久化(0=不定时), 播放中每秒倒计时, 到点停播
- *          Toast; 微信读书式底部滑块 0~90 分钟步进 5。
- *   位置 = mg_wb_pos_v1 持久化, 重开续播上次词。
+ * 数据面(零内容打包, 服务器语料库供释义):
+ *   词池 = 词积分>0 的词(flip_score_v1 服务器同步真源, 清缓存不丢)按
+ *          allWords 语料库序; 词内容 w/cn/enc/enc_cn 全量内联 WordData。
+ *   释义 = 英文释义文本走 POST /mgapi/wordbook/defs 批量拉(corpus_senses
+ *          第一义项 def_en, 与 /corpus/export.epub 同源), 本地缓存
+ *          mg_wb_defs_v1 逐词合并+负缓存(无释义词记空串不重拉); 释义
+ *          音频 = def-<art>.mp3 服务器 edge-tts 预生成(JennyNeural -10%
+ *          同 enc 音色), 批量未铺到的词客户端自动跳过释义步。
+ *   媒体 = 图 /sight/imgfile/<art>?w=512(比卡面 384 高一档), 音 uk/def/
+ *          enc 与玩法同链复用缓存(WKWebView HTTP 缓存/微信 mgcache)。
  *
- * 坐标: 滑块触摸走 FruitSlice.touchLocal 同款反演(getUILocation→平移视口
- * 中心→根角度/缩放反演), 不用 convertToNodeSpaceAR(动态节点 worldMatrix
- * 未更新返回恒等的实证坑)。
+ * 播放引擎双态:
+ *   iOS 壳(NATIVE): window.webkit.messageHandlers.wbPlay 桥在——词单经
+ *          wbTrackUrls 交壳内原生 AVPlayer 连播(UIBackgroundModes=audio),
+ *          息屏后台继续(锁屏 JS 挂起也推进); 定时墙钟原生兜底; 事件经
+ *          window.__wbEvt 回推同步词下标/播放态。
+ *   H5/微信: JS 链前台播放(uk 词音→def 释义音→enc 例句音→下一词循环),
+ *          代际守卫(gen)+15s 看门狗+下一词预热; 锁屏后系统行为不承诺。
+ *   定时: 墙钟语义(定了 X 分钟到点就关, 暂停照走, 睡眠钟), 双态一致。
+ *
+ * 坐标: 滑块触摸走 FruitSlice.touchLocal 同款反演, 不用
+ * convertToNodeSpaceAR(动态节点 worldMatrix 未更新恒等坑)。
  */
 import { Node, Label, Graphics, Color, UITransform, view, AudioClip } from 'cc';
 import { C, uiNode, label, panel, button, fillRect, loadAudio,
          loadSprite, shade, maskW, sfx } from './Theme';
-import { audioUrl, encUrl, sightImgUrl, saveLocal, loadLocal, mgReport } from '../api/mgapi';
+import { audioUrl, encUrl, defUrl, wordbookDefs, wbTrackUrls,
+         sightImgUrl, saveLocal, loadLocal, mgReport } from '../api/mgapi';
 import { dispWord, FlipWord } from './FlipCard';
 import { Toast } from './Toast';
 
 const POS_KEY = 'mg_wb_pos_v1';      // {i: 当前词下标}
 const TIMER_KEY = 'mg_wb_timer_v1';  // {min: 定时分钟数(0=不定时)}
+const DEFS_KEY = 'mg_wb_defs_v1';    // {词: 英文释义(空串=已确认无释义)}
 const MAX_MIN = 90;                  // 定时上限(用户定: 关到 90 分钟)
 const SLIDE_HALF = 240;              // 滑轨半宽(480 全宽, 90 分钟线性映射)
 
+/** iOS 壳原生播放桥: 息屏后台阅读唯一通道(见文件头「播放引擎双态」) */
+const NATIVE = typeof window !== 'undefined' && !!(window as any).webkit
+    && !!(window as any).webkit.messageHandlers
+    && !!(window as any).webkit.messageHandlers.wbPlay;
+
 /* ---------- 模块级单例状态(一次一页, 关页全清) ---------- */
 let ov: Node | null = null;          // 页面根(非 null=展示中)
-let gen = 0;                         // 播放链代际: 暂停/关页/手动切词 ++, 未决回调作废
+let gen = 0;                         // JS 链代际: 暂停/关页/手动切词 ++, 未决回调作废
 let pool: FlipWord[] = [];           // 玩过词池(语料库序)
 let idx = 0;                         // 当前词下标
 let playing = false;                 // 播放中
 let timerMin = 0;                    // 定时分钟数(0=不定时)
-let remainSec = 0;                   // 剩余秒数(播放中每秒递减)
-let tickTimer: any = null;           // 倒计时 interval
-let watchdog: any = null;            // 单步看门狗(加载挂死 15s 兜底前进)
-let stepTimers: any[] = [];          // 本步链上的 setTimeout(暂停/关页即清)
+let deadline = 0;                    // 定时墙钟 epoch ms(0=无定时; 双态同语义)
+let tickTimer: any = null;           // 倒计时 interval(顶栏钮文案)
+let watchdog: any = null;            // JS 链单步看门狗(加载挂死 15s 兜底前进)
+let stepTimers: any[] = [];          // JS 链本步 setTimeout 们(暂停/关页即清)
+let nativeLoaded = false;            // 壳侧队列已 load(resume/goto 直发不重载)
 let sheet: Node | null = null;       // 定时滑块底部面板(非 null=展开)
 let slideG: Graphics | null = null;  // 滑轨 Graphics(重绘填充+滑钮)
 let slideVal: Label | null = null;   // 滑块值文案
@@ -55,10 +68,12 @@ let chipLab: Label | null = null;    // 顶栏定时钮文案(⏱ 定时 / ⏱ 4
 let playLab: Label | null = null;    // 播放钮 glyph(▶/⏸)
 let imgBox: Node | null = null;      // 词图容器(每词清重挂)
 let wordLab: Label | null = null;
+let defLab: Label | null = null;     // 英文释义行(语料库 def_en)
 let cnLab: Label | null = null;
 let encLab: Label | null = null;
 let encnLab: Label | null = null;
 let progLab: Label | null = null;
+let defs: { [w: string]: string } = {};  // 释义缓存(空串=已确认无)
 let ver = 0;                         // 打点用主版本(FlipDemo 传入)
 
 /** 取 button() 内嵌文案 Label(第一个子节点即文本) */
@@ -90,6 +105,47 @@ function slideX(e: any): number {
     return x;
 }
 
+function hasDef(w: FlipWord): boolean {
+    return !!(defs[w.w] || '').trim();
+}
+
+/* ---------- 原生桥(iOS 壳) ---------- */
+
+function nsend(obj: any): void {
+    try {
+        (window as any).webkit.messageHandlers.wbPlay.postMessage(JSON.stringify(obj));
+    } catch (e) { /* 桥失联静默(回落态由 state 事件兜) */ }
+}
+
+/** 壳事件入口: 词边界/播放态/定时到点/前台回同步——Swift WordBookPlayer 推 */
+function onNativeEvt(o: any): void {
+    if (!ov || !o || typeof o !== 'object') return;
+    if (o.type === 'word') {
+        idx = Math.min(Math.max(0, o.i | 0), Math.max(0, pool.length - 1));
+        persistPos();
+        renderWord();
+    } else if (o.type === 'state') {
+        playing = !!o.p;
+        if (playLab) playLab.string = playing ? '⏸' : '▶';
+    } else if (o.type === 'sync') {
+        idx = Math.min(Math.max(0, o.i | 0), Math.max(0, pool.length - 1));
+        playing = !!o.p;
+        if (playLab) playLab.string = playing ? '⏸' : '▶';
+        if (o.r > 0 && deadline <= 0) deadline = Date.now() + (o.r | 0) * 1000;
+        renderWord();
+        updateChip();
+    } else if (o.type === 'done') {
+        nativeLoaded = false;        // 壳已停, 下次 ▶ 重发整单
+        deadline = 0;
+        timerMin = 0;
+        saveLocal(TIMER_KEY, { min: 0 });
+        playing = false;
+        if (playLab) playLab.string = '▶';
+        updateChip();
+        if (o.reason === 'timer') Toast.show('朗读已定时关闭', C.goldDark);
+    }
+}
+
 /* ---------- 入口 ---------- */
 
 /**
@@ -102,32 +158,71 @@ export function openWordBook(parent: Node, all: FlipWord[],
     ver = v;
     pool = all.filter(w => (scores[w.w] || 0) > 0);
     mgReport('wordbook', { phase: 'open', ver: ver, pool: pool.length,
-        timer: timerMin });
+        timer: timerMin, native: NATIVE });
     const pos = loadLocal(POS_KEY) as { i?: number } | null;
     idx = (pos && pos.i && pos.i > 0)
         ? Math.min(Math.floor(pos.i), Math.max(0, pool.length - 1)) : 0;
     const tm = loadLocal(TIMER_KEY) as { min?: number } | null;
     timerMin = (tm && tm.min && tm.min > 0)
         ? Math.min(MAX_MIN, Math.floor(tm.min)) : 0;
-    remainSec = timerMin * 60;
+    deadline = timerMin > 0 ? Date.now() + timerMin * 60000 : 0;
+    defs = (loadLocal(DEFS_KEY) as { [w: string]: string } | null) || {};
     buildPage(parent);
     if (!pool.length) { buildEmpty(); return; }
-    renderWord();
-    startPlay();
     tickTimer = setInterval(tick, 1000);
+    renderWord();
+    // 释义先到齐再开声(缓存命中几乎瞬时; 首次开池等拉取, 3s 总闸放行)
+    void ensureDefs().then(() => {
+        if (!ov) return;         // 关页竞态守卫
+        renderWord();            // 补渲染释义行
+        startPlay();
+    });
 }
 
 function closePage(): void {
     gen += 1;
     playing = false;
+    if (NATIVE && nativeLoaded) nsend({ cmd: 'stop' });
+    nativeLoaded = false;
     if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
     clearStepTimers();
     if (ov) { ov.destroy(); ov = null; }
     sheet = null; slideG = null; slideVal = null; chipLab = null;
-    playLab = null; imgBox = null; wordLab = null; cnLab = null;
-    encLab = null; encnLab = null; progLab = null;
+    playLab = null; imgBox = null; wordLab = null; defLab = null;
+    cnLab = null; encLab = null; encnLab = null; progLab = null;
+    try { (window as any).__wbEvt = null; } catch (e) { /* ignore */ }
     mgReport('wordbook', { phase: 'close', ver: ver, idx: idx,
         min: timerMin });
+}
+
+/* ---------- 释义拉取(批量+负缓存) ---------- */
+
+async function ensureDefs(): Promise<void> {
+    const missing = pool.filter(w => defs[w.w] === undefined).map(w => w.w);
+    if (!missing.length) return;
+    let dirty = false;
+    const work = (async () => {
+        for (let i = 0; i < missing.length; i += 400) {
+            const chunk = missing.slice(i, i + 400);
+            try {
+                const r = await wordbookDefs(chunk);
+                if (r && r.defs) {
+                    for (const k of Object.keys(r.defs)) {
+                        defs[k] = String(r.defs[k] || '');
+                    }
+                }
+                // 负缓存: 本批仍无释义词记空串, 下次开池不再重拉
+                for (const w of chunk) {
+                    if (defs[w] === undefined) defs[w] = '';
+                }
+                dirty = true;
+            } catch (e) {
+                break;               // 网络失败: 用缓存继续, 下次重试缺的
+            }
+        }
+    })();
+    await Promise.race([work, new Promise(res => setTimeout(res, 3000))]);
+    if (dirty) saveLocal(DEFS_KEY, defs);
 }
 
 /* ---------- 页面骨架 ---------- */
@@ -153,38 +248,47 @@ function buildPage(parent: Node): void {
     chip.setPosition(MW / 2 - 130, 566, 0);
     chipLab = btnLabel(chip);
 
-    // 词卡(每词一页: 图/单词/中文释义/英文例句/中文翻译, EPUB 布局+配图)
-    const card = panel(620, 760, C.card, 28, true);
+    // 词卡(每词一页 EPUB 布局: 图/单词/英文释义/中文释义/例句/翻译)
+    const card = panel(620, 780, C.card, 28, true);
     card.setPosition(0, -10, 0);
     ov.addChild(card);
     imgBox = uiNode('wbimg');
-    imgBox.addComponent(UITransform).setContentSize(300, 300);
-    imgBox.setPosition(0, 205, 0);
+    imgBox.addComponent(UITransform).setContentSize(260, 260);
+    imgBox.setPosition(0, 230, 0);
     card.addChild(imgBox);
-    const wordN = label('', 56, C.en, true);
-    wordN.setPosition(0, -45, 0);
+    const wordN = label('', 52, C.en, true);
+    wordN.setPosition(0, -15, 0);
     card.addChild(wordN);
     wordLab = wordN.getComponent(Label);
     wordN.on(Node.EventType.TOUCH_END, () => replayWord());
-    const cnN = label('', 30, C.ink2);
-    cnN.setPosition(0, -100, 0);
-    card.addChild(cnN);
+    const defN = label('', 26, C.ink);
+    defN.getComponent(UITransform)!.setContentSize(540, 84);
+    defLab = defN.getComponent(Label);
+    defLab!.overflow = (Label as any).Overflow.SHRINK;
+    defN.setPosition(0, -80, 0);
+    card.addChild(defN);
+    defN.on(Node.EventType.TOUCH_END, () => replayDef());
+    const cnN = label('', 22, C.ink2);
+    cnN.getComponent(UITransform)!.setContentSize(540, 34);
     cnLab = cnN.getComponent(Label);
-    const encN = label('', 28, C.ink);
-    encN.getComponent(UITransform)!.setContentSize(520, 130);
+    cnLab!.overflow = (Label as any).Overflow.SHRINK;
+    cnN.setPosition(0, -142, 0);
+    card.addChild(cnN);
+    const encN = label('', 26, C.ink);
+    encN.getComponent(UITransform)!.setContentSize(540, 84);
     encLab = encN.getComponent(Label);
     encLab!.overflow = (Label as any).Overflow.SHRINK;
-    encN.setPosition(0, -175, 0);
+    encN.setPosition(0, -210, 0);
     card.addChild(encN);
     encN.on(Node.EventType.TOUCH_END, () => replayEnc());
-    const encnN = label('', 24, C.ink2);
-    encnN.getComponent(UITransform)!.setContentSize(520, 70);
+    const encnN = label('', 22, C.ink2);
+    encnN.getComponent(UITransform)!.setContentSize(540, 60);
     encnLab = encnN.getComponent(Label);
     encnLab!.overflow = (Label as any).Overflow.SHRINK;
-    encnN.setPosition(0, -262, 0);
+    encnN.setPosition(0, -288, 0);
     card.addChild(encnN);
-    const progN = label('', 24, C.ink2);
-    progN.setPosition(0, -330, 0);
+    const progN = label('', 22, C.ink2);
+    progN.setPosition(0, -348, 0);
     card.addChild(progN);
     progLab = progN.getComponent(Label);
 
@@ -217,6 +321,8 @@ function buildPage(parent: Node): void {
     ov.addChild(pb);
     button(ov, 170, 84, '下一词 ▶', C.btnSoft, C.ink, onNext, 26)
         .setPosition(225, -560, 0);
+
+    (window as any).__wbEvt = onNativeEvt;   // 壳事件入口(见 onNativeEvt)
 }
 
 function buildEmpty(): void {
@@ -231,7 +337,7 @@ function buildEmpty(): void {
         .setPosition(0, -140, 0);
 }
 
-/* ---------- 词渲染与播放链 ---------- */
+/* ---------- 词渲染 ---------- */
 
 function renderWord(): void {
     if (!ov || !pool.length) return;
@@ -239,28 +345,35 @@ function renderWord(): void {
     if (imgBox) {
         for (const c of imgBox.children.slice()) c.destroy();
         const ring = uiNode('ring');
-        ring.addComponent(UITransform).setContentSize(300, 300);
+        ring.addComponent(UITransform).setContentSize(260, 260);
         const gg = ring.addComponent(Graphics);
         gg.fillColor = C.band;
-        gg.circle(0, 0, 140);
+        gg.circle(0, 0, 120);
         gg.fill();
         gg.strokeColor = C.cardLine;
         gg.lineWidth = 4;
-        gg.circle(0, 0, 140);
+        gg.circle(0, 0, 120);
         gg.stroke();
-        const rq = label('♫', 56, C.ink2);
+        const rq = label('♫', 48, C.ink2);
         ring.addChild(rq);
         imgBox.addChild(ring);
         if (w.art) {
             const n = loadSprite(sightImgUrl(w.art, 512), (nn) => {
                 if (nn && ring.isValid) ring.destroy();
             });
-            n.getComponent(UITransform)!.setContentSize(300, 300);
+            n.getComponent(UITransform)!.setContentSize(260, 260);
             imgBox.addChild(n);
         }
     }
     if (wordLab) wordLab.string = dispWord(w.w);
-    if (cnLab) cnLab.string = w.cn || '';
+    if (defLab) {
+        defLab.string = defs[w.w] || '';
+        defLab.node!.active = hasDef(w);
+    }
+    if (cnLab) {
+        cnLab.string = w.cn || '';
+        cnLab.node!.active = !!w.cn;
+    }
     if (encLab) {
         encLab.string = w.enc || '';
         encLab.node!.active = !!w.enc;
@@ -275,6 +388,8 @@ function renderWord(): void {
 function persistPos(): void {
     saveLocal(POS_KEY, { i: idx });
 }
+
+/* ---------- 播放引擎 ---------- */
 
 /** clip 播放毫秒(时长拿不到兜底 2500, 与新词卡解锁钟同口径) */
 function durMs(c: AudioClip | null): number {
@@ -314,10 +429,14 @@ function warmNext(w: FlipWord): void {
     const nw = pool[(idx + 1) % pool.length];
     if (nw.w === w.w) return;
     loadAudio(audioUrl(nw.au), () => { /* 预热静默 */ });
-    loadAudio(encUrl(nw.art), () => { /* 预热静默 */ });
+    if (hasDef(nw)) loadAudio(defUrl(nw.art), () => { /* 预热静默 */ });
+    if (nw.enc) loadAudio(encUrl(nw.art), () => { /* 预热静默 */ });
 }
 
-/** 播一步: 单词音(uk)→英文例句音(enc)→下一词循环; gen 守卫+看门狗 */
+/**
+ * JS 链播一步(前台态): 单词音(uk)→释义音(def)→例句音(enc)→下一词循环;
+ * gen 守卫+15s 看门狗; 无释义词/音频未铺到的词自动跳释义步。
+ */
 function step(): void {
     if (!playing || !pool.length || !ov) return;
     const g = gen;
@@ -340,10 +459,25 @@ function step(): void {
             warmNext(w);
             after(durMs(c) + 350, () => {
                 if (g !== gen) return;
-                playEnc(w, g, adv);
+                playDef(w, g, adv);
             });
         } else {
-            playEnc(w, g, adv);
+            playDef(w, g, adv);
+        }
+    });
+}
+
+function playDef(w: FlipWord, g: number, adv: () => void): void {
+    if (g !== gen) return;
+    if (!playing || !hasDef(w)) { after(300, adv); return; }
+    loadAudio(defUrl(w.art), (dc) => {
+        if (g !== gen) return;
+        armWatchdog(adv);
+        if (dc && playing) {
+            shot(dc);
+            after(durMs(dc) + 450, adv);
+        } else {
+            after(400, adv);         // 音频未铺到: 短顿跳例句
         }
     });
 }
@@ -367,13 +501,26 @@ function startPlay(): void {
     if (!pool.length || playing) return;
     playing = true;
     if (playLab) playLab.string = '⏸';
-    step();
+    if (NATIVE && nativeLoaded) {
+        nsend({ cmd: 'resume' });
+    } else if (NATIVE) {
+        nativeLoaded = true;
+        nsend({
+            cmd: 'load',
+            items: pool.map(w => wbTrackUrls(w.au, w.art, hasDef(w), !!w.enc)),
+            start: idx,
+            timer: Math.max(0, Math.round((deadline - Date.now()) / 60000)),
+        });
+    } else {
+        step();
+    }
 }
 
 function pausePlay(): void {
     playing = false;
     gen += 1;
     clearStepTimers();
+    if (NATIVE && nativeLoaded) nsend({ cmd: 'pause' });
     if (playLab) playLab.string = '▶';
 }
 
@@ -385,6 +532,13 @@ function togglePlay(): void {
 function onPrev(): void {
     if (!pool.length) return;
     sfx('click');
+    if (NATIVE && nativeLoaded) {
+        idx = (idx - 1 + pool.length) % pool.length;
+        persistPos();
+        renderWord();
+        nsend({ cmd: 'goto', idx: idx });
+        return;
+    }
     gen += 1;
     clearStepTimers();
     idx = (idx - 1 + pool.length) % pool.length;
@@ -396,6 +550,13 @@ function onPrev(): void {
 function onNext(): void {
     if (!pool.length) return;
     sfx('click');
+    if (NATIVE && nativeLoaded) {
+        idx = (idx + 1) % pool.length;
+        persistPos();
+        renderWord();
+        nsend({ cmd: 'goto', idx: idx });
+        return;
+    }
     gen += 1;
     clearStepTimers();
     idx = (idx + 1) % pool.length;
@@ -404,10 +565,15 @@ function onNext(): void {
     else renderWord();
 }
 
-/** 手势内重播: 点单词大字重听单词音, 点例句重听例句音(iOS 静默丢弃兜底) */
+/** 手势内重播(iOS 静默丢弃兜底): 点单词/释义/例句各重听自己的音 */
 function replayWord(): void {
     if (!pool.length) return;
     loadAudio(audioUrl(pool[idx].au), (c) => shot(c));
+}
+
+function replayDef(): void {
+    if (!pool.length || !hasDef(pool[idx])) return;
+    loadAudio(defUrl(pool[idx].art), (c) => shot(c));
 }
 
 function replayEnc(): void {
@@ -417,24 +583,35 @@ function replayEnc(): void {
     loadAudio(encUrl(w.art), (c) => shot(c));
 }
 
-/* ---------- 定时(微信读书式滑块) ---------- */
+/* ---------- 定时(微信读书式滑块, 墙钟双态一致) ---------- */
+
+function remainSecs(): number {
+    return deadline > 0 ? Math.max(0, Math.round((deadline - Date.now()) / 1000)) : 0;
+}
 
 function tick(): void {
-    if (!playing || remainSec <= 0) return;
-    remainSec -= 1;
+    if (deadline <= 0) return;
+    const r = remainSecs();
     updateChip();
-    if (remainSec <= 0) {
-        pausePlay();
-        timerMin = 0;
-        saveLocal(TIMER_KEY, { min: 0 });
-        updateChip();
-        Toast.show('朗读已定时关闭', C.goldDark);
-    }
+    if (r <= 0) stopByTimer();
+}
+
+function stopByTimer(): void {
+    if (deadline <= 0) return;
+    deadline = 0;
+    timerMin = 0;
+    saveLocal(TIMER_KEY, { min: 0 });
+    if (NATIVE && nativeLoaded) nsend({ cmd: 'timer', min: 0 });
+    pausePlay();
+    updateChip();
+    mgReport('wordbook', { phase: 'timerdone', ver: ver });
+    Toast.show('朗读已定时关闭', C.goldDark);
 }
 
 function updateChip(): void {
     if (!chipLab) return;
-    chipLab.string = remainSec > 0 ? '⏱ ' + mmss(remainSec) : '⏱ 定时';
+    const r = remainSecs();
+    chipLab.string = r > 0 ? '⏱ ' + mmss(r) : '⏱ 定时';
 }
 
 function mmss(s: number): string {
@@ -505,7 +682,8 @@ function toggleSheet(): void {
 function setTimer(min: number): void {
     timerMin = min;
     saveLocal(TIMER_KEY, { min: min });
-    remainSec = min * 60;
+    deadline = min > 0 ? Date.now() + min * 60000 : 0;
+    if (NATIVE && nativeLoaded) nsend({ cmd: 'timer', min: min });
     drawSlider();
     updateValLab();
     updateChip();

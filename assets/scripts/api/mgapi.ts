@@ -360,6 +360,37 @@ export function encZhUrl(art: string): string {
     return BASE_URL + '/atlas/audio/enc/enczh-' + art.toLowerCase() + '.mp3?v=78';
 }
 
+/** v198 词图书英文释义朗读直链: /atlas/audio/def/def-<art>.mp3(语料库
+ *  第一义项英文释义 edge-tts 预生成, JennyNeural -10% 同 enc 音色, ruci
+ *  v1.0.0.502 atlas_audio variant 白名单放行 "def")。?v=79 供日后释义
+ *  修订同坑破缓存(与 enc/encZh 同规)。 */
+export function defUrl(art: string): string {
+    return BASE_URL + '/atlas/audio/def/def-' + art.toLowerCase() + '.mp3?v=79';
+}
+
+/** v198 词图书英文释义批量: POST /mgapi/wordbook/defs {words<=400} →
+ *  {ok, defs={词: 第一义项英文释义}}(与 /corpus/export.epub 同源口径)。
+ *  客户端本地缓存(mg_wb_defs_v1)逐词合并; 功能词等无释义词不在 defs 里。 */
+export function wordbookDefs(words: string[]): Promise<any> {
+    return authReq('POST', '/mgapi/wordbook/defs', {words: words});
+}
+
+/** v198 词图书原生播放队列轨道组(iOS 壳 AVPlayer 用, 息屏后台续读):
+ *  [单词音, 释义音?, 例句音?] 绝对 URL——壳内 BASE_URL 空串同源
+ *  (127.0.0.1 LocalServer 反代 yyzb), 补 location.origin; 微信端本就
+ *  绝对地址。v 参数与 defUrl/encUrl 保持一致。 */
+export function wbTrackUrls(au: string, art: string, hasDef: boolean,
+                            hasEnc: boolean): string[] {
+    const a = art.toLowerCase();
+    const base = BASE_URL || (typeof location !== 'undefined'
+        && location.origin && location.origin.indexOf('http') === 0
+        ? location.origin : '');
+    const out = [base + '/atlas/audio/uk/' + au];
+    if (hasDef) out.push(base + '/atlas/audio/def/def-' + a + '.mp3?v=79');
+    if (hasEnc) out.push(base + '/atlas/audio/enc/enc-' + a + '.mp3?v=79');
+    return out;
+}
+
 /** v193 内置音效远端兜底直链: /atlas/audio/sfx/<name>(clear/coin/right/
  *  click/wrong.wav + praise_en.mp3, atlas_audio variant 白名单放行 "sfx",
  *  与词音同一条 atlas 链)。cards 分包没就绪或本地加载失败时 sfx() 走此链
