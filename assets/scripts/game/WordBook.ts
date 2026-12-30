@@ -20,8 +20,10 @@
  *
  * 播放引擎双态:
  *   iOS 壳(NATIVE): window.webkit.messageHandlers.wbPlay 桥在——词单经
- *          wbTracks 交壳内原生队列连播(v199: 释义=本机 AVSpeechSynthesizer
- *          朗读, 单词/例句=服务器 mp3; UIBackgroundModes=audio 息屏续读),
+ *          wbSpeakItems 交壳内纯本机合成队列(v200 用户拍板「全部都本地
+ *          朗读」: 单词/释义/例句三段全 AVSpeechSynthesizer, 零网络音频;
+ *          UIBackgroundModes=audio 息屏续读; v55 混合载荷全哑教训=纯文本
+ *          小体量+mglog load bytes 可观测),
  *          息屏后台继续(锁屏 JS 挂起也推进); 定时墙钟原生兜底; 事件经
  *          window.__wbEvt 回推同步词下标/播放态。
  *   H5/微信: JS 链前台播放(uk 词音→def 释义音→enc 例句音→下一词循环),
@@ -34,7 +36,7 @@
 import { Node, Label, Graphics, Color, UITransform, view, AudioClip } from 'cc';
 import { C, uiNode, label, panel, button, fillRect, loadAudio,
          loadSprite, shade, maskW, sfx } from './Theme';
-import { audioUrl, encUrl, defUrl, wordbookDefs, wbTracks,
+import { audioUrl, encUrl, defUrl, wordbookDefs, wbSpeakItems,
          sightImgUrl, saveLocal, loadLocal, mgReport } from '../api/mgapi';
 import { dispWord, FlipWord } from './FlipCard';
 import { Toast } from './Toast';
@@ -506,10 +508,15 @@ function startPlay(): void {
         nsend({ cmd: 'resume' });
     } else if (NATIVE) {
         nativeLoaded = true;
+        // v200 纯本机合成: 三段全文本(单词显示形/I 特判/释义/例句),
+        // 载荷纯文本小体量 + mglog 带 bytes 远程可观测载荷体积
+        const items = pool.map(w => wbSpeakItems(
+            w.w === 'i' ? 'I' : dispWord(w.w), defs[w.w] || '', w.enc || ''));
+        mgReport('wordbook', { phase: 'load', ver: ver, start: idx,
+            bytes: JSON.stringify(items).length });
         nsend({
             cmd: 'load',
-            // 释义走本机合成(x=def_en 文本, v199 用户拍板「本地朗读」)
-            items: pool.map(w => wbTracks(w.au, w.art, defs[w.w] || '', w.enc || '')),
+            items: items,
             start: idx,
             timer: Math.max(0, Math.round((deadline - Date.now()) / 60000)),
         });

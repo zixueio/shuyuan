@@ -375,24 +375,18 @@ export function wordbookDefs(words: string[]): Promise<any> {
     return authReq('POST', '/mgapi/wordbook/defs', {words: words});
 }
 
-/** v199 词图书原生轨道(iOS 壳, 息屏后台续读): [{t:'a',u:mp3 地址} |
- *  {t:'s',x:本机合成文本}]——释义改本机朗读(用户拍板「本地朗读」:
- *  def_en 文本走 AVSpeechSynthesizer, 离线可用, 不依赖服务器 def mp3/
- *  网络), 单词音/例句音仍是服务器 mp3(uk/enc 全 7614 词覆盖)。壳内
- *  BASE_URL 空串同源(127.0.0.1 LocalServer 反代 yyzb), 补 location.origin;
- *  微信端本就绝对地址。v 参数与 defUrl/encUrl 保持一致。 */
-export function wbTracks(au: string, art: string, defText: string,
-                         encText: string): { t: string; u?: string; x?: string }[] {
-    const a = art.toLowerCase();
-    const base = BASE_URL || (typeof location !== 'undefined'
-        && location.origin && location.origin.indexOf('http') === 0
-        ? location.origin : '');
-    const out: { t: string; u?: string; x?: string }[] = [
-        { t: 'a', u: base + '/atlas/audio/uk/' + au },
-    ];
+/** v200 词图书本机朗读文本组(iOS 壳**纯合成**, 用户拍板「全部都本地
+ *  朗读」): [单词显示形, 英文释义?, 英文例句?] 纯文本——零网络音频零
+ *  AVPlayer, 单词用 dispWord 专有名词大写形(Monday/I 等 TTS 读得对),
+ *  释义=语料库 def_en, 例句=enc 文本; 载荷纯文本小体量(v55 教训:
+ *  ~1MB 混合载荷疑似 WKScriptMessage 大载荷静默丢=全哑)。 */
+export function wbSpeakItems(wordText: string, defText: string,
+                             encText: string): string[] {
+    const out = [wordText];
     const d = (defText || '').trim();
-    if (d) out.push({ t: 's', x: d });
-    if (encText) out.push({ t: 'a', u: base + '/atlas/audio/enc/enc-' + a + '.mp3?v=79' });
+    if (d) out.push(d);
+    const e = (encText || '').trim();
+    if (e) out.push(e);
     return out;
 }
 
