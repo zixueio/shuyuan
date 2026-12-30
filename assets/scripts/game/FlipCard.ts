@@ -621,7 +621,11 @@ export class FlipCard {
         // v153 浏览器/WKWebView: 原生 Image 直载——loadRemote factory 链在
         // WebKit 产出 err=null/宽高 0 的 ImageAsset(「远:空数据」, 与 v26
         // 微信真机同根因, iOS App 卡面全回退旧插画实证), onload 后宽高真值
+        // v196 有效性守卫: 开屏服务器进度续关会同秒重建关卡(2159→2161 实证),
+        // 第一批卡的图像回调在销毁后返回——无守卫会一路炸到占位图 addChild
+        // (n._children.push 红字钉屏 ×6), 有图也不再落已毁卡
         nativeImageLoad(sightImgUrl(art, 384), (img: any) => {
+            if (!sp.isValid || !imgN.isValid) return;
             if (img) {
                 try {
                     const tex = new Texture2D();
@@ -685,6 +689,7 @@ export class FlipCard {
             if (settled) return;
             settled = true;
             clearTimeout(timer);
+            if (!sp.isValid || !imgN.isValid) return;   // v196 换关已毁: 不落图
             try {
                 if (!img.width || !img.height) { finishErr('wxsize0'); return; }
                 const imageAsset = new ImageAsset(img);
@@ -740,6 +745,7 @@ export class FlipCard {
                     if (!quiet) mgReport('artload', {w: this.word.w, err: FlipCard.lastArtErr});
                     this.drawImgPlaceholder(box, yPos, quiet); return;
                 }
+                if (!sp.isValid) return;   // v196 换关已毁: 不落图
                 sp.spriteFrame = sf as SpriteFrame;
             });
     }
@@ -766,6 +772,9 @@ export class FlipCard {
      *  真机预览 devtool 会剥 cards 分包内容(5MB->361B), 插画必失败;
      *  同一个词的两张卡哈希同色, 配对仍可玩(看色+看中文都能认对)。 */
     private drawImgPlaceholder(box: number, yPos: number, quiet: boolean): void {
+        // v196 换关已毁: 占位不再落已毁 frontFace(异步插画回调撞销毁竞态,
+        // n._children.push 红字钉屏的最终抛点), artFail 计数一并跳过
+        if (!this.frontFace || !this.frontFace.isValid) return;
         if (!quiet) FlipCard.artFail += 1;
         const k = box / 264;
         const ph = uiNode('imgph');

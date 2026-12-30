@@ -707,7 +707,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}; v182 起兼作选关红钮「没玩过」真源(零遍数=红)
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 195;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v195=竖屏日/周/月沉到单词进度列表下方(左对齐列表白板+45px 同款边距+行内中文同款字体色, 过关双钮让位)
+const MG_VER = 196;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v196=开屏续关换关竞态守卫(插画异步回调撞已毁卡 n._children.push 红字根治)+竖屏体感 𓀠 视觉对齐(缩放 0.75+y-3)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -1109,9 +1109,14 @@ export class FlipDemo {
 
         // v163 竖屏体感入口(用户指定 𓀠 符号): 与 ◁/↻ 同款 28px 裸符号
         // 排成一行(中心距 50), 表外码位=单色文本渲染无 emoji 强迫
+        // v196 视觉对齐(用户「人体识别按钮要和上一关、旋转屏幕按钮保持
+        // 等距和对齐」): 圣书体字形填满 em 框, 同字号下渲染比几何符号
+        // ◁/↻ 高 ~35% 且视觉中心偏上(iOS 截图实测)——节点缩放 0.75 拉
+        // 平视觉尺寸 + y 下移 3px 对齐三符号中线; 中心距不变
         this.gestSym = label('𓀠', 28, C.ink, false);
+        this.gestSym.setScale(0.75, 0.75, 1);
         this.gestSym.on(Node.EventType.TOUCH_END, () => this.onGestureToggle());
-        this.gestSym.setPosition(-150, 575, 0);
+        this.gestSym.setPosition(-150, 572, 0);
         this.root.addChild(this.gestSym);
         this.gestSym.active = false;
     }
