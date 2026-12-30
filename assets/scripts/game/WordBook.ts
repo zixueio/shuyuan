@@ -87,6 +87,7 @@ let defs: { [w: string]: string } = {};  // 释义缓存(空串=已确认无)
 let rateIdx = 2;                     // 语速档下标(默认 0.8 倍, 与此前 0.45 同手感)
 let rateLab: Label | null = null;    // 语速钮文案(本机合成专属, H5 隐)
 let seekG: Graphics | null = null;   // 词间进度条 Graphics(拖拽直达任意词)
+let pendingSeek = false;             // 拖动中只更新显示, 松手(TOUCH_END)才下发跳转
 let ver = 0;                         // 打点用主版本(FlipDemo 传入)
 
 /** 取 button() 内嵌文案 Label(第一个子节点即文本) */
@@ -134,6 +135,7 @@ function nsend(obj: any): void {
 function onNativeEvt(o: any): void {
     if (!ov || !o || typeof o !== 'object') return;
     if (o.type === 'word') {
+        if (pendingSeek) return;   // 拖动进行中: 忽略原生前进, 显示跟手不回跳
         idx = Math.min(Math.max(0, o.i | 0), Math.max(0, pool.length - 1));
         persistPos();
         renderWord();
@@ -204,7 +206,7 @@ function closePage(): void {
     clearStepTimers();
     if (ov) { ov.destroy(); ov = null; }
     sheet = null; slideG = null; slideVal = null; chipLab = null;
-    playLab = null; rateLab = null; seekG = null; imgBox = null;
+    playLab = null; rateLab = null; seekG = null; pendingSeek = false; imgBox = null;
     wordLab = null; defLab = null;
     cnLab = null; encLab = null; encnLab = null; progLab = null;
     try { (window as any).__wbEvt = null; } catch (e) { /* ignore */ }
@@ -363,6 +365,8 @@ function buildPage(parent: Node): void {
     shg.rect(-280, -28, 560, 56);
     shg.fill();
     seekHit.setPosition(0, -572, 0);
+    // 拖动中只更新显示(不发跳转——TOUCH_MOVE 每帧一发会把原生推成读一串
+    // 乱词的指令风暴), 松手(TOUCH_END/CANCEL)一次到位下发 goto
     const applySeek = (e: any) => {
         if (pool.length < 2) return;
         const x = slideX(e);
@@ -372,9 +376,8 @@ function buildPage(parent: Node): void {
             idx = ni;
             persistPos();
             renderWord();
-            drawSeek();
             if (NATIVE && nativeLoaded) {
-                nsend({ cmd: 'goto', idx: idx });
+                pendingSeek = true;
             } else {
                 gen += 1;
                 clearStepTimers();
@@ -382,8 +385,15 @@ function buildPage(parent: Node): void {
             }
         }
     };
+    const flushSeek = () => {
+        if (!pendingSeek) return;
+        pendingSeek = false;
+        if (NATIVE && nativeLoaded) nsend({ cmd: 'goto', idx: idx });
+    };
     seekHit.on(Node.EventType.TOUCH_START, applySeek);
     seekHit.on(Node.EventType.TOUCH_MOVE, applySeek);
+    seekHit.on(Node.EventType.TOUCH_END, flushSeek);
+    seekHit.on(Node.EventType.TOUCH_CANCEL, flushSeek);
     ov.addChild(seekHit);
     drawSeek();
 
