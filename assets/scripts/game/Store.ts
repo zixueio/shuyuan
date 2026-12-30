@@ -1,13 +1,15 @@
 /**
  * 英语争霸 — 游戏状态管理
  *
- * 持有 /mgapi/state 返回的玩家状态, 所有经济动作(答题/升级/收取/签到)都走这里,
- * 动作成功后更新 state 并广播给监听者(Home 刷 HUD)。
+ * 持有 /mgapi/state 返回的玩家状态(登录链/铜钱 HUD 数据源), 状态更新后
+ * 广播给监听者。
  * 账号: 首次 guestRegister 游客注册, 之后本地 token 直连, 失效自动重登(mgapi.js 内处理)。
+ * v1.0.0.501 书院小掌柜退役(游戏主体=英语争霸主线): 经济动作方法
+ * (答题/升级/收取/签到)与服务端 math_q/en_q/answer/upgrade/collect/sign 一并删除。
  */
 import {
     guestRegister, relogin, getState, savedAccount, hasToken, wxLogin,
-    setLoginReady, mathQ, enQ, answer, upgrade, collect, sign,
+    setLoginReady,
 } from '../api/mgapi';
 
 /** /mgapi/state 返回的玩家状态 */
@@ -75,72 +77,6 @@ export class Store {
             this.state = j.state;
             this.emit();
             return this.state as MgState;
-        });
-    }
-
-    /** 算学馆出一题(缺省按当前建筑等级; 选关重玩传显式 lv, 服务端不校验等级) */
-    doMathQ(lv?: number): Promise<any> {
-        const s = this.state;
-        return mathQ(lv && lv >= 1 ? lv : (s ? s.math_lv : 1));
-    }
-
-    /** 书斋出一题(缺省按当前建筑等级; 选关重玩传显式 lv) */
-    doEnQ(lv?: number): Promise<any> {
-        const s = this.state;
-        return enQ(lv && lv >= 1 ? lv : (s ? s.english_lv : 1));
-    }
-
-    /** 提交答题结果: 服务端按 kind/lv 计酬, 返回 {coins_added, capped, coins, knowledge} */
-    submitAnswer(kind: string, lv: number, correct: boolean): Promise<any> {
-        return answer(kind, lv, correct).then((r: any) => {
-            const s = this.state;
-            if (s) {
-                s.coins = r.coins;
-                s.knowledge = r.knowledge;
-                this.emit();
-            }
-            return r;
-        });
-    }
-
-    /** 建筑升级: 返回 {building, lv, cost, coins, math_lv, english_lv} */
-    doUpgrade(building: string): Promise<any> {
-        return upgrade(building).then((r: any) => {
-            const s = this.state;
-            if (s) {
-                s.coins = r.coins;
-                s.math_lv = r.math_lv;
-                s.english_lv = r.english_lv;
-                s.upgrade_cost[building] = r.lv * 50; // 下一级费用 = 当前等级 x 50(上限 5 级)
-                this.emit();
-            }
-            return r;
-        });
-    }
-
-    /** 收取离线收益 ad=true 看完激励视频双倍: 返回 {gained, coins} */
-    doCollect(ad: boolean): Promise<any> {
-        return collect(ad).then((r: any) => {
-            const s = this.state;
-            if (s) {
-                s.coins = r.coins;
-                s.offline_coins = 0;
-                this.emit();
-            }
-            return r;
-        });
-    }
-
-    /** 每日签到 +50: 返回 {signed, coins_added, coins} */
-    doSign(): Promise<any> {
-        return sign().then((r: any) => {
-            const s = this.state;
-            if (s && r.signed !== false) {
-                s.coins = r.coins;
-                s.can_sign = false;
-                this.emit();
-            }
-            return r;
         });
     }
 }

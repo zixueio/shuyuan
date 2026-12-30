@@ -227,36 +227,6 @@ export function getState(): Promise<any> {
     return authReq('GET', '/mgapi/state', undefined);
 }
 
-/** 算学馆口算题: {q_text, options[4], answer_idx} */
-export function mathQ(lv: number): Promise<any> {
-    return authReq('GET', '/mgapi/math_q?lv=' + lv, undefined);
-}
-
-/** 书斋英语题: mode=img{img_url}|audio{audio_url}, options[4], answer_idx, word */
-export function enQ(lv: number): Promise<any> {
-    return authReq('GET', '/mgapi/en_q?lv=' + lv, undefined);
-}
-
-/** 提交答题结果(服务端按 kind/lv 算酬): 返回 {coins_added, capped, coins, knowledge} */
-export function answer(kind: string, lv: number, correct: boolean): Promise<any> {
-    return authReq('POST', '/mgapi/answer', {kind: kind, lv: lv, correct: correct});
-}
-
-/** 建筑升级: 返回 {building, lv, cost, coins, math_lv, english_lv} */
-export function upgrade(building: string): Promise<any> {
-    return authReq('POST', '/mgapi/upgrade', {building: building});
-}
-
-/** 收取离线收益(ad=true 看完激励视频双倍): 返回 {gained, coins} */
-export function collect(ad: boolean): Promise<any> {
-    return authReq('POST', '/mgapi/collect', {ad: ad ? 1 : 0});
-}
-
-/** 每日签到 +50: 返回 {signed, coins_added, coins} */
-export function sign(): Promise<any> {
-    return authReq('POST', '/mgapi/sign', {});
-}
-
 /** 游戏全局配置(匿名下发): {word_count 每关词数, order 卡片顺序(default|shuffle)} */
 export function gameCfg(): Promise<any> {
     return req('GET', '/mgapi/gamecfg', undefined);
