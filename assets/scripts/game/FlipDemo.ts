@@ -680,6 +680,19 @@
  * 旧 (node as any).anchorX=0 是无效属性(恒居中锚在 -150, 与 ↻/体感符号
  * 相叠), 换 UITransform.anchorX=0(v194 同款写法)。侧栏横屏三行/选关层
  * 三行/窄横屏隐 全不动。MG_VER 194→195。
+ *
+ * v197(2026-12-30): 词图书朗读页(用户「显示过的单词卡片缓存到本地以备后
+ * 面再用; 在体感按钮右边新增一个♫按钮作为词图书入口, 点击后进入截止当前
+ * 已经玩过单词的朗读页面, 朗读页面在现有 Epub 布局基础上加上单词的图片,
+ * 朗读支持定时, 参考微信读书的布局, 点击定时关闭后可以用滑块选择关到
+ * 90 分钟」)——入口双形态: 竖屏裸符号行 ◁(-250)↻(-200)𓀠(-150) 右延
+ * ♫(-100) 中心距 50 不变, 侧栏档「动作」胶囊右邻同规格「♫ 词书」胶囊
+ * (colX±97 与双钮列对齐, 体感不支持的端独占列心); 页面全屏纸底覆盖层,
+ * 每词一页 EPUB 布局+配图(图 512 变体), 词池=词积分>0 按语料库序(内容
+ * 全内联 WordData 零请求, 媒体与玩法同链复用缓存), 播放链 uk 词音→enc
+ * 例句音连播循环(代际守卫+15s 看门狗+下一词预热), 定时=微信读书式底部
+ * 滑块 0~90 分钟步进 5(触摸走 FruitSlice touchLocal 反演), 位置/定时
+ * 持久化续播; iOS 会员权益入口闸预留(onOpenWordBook)。详见 WordBook.ts。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -699,6 +712,7 @@ import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
          qrStart, qrPoll, qrConfirm, authReq } from '../api/mgapi';
 import { Toast } from './Toast';
 import { GestureCtl } from './GestureCtl';
+import { openWordBook } from './WordBook';
 
 const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 真实进度关(v34 起与屏上关分离)}
 export const MAX_LEVEL = 7614;            // 7614 词全表(v177 语料序重排: 语料段 4926=存量 3543+插入新词 1383(带 new 旗标补课)+尾段存量 2688; 220 sight + 95 Dolch名词 + 646 A1 + 706 A2 + 图解扩词 4564 + 语料序扩词 1383)
@@ -707,7 +721,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}; v182 起兼作选关红钮「没玩过」真源(零遍数=红)
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 196;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v196=开屏续关换关竞态守卫(插画异步回调撞已毁卡 n._children.push 红字根治)+竖屏体感 𓀠 视觉对齐(缩放 0.75+y-3)
+const MG_VER = 197;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v197=词图书朗读页(♫ 入口+EPUB 布局配图+uk→enc 连播+微信读书式定时滑块 90 分钟)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -852,6 +866,8 @@ export class FlipDemo {
     private readonly sideLand: Node;        // v159 侧栏档「↻ 竖屏」大钮(与 sidePick 并排)
     private readonly gestBtn: Node;         // v162 H5 体感「动作」钮(侧栏档双胶囊下第二行)
     private readonly gestSym: Node;         // v163 H5 竖屏体感𓀠入口(裸符号行 ◁↻ 并排)
+    private readonly wbBtn: Node;           // v197 侧栏档「♫ 词书」钮(动作胶囊右邻, 词图书朗读页入口)
+    private readonly wbSym: Node;           // v197 竖屏 ♫ 裸符号(◁↻𓀠 行右延一位)
     private landCur = false;                // v138 当前横屏态(手动选择优先+宽屏兜底)
     private rotCur = false;                 // v143 当前旋转横屏态(仅手机: root 已转 90°+缩放)
     private readonly pcCur: boolean;        // v143 平台缓存(PC=windows/mac/桌面浏览器, 永不旋转)
@@ -1119,6 +1135,20 @@ export class FlipDemo {
         this.gestSym.setPosition(-150, 572, 0);
         this.root.addChild(this.gestSym);
         this.gestSym.active = false;
+
+        // v197 词图书入口(用户「在体感按钮右边新增一个♫按钮」): 竖屏=裸
+        // 符号行 ◁(-250)↻(-200)𓀠(-150) 右延一位 ♫(-100) 中心距 50 不变;
+        // 侧栏档=「动作」胶囊右邻同规格「♫ 词书」胶囊(placeSideBtns 摆
+        // colX+97 与双钮列对齐)。显隐归 applyLandFrame 三档。
+        this.wbSym = label('♫', 28, C.ink, false);
+        this.wbSym.on(Node.EventType.TOUCH_END, () => this.onOpenWordBook());
+        this.wbSym.setPosition(-100, 575, 0);
+        this.root.addChild(this.wbSym);
+        this.wbSym.active = false;
+        this.wbBtn = button(this.root, 170, 96, '♫ 词书', C.btnSoft, C.ink,
+            () => this.onOpenWordBook(), 30);
+        this.wbBtn.setPosition(0, 0, 0);
+        this.wbBtn.active = false;
     }
 
     // ---- v138 横屏模式 ----
@@ -1285,6 +1315,8 @@ export class FlipDemo {
             this.sideLand.active = true;
             this.gestSym.active = false;
             this.gestBtn.active = GestureCtl.supported();   // v162 仅 H5(微信端自动隐)
+            this.wbSym.active = false;
+            this.wbBtn.active = true;   // v197 词书钮侧栏档恒显(不依赖体感支持)
             this.placeSideBtns();
             this.placeLevelBtns();
             this.verLabN.setPosition(W / 2 - 70, -605, 0);
@@ -1308,6 +1340,8 @@ export class FlipDemo {
             for (const ln of this.statSideLabs) ln.active = false;   // v192 窄横屏同隐
             this.gestSym.active = false;
             this.gestBtn.active = false;
+            this.wbSym.active = false;
+            this.wbBtn.active = false;   // v197 窄横屏极简同隐
             this.stopGestureIfRunning();
         } else {
             this.zone.setPosition(0, 0, 0);
@@ -1341,6 +1375,9 @@ export class FlipDemo {
             // v163 竖屏也支持体感(用户需求): 𓀠 入口显示+识别不中断, 视频盒
             // 切竖屏摆位(之前竖屏=自动停, v163 起只有窄横屏停)
             this.gestSym.active = GestureCtl.supported();
+            // v197 竖屏 ♫ 词书入口恒显(不依赖体感支持, 体感钮隐时补位行尾)
+            this.wbSym.active = true;
+            this.wbBtn.active = false;
         }
         if (GestureCtl.get().running) GestureCtl.get().setMode(this.gestMode());
     }
@@ -2182,6 +2219,14 @@ export class FlipDemo {
      *  屏上关金色高亮, ‹ › 翻页(整层重画, 状态都在字段里幂等), 底行
      *  ✕ 关闭 + 回玩中(level<prog)附「去第 N 关」一键回真实进度关。
      *  遮罩吞触摸, 防误触底下卡区。 */
+    /** v197 词图书朗读页入口(♫): 词池=词积分>0 的玩过词按语料库序, 页面
+     *  与播放链在 WordBook.ts。iOS 会员权益预留(用户规划): IAP 接入后在此
+     *  校验 entitlement, 未解锁先走引导购买分支再放行 openWordBook。 */
+    private onOpenWordBook(): void {
+        sfx('click');
+        openWordBook(this.root, this.allWords, this.scores, MG_VER);
+    }
+
     private showLevelPicker(): void {
         const PER = 35;                      // 每页关数(7 列 x 5 行)
         const maxLv = Math.min(MAX_LEVEL, this.prog - 1);
@@ -2455,17 +2500,20 @@ export class FlipDemo {
         const byy = Math.max(g.botY - 46 - 48, -570);
         this.sidePick.setPosition(g.colX - 97, byy, 0);
         this.sideLand.setPosition(g.colX + 97, byy, 0);
-        // v162 体感钮第二行(与双胶囊同列心, 钳底缘不沉出屏)
-        this.gestBtn.setPosition(g.colX, Math.max(byy - 110, -586), 0);
+        // v162 体感钮第二行; v197 改与「♫ 词书」成对(colX±97 与双钮列对
+        // 齐; 体感不支持的端词书钮独占列心), 钳底缘不沉出屏
+        const gey = Math.max(byy - 110, -586);
+        this.gestBtn.setPosition(g.colX - 97, gey, 0);
+        this.wbBtn.setPosition(this.gestBtn.active ? g.colX + 97 : g.colX, gey, 0);
         // v194 日/周/月三行改左对齐排版(用户「整体左对齐, 左边缘与上方
         // 『选关』按钮左对齐; 与按钮组垂直间距和按钮与上面单词进度卡间距
         // 一致; 每行标签和数字左对齐数字紧随其后, 三行行距一致」):
         // 左缘=选关钮左缘(colX-97-85=colX-182, anchorX=0 已在 setup 设);
         // 首行与钮组底间距 46=进度列表底↔双钮顶同款间距(byy=botY-46-48,
-        // 钮高 96); 体感钮在时钮组底=体感钮底; 行距 56 统一; 钳屏内
+        // 钮高 96); 钮组底=第二行任一钮在时其底; 行距 56 统一; 钳屏内
         if (this.statSideLabs.length) {
-            const gey = Math.max(byy - 110, -586);
-            const grpBot = this.gestBtn.active ? gey - 48 : byy - 48;
+            const grpBot = (this.gestBtn.active || this.wbBtn.active)
+                ? gey - 48 : byy - 48;
             let sy = Math.max(grpBot - 46 - 20, -500);   // 20=30px 字半行高
             for (const ln of this.statSideLabs) {
                 ln.active = true;
