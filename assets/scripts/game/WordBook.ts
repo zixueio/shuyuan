@@ -44,6 +44,13 @@ import { Toast } from './Toast';
 const POS_KEY = 'mg_wb_pos_v1';      // {i: 当前词下标}
 const TIMER_KEY = 'mg_wb_timer_v1';  // {min: 定时分钟数(0=不定时)}
 const DEFS_KEY = 'mg_wb_defs_v1';    // {词: 英文释义(空串=已确认无释义)}
+const RATE_KEY = 'mg_wb_rate_v1';    // {i: 语速档下标}
+const RATE_PRESETS = [               // 语速四档(用户定: 0.5/0.6/0.8 倍到正常)
+    { label: '0.5 倍', r: 0.30 },
+    { label: '0.6 倍', r: 0.38 },
+    { label: '0.8 倍', r: 0.46 },
+    { label: '正常', r: 0.55 },
+];    // {词: 英文释义(空串=已确认无释义)}
 const MAX_MIN = 90;                  // 定时上限(用户定: 关到 90 分钟)
 const SLIDE_HALF = 240;              // 滑轨半宽(480 全宽, 90 分钟线性映射)
 
@@ -77,6 +84,9 @@ let encLab: Label | null = null;
 let encnLab: Label | null = null;
 let progLab: Label | null = null;
 let defs: { [w: string]: string } = {};  // 释义缓存(空串=已确认无)
+let rateIdx = 2;                     // 语速档下标(默认 0.8 倍, 与此前 0.45 同手感)
+let rateLab: Label | null = null;    // 语速钮文案(本机合成专属, H5 隐)
+let seekG: Graphics | null = null;   // 词间进度条 Graphics(拖拽直达任意词)
 let ver = 0;                         // 打点用主版本(FlipDemo 传入)
 
 /** 取 button() 内嵌文案 Label(第一个子节点即文本) */
@@ -170,6 +180,9 @@ export function openWordBook(parent: Node, all: FlipWord[],
         ? Math.min(MAX_MIN, Math.floor(tm.min)) : 0;
     deadline = timerMin > 0 ? Date.now() + timerMin * 60000 : 0;
     defs = (loadLocal(DEFS_KEY) as { [w: string]: string } | null) || {};
+    const rr = loadLocal(RATE_KEY) as { i?: number } | null;
+    rateIdx = (rr && rr.i !== undefined && rr.i >= 0
+        && rr.i < RATE_PRESETS.length) ? Math.floor(rr.i) : 2;
     buildPage(parent);
     if (!pool.length) { buildEmpty(); return; }
     tickTimer = setInterval(tick, 1000);
@@ -191,7 +204,8 @@ function closePage(): void {
     clearStepTimers();
     if (ov) { ov.destroy(); ov = null; }
     sheet = null; slideG = null; slideVal = null; chipLab = null;
-    playLab = null; imgBox = null; wordLab = null; defLab = null;
+    playLab = null; rateLab = null; seekG = null; imgBox = null;
+    wordLab = null; defLab = null;
     cnLab = null; encLab = null; encnLab = null; progLab = null;
     try { (window as any).__wbEvt = null; } catch (e) { /* ignore */ }
     mgReport('wordbook', { phase: 'close', ver: ver, idx: idx,
@@ -253,14 +267,14 @@ function buildPage(parent: Node): void {
 
     // 词卡(每词一页 EPUB 布局: 图/单词/英文释义/中文释义/例句/翻译)
     const card = panel(620, 780, C.card, 28, true);
-    card.setPosition(0, -10, 0);
+    card.setPosition(0, 10, 0);
     ov.addChild(card);
     imgBox = uiNode('wbimg');
     imgBox.addComponent(UITransform).setContentSize(260, 260);
-    imgBox.setPosition(0, 230, 0);
+    imgBox.setPosition(0, 255, 0);
     card.addChild(imgBox);
     const wordN = label('', 52, C.en, true);
-    wordN.setPosition(0, -15, 0);
+    wordN.setPosition(0, -5, 0);
     card.addChild(wordN);
     wordLab = wordN.getComponent(Label);
     wordN.on(Node.EventType.TOUCH_END, () => replayWord());
@@ -268,36 +282,39 @@ function buildPage(parent: Node): void {
     defN.getComponent(UITransform)!.setContentSize(540, 84);
     defLab = defN.getComponent(Label);
     defLab!.overflow = (Label as any).Overflow.SHRINK;
-    defN.setPosition(0, -80, 0);
+    defLab!.lineHeight = 38;   // 多行释义行距放大(用户「行间距优化」)
+    defN.setPosition(0, -85, 0);
     card.addChild(defN);
     defN.on(Node.EventType.TOUCH_END, () => replayDef());
     const cnN = label('', 22, C.ink2);
     cnN.getComponent(UITransform)!.setContentSize(540, 34);
     cnLab = cnN.getComponent(Label);
     cnLab!.overflow = (Label as any).Overflow.SHRINK;
-    cnN.setPosition(0, -142, 0);
+    cnN.setPosition(0, -160, 0);
     card.addChild(cnN);
     const encN = label('', 26, C.ink);
     encN.getComponent(UITransform)!.setContentSize(540, 84);
     encLab = encN.getComponent(Label);
     encLab!.overflow = (Label as any).Overflow.SHRINK;
-    encN.setPosition(0, -210, 0);
+    encLab!.lineHeight = 38;   // 例句行距同释义
+    encN.setPosition(0, -235, 0);
     card.addChild(encN);
     encN.on(Node.EventType.TOUCH_END, () => replayEnc());
     const encnN = label('', 22, C.ink2);
     encnN.getComponent(UITransform)!.setContentSize(540, 60);
     encnLab = encnN.getComponent(Label);
     encnLab!.overflow = (Label as any).Overflow.SHRINK;
-    encnN.setPosition(0, -288, 0);
+    encnLab!.lineHeight = 30;
+    encnN.setPosition(0, -310, 0);
     card.addChild(encnN);
     const progN = label('', 22, C.ink2);
-    progN.setPosition(0, -348, 0);
+    progN.setPosition(0, -355, 0);
     card.addChild(progN);
     progLab = progN.getComponent(Label);
 
     // 底部控制条: 上一词 / 播放·暂停(圆金钮) / 下一词
     button(ov, 170, 84, '◀ 上一词', C.btnSoft, C.ink, onPrev, 26)
-        .setPosition(-225, -560, 0);
+        .setPosition(-225, -485, 0);
     const pb = uiNode('wbplay');
     pb.addComponent(UITransform).setContentSize(130, 130);
     const pg = pb.addComponent(Graphics);
@@ -320,10 +337,55 @@ function buildPage(parent: Node): void {
     };
     pb.on(Node.EventType.TOUCH_CANCEL, pbUp);
     pb.on(Node.EventType.TOUCH_END, () => { pbUp(); togglePlay(); });
-    pb.setPosition(0, -555, 0);
+    pb.setPosition(0, -490, 0);
     ov.addChild(pb);
     button(ov, 170, 84, '下一词 ▶', C.btnSoft, C.ink, onNext, 26)
-        .setPosition(225, -560, 0);
+        .setPosition(225, -485, 0);
+    if (NATIVE) {
+        // v202 语速调节(本机合成专属): 底部胶囊循环切档(0.5/0.6/0.8/正常),
+        // 当句按原速读完下一句即新速; H5/微信 JS 链走预生成 mp3 无语速概念
+        const rp = button(ov, 200, 56, '语速：' + RATE_PRESETS[rateIdx].label,
+            C.btnSoft, C.ink, () => cycleRate(), 26);
+        rp.setPosition(0, -610, 0);
+        rateLab = btnLabel(rp);
+    }
+    // v202 词间进度条(用户「单词给我一个进度条拖拽」): 拖拽直达任意已读词,
+    // 与定时滑块同构(slideX 反演), 播放中自动前进时滑钮跟随
+    const seekTrack = uiNode('seektrack');
+    seekTrack.addComponent(UITransform).setContentSize(560, 40);
+    seekG = seekTrack.addComponent(Graphics);
+    seekTrack.setPosition(0, -572, 0);
+    ov.addChild(seekTrack);
+    const seekHit = uiNode('seekhit');
+    seekHit.addComponent(UITransform).setContentSize(560, 56);
+    const shg = seekHit.addComponent(Graphics);
+    shg.fillColor = new Color(0, 0, 0, 0);
+    shg.rect(-280, -28, 560, 56);
+    shg.fill();
+    seekHit.setPosition(0, -572, 0);
+    const applySeek = (e: any) => {
+        if (pool.length < 2) return;
+        const x = slideX(e);
+        const ratio = Math.max(0, Math.min(1, (x + 260) / 520));
+        const ni = Math.min(pool.length - 1, Math.round(ratio * (pool.length - 1)));
+        if (ni !== idx) {
+            idx = ni;
+            persistPos();
+            renderWord();
+            drawSeek();
+            if (NATIVE && nativeLoaded) {
+                nsend({ cmd: 'goto', idx: idx });
+            } else {
+                gen += 1;
+                clearStepTimers();
+                if (playing) step();
+            }
+        }
+    };
+    seekHit.on(Node.EventType.TOUCH_START, applySeek);
+    seekHit.on(Node.EventType.TOUCH_MOVE, applySeek);
+    ov.addChild(seekHit);
+    drawSeek();
 
     (window as any).__wbEvt = onNativeEvt;   // 壳事件入口(见 onNativeEvt)
 }
@@ -351,11 +413,11 @@ function renderWord(): void {
         ring.addComponent(UITransform).setContentSize(260, 260);
         const gg = ring.addComponent(Graphics);
         gg.fillColor = C.band;
-        gg.circle(0, 0, 120);
+        gg.circle(0, 0, 125);
         gg.fill();
         gg.strokeColor = C.cardLine;
         gg.lineWidth = 4;
-        gg.circle(0, 0, 120);
+        gg.circle(0, 0, 125);
         gg.stroke();
         const rq = label('♫', 48, C.ink2);
         ring.addChild(rq);
@@ -386,6 +448,7 @@ function renderWord(): void {
         encnLab.node!.active = !!w.enc_cn;
     }
     if (progLab) progLab.string = '第 ' + (idx + 1) + ' / ' + pool.length + ' 词';
+    drawSeek();
 }
 
 function persistPos(): void {
@@ -518,6 +581,7 @@ function startPlay(): void {
             cmd: 'load',
             items: items,
             start: idx,
+            rate: RATE_PRESETS[rateIdx].r,
             timer: Math.max(0, Math.round((deadline - Date.now()) / 60000)),
         });
     } else {
@@ -531,6 +595,15 @@ function pausePlay(): void {
     clearStepTimers();
     if (NATIVE && nativeLoaded) nsend({ cmd: 'pause' });
     if (playLab) playLab.string = '▶';
+}
+
+/** 语速循环切档: 存档+顶文案+壳即时下发(当句读完下一句即新速) */
+function cycleRate(): void {
+    rateIdx = (rateIdx + 1) % RATE_PRESETS.length;
+    saveLocal(RATE_KEY, { i: rateIdx });
+    if (rateLab) rateLab.string = '语速：' + RATE_PRESETS[rateIdx].label;
+    if (NATIVE && nativeLoaded) nsend({ cmd: 'rate', r: RATE_PRESETS[rateIdx].r });
+    mgReport('wordbook', { phase: 'rate', ver: ver, idx: rateIdx });
 }
 
 function togglePlay(): void {
@@ -590,6 +663,33 @@ function replayEnc(): void {
     const w = pool[idx];
     if (!w.enc) return;
     loadAudio(encUrl(w.art), (c) => shot(c));
+}
+
+/** 词间进度条重绘: 轨道+已读段金色+滑钮(与定时滑块同视觉语言) */
+function drawSeek(): void {
+    if (!seekG) return;
+    const g = seekG;
+    g.clear();
+    if (pool.length < 2) return;
+    const kx = -260 + (idx / (pool.length - 1)) * 520;
+    g.strokeColor = C.cardLine;
+    g.lineWidth = 6;
+    g.moveTo(-260, 0);
+    g.lineTo(260, 0);
+    g.stroke();
+    if (idx > 0) {
+        g.strokeColor = C.gold;
+        g.moveTo(-260, 0);
+        g.lineTo(kx, 0);
+        g.stroke();
+    }
+    g.fillColor = C.gold;
+    g.circle(kx, 0, 14);
+    g.fill();
+    g.strokeColor = C.card;
+    g.lineWidth = 3;
+    g.circle(kx, 0, 13);
+    g.stroke();
 }
 
 /* ---------- 定时(微信读书式滑块, 墙钟双态一致) ---------- */
