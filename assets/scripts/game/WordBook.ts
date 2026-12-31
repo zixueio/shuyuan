@@ -39,6 +39,7 @@ import { C, uiNode, label, panel, button, fillRect, loadAudio,
 import { audioUrl, encUrl, defUrl, wordbookDefs, wbSpeakItems,
          sightImgUrl, saveLocal, loadLocal, mgReport } from '../api/mgapi';
 import { dispWord, FlipWord } from './FlipCard';
+import { GravityOrient } from './GravityOrient';
 import { Toast } from './Toast';
 
 const POS_KEY = 'mg_wb_pos_v1';      // {i: 当前词下标}
@@ -189,6 +190,8 @@ export function openWordBook(parent: Node, all: FlipWord[],
     rateIdx = (rr && rr.i !== undefined && rr.i >= 0
         && rr.i < RATE_PRESETS.length) ? Math.floor(rr.i) : 2;
     buildPage(parent);
+    // v208 全屏覆盖层期间挂起重力自动横竖屏(阅读中不旋转防晃), 关页恢复
+    GravityOrient.get().suspend(3600);
     if (!pool.length) { buildEmpty(); return; }
     tickTimer = setInterval(tick, 1000);
     renderWord();
@@ -208,6 +211,10 @@ function closePage(): void {
     if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
     clearStepTimers();
     if (ov) { ov.destroy(); ov = null; }
+    // v208 恢复重力自动横竖屏; 阅读期间物理姿态若已变, 立即按当前判定态
+    // 同步主场景(onGravityOrient 同态幂等, 不变即零动作)
+    GravityOrient.get().suspend(0);
+    GravityOrient.get().flush();
     sheet = null; slideG = null; slideVal = null; chipLab = null;
     playLab = null; rateLab = null; seekG = null; pendingSeek = false; imgBox = null;
     wordLab = null; defLab = null;

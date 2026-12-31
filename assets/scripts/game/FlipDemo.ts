@@ -693,6 +693,20 @@
  * 例句音连播循环(代际守卫+15s 看门狗+下一词预热), 定时=微信读书式底部
  * 滑块 0~90 分钟步进 5(触摸走 FruitSlice touchLocal 反演), 位置/定时
  * 持久化续播; iOS 会员权益入口闸预留(onOpenWordBook)。详见 WordBook.ts。
+ *
+ * v208(2026-12-31, 用户「微信小游戏手机端、以及IOS手机端, 能不能把旋转屏幕
+ * 调整为重力感应, 根据屏幕方向自动调整为横屏模式?」): 重力感应自动横竖屏
+ * (新模块 GravityOrient.ts, GestureCtl 同款零 cc 依赖)——三数据源按平台
+ * 择一: 微信手机端 wx.startAccelerometer('normal' 200ms 节流省电)/H5 移动
+ * 浏览器 deviceorientation(iOS Safari 首次触摸手势内静默 requestPermission)/
+ * iOS 壳原生 CoreMotion 桥(WKWebView 不派发 deviceorientation, 壳 v3.5
+ * MotionOrient.swift 滞回后调 window.__wbOrient('landscape'|'portrait') 报
+ * 变化态)。判定=重力面内两轴分量: 进入 0.65g 且压倒对方轴 1.25 倍, 斜 45°/
+ * 平放不出候选, 候选驻留 1.2s 才上报(翻转过程不误切), 同态幂等。切换走
+ * onLandToggle 抽出的公共体 setLandState(记忆+全量重排+体感跟随, 手动/
+ * 重力共用); 手动 ↻ 切换后 suspend(30s) 重力不夺权(不与手动打架), 重力
+ * 切换短 Toast 无声效。↻ 按钮/侧栏大钮/PC 行为零变化(手动兜底全平台保留,
+ * PC 无重力源 supported()=false 不启用)。MG_VER 207→208。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
@@ -712,6 +726,7 @@ import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
          qrStart, qrPoll, qrConfirm, authReq } from '../api/mgapi';
 import { Toast } from './Toast';
 import { GestureCtl } from './GestureCtl';
+import { GravityOrient } from './GravityOrient';
 import { openWordBook } from './WordBook';
 
 const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 真实进度关(v34 起与屏上关分离)}
@@ -721,7 +736,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}; v182 起兼作选关红钮「没玩过」真源(零遍数=红)
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 207;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v207=词图书对表纠偏+原生日志上服(JS 每 3s pos 查表自动拉回同步, 壳 [WB] 行同步 POST /mgapi/mglog 远程取证=声音/显示分岔不依赖用户抄日志)
+const MG_VER = 208;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v208=重力感应自动横竖屏(手机端横竖持稳定 1.2s 自动切换, 手动 ↻ 后暂停 30s; 微信加速度计/H5 deviceorientation/iOS 壳 CoreMotion 桥三源)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -1149,6 +1164,13 @@ export class FlipDemo {
             () => this.onOpenWordBook(), 30);
         this.wbBtn.setPosition(0, 0, 0);
         this.wbBtn.active = false;
+
+        // v208 重力感应自动横竖屏(手机端): 物理横持稳定 1.2s 自动切横屏、
+        // 竖持回竖屏; 手动 ↻ 后暂停 30s 不与重力打架; PC 无重力源不启用,
+        // ↻ 按钮全平台保留(手动兜底)
+        if (!this.pcCur && GravityOrient.supported()) {
+            GravityOrient.get().start((land: boolean) => this.onGravityOrient(land));
+        }
     }
 
     // ---- v138 横屏模式 ----
@@ -1216,13 +1238,9 @@ export class FlipDemo {
         landState.effW = this.landVisW();
     }
 
-    /** v142 切换钮(🔄): 任何窗口宽度都可切, 画面始终正立只换布局——
-     *  宽窗口=侧栏大卡阵, 窄窗口=紧凑横排(卡阵居中放大+进度回底部),
-     *  竖屏=原版。存档+全量重排(不洗牌保进度)。 */
-    private onLandToggle(): void {
-        sfx('click');   // v145 裸符号不带 button 自带音, 手动补
-        const visW = view.getVisibleSize().width;
-        const goingLand = !this.landEff();
+    /** v208 公共切换体(手动 ↻ / 重力感应共用): 记忆+全量重排+体感模式
+     *  跟随; 反馈(音效/Toast)由调用方自定。 */
+    private setLandState(goingLand: boolean): void {
         this.landPref = goingLand ? 1 : 0;
         saveLocal(LAND_KEY, { on: this.landPref });
         this.landCur = goingLand;
@@ -1231,6 +1249,17 @@ export class FlipDemo {
         this.applyLandFrame();
         this.rebuildProgList();
         if (GestureCtl.get().running) GestureCtl.get().setMode(this.gestMode());
+    }
+
+    /** v142 切换钮(🔄): 任何窗口宽度都可切, 画面始终正立只换布局——
+     *  宽窗口=侧栏大卡阵, 窄窗口=紧凑横排(卡阵居中放大+进度回底部),
+     *  竖屏=原版。存档+全量重排(不洗牌保进度)。 */
+    private onLandToggle(): void {
+        sfx('click');   // v145 裸符号不带 button 自带音, 手动补
+        const visW = view.getVisibleSize().width;
+        const goingLand = !this.landEff();
+        GravityOrient.get().suspend(30);   // v208 手动切换 30s 内重力不夺权
+        this.setLandState(goingLand);
         if (!goingLand && visW > LAND_MIN_W) {
             Toast.show('宽屏已自动横屏; 竖屏选择会在窄窗口生效', C.goldDark);
             return;
@@ -1238,6 +1267,15 @@ export class FlipDemo {
         Toast.show(goingLand
             ? (this.rotCur ? '已旋转到横屏, 横着拿设备即可' : '已切换横屏模式')
             : '已切换竖屏模式', C.green);
+    }
+
+    /** v208 重力上报(手机端物理横竖持): 同态幂等, 与当前布局态一致则零
+     *  动作; 变化才走公共切换体+短提示(无声效, 不打扰游玩)。 */
+    private onGravityOrient(land: boolean): void {
+        if (!this.root || !this.root.isValid) return;
+        if (land === this.landEff()) return;
+        this.setLandState(land);
+        Toast.show(land ? '已按横持自动切到横屏' : '已按竖持自动切到竖屏', C.green);
     }
 
     /** v146 侧栏档判定: 横屏且有效宽≥2100(卡阵半宽 ~677 + 两侧家具
