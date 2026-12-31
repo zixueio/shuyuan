@@ -735,7 +735,7 @@ import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
 import { Toast } from './Toast';
 import { GestureCtl } from './GestureCtl';
 import { GravityOrient } from './GravityOrient';
-import { openWordBook } from './WordBook';
+import { openWordBook, WB_NATIVE } from './WordBook';
 
 const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 真实进度关(v34 起与屏上关分离)}
 export const MAX_LEVEL = 7614;            // 7614 词全表(v177 语料序重排: 语料段 4926=存量 3543+插入新词 1383(带 new 旗标补课)+尾段存量 2688; 220 sight + 95 Dolch名词 + 646 A1 + 706 A2 + 图解扩词 4564 + 语料序扩词 1383)
@@ -744,7 +744,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}; v182 起兼作选关红钮「没玩过」真源(零遍数=红)
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 210;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v210=词图书主体满页放大(去外框白卡, 图 430/单词 88/释义例句 36 号满宽直铺米黄底, 进度信息挪顶栏, 词间进度条改浮动胶囊, 详见 WordBook.ts 头注)
+const MG_VER = 211;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v211=听书入口仅 iOS 壳开放(微信/H5 全隐)+壳 v3.6 例句没读完就翻页根治+词图书文字再放大(详见 WordBook.ts 头注)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -1318,7 +1318,7 @@ export class FlipDemo {
             this.gestSym.active = false;
             this.gestBtn.active = GestureCtl.supported();   // v162 仅 H5(微信端自动隐)
             this.wbSym.active = false;
-            this.wbBtn.active = true;   // v197 词书钮侧栏档恒显(不依赖体感支持)
+            this.wbBtn.active = WB_NATIVE;   // v211 词书仅 iOS 壳开放(微信/H5 全隐)
             this.placeSideBtns();
             this.placeLevelBtns();
             this.verLabN.setPosition(W / 2 - 70, -605, 0);
@@ -1371,8 +1371,8 @@ export class FlipDemo {
             // v163 竖屏也支持体感(用户需求): 𓀠 入口显示+识别不中断, 视频盒
             // 切竖屏摆位(之前竖屏=自动停, v163 起只有窄横屏停)
             this.gestSym.active = GestureCtl.supported();
-            // v197 竖屏 ♫ 词书入口恒显(不依赖体感支持, 体感钮隐时补位行尾)
-            this.wbSym.active = true;
+            // v197 竖屏词书入口; v211 仅 iOS 壳开放(微信/H5 全隐)
+            this.wbSym.active = WB_NATIVE;
             this.wbBtn.active = false;
         }
         if (GestureCtl.get().running) GestureCtl.get().setMode(this.gestMode());
@@ -2495,8 +2495,9 @@ export class FlipDemo {
         const g = this.progColGeom(Math.max(n, 2));
         const byy = Math.max(g.botY - 46 - 48, -570);
         // v209 行1=选关+词书双钮(↻ 删除后词书从第二行升到行1右位), 行2=
-        // 体感(H5-only 独占列心), 钳底缘不沉出屏
-        this.sidePick.setPosition(g.colX - 97, byy, 0);
+        // 体感(H5-only 独占列心), 钳底缘不沉出屏; v211 词书钮微信/H5 全隐
+        // 时选关钮独占列心
+        this.sidePick.setPosition(this.wbBtn.active ? g.colX - 97 : g.colX, byy, 0);
         this.wbBtn.setPosition(g.colX + 97, byy, 0);
         const gey = Math.max(byy - 110, -586);
         this.gestBtn.setPosition(g.colX, gey, 0);

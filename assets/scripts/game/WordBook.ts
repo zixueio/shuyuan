@@ -49,6 +49,13 @@
  * 满宽 660 盒/中文释义与翻译 28 号, 进度信息挪 chrome 顶栏中央(随菜单显
  * 隐); 词间进度条改浮动半透明胶囊(v210 内容满页后底部无固定空条带, 以
  * overlay 叠在翻译行下缘与底条之间)。
+ * v211(2026-12-31) 三项(用户「小游戏只在 IOS 端口有听书功能, 微信小游戏不
+ * 配置」「例句没有读完就翻页了, 需要全部读完再翻页」「朗读页文字继续放大
+ * 尽量占全页面」): ①入口门控 WB_NATIVE——微信/H5 全隐, 仅 iOS 壳开放;
+ * ②翻页根治在壳 WordBookPlayer v3.6(utterance 身份守卫+秒回候选取尽改
+ * 系统兜底声重读不跳句+看门先查真实发声+中断态不推进, 详见壳头注), JS
+ * 零改动; ③文字再放大: 图 380(腾空间)/单词 100 号/释义例句 40 号满宽
+ * 680 盒/中文 32 号(行距 50/40)。
  */
 import { Node, Label, Graphics, Color, UITransform, view, AudioClip, Tween,
          UIOpacity, tween, Sprite } from 'cc';
@@ -81,6 +88,9 @@ const CAT_PER = 9;                   // 目录面板每页词数(分页选词)
 const NATIVE = typeof window !== 'undefined' && !!(window as any).webkit
     && !!(window as any).webkit.messageHandlers
     && !!(window as any).webkit.messageHandlers.wbPlay;
+/** v211: 听书功能仅 iOS 壳开放(用户「小游戏只在 IOS 端口有听书功能, 微信
+ *  小游戏不配置」)——入口显隐与 FlipDemo 共用此判定, 微信/H5 全隐 */
+export const WB_NATIVE = NATIVE;
 
 /* ---------- 模块级单例状态(一次一页, 关页全清) ---------- */
 let ov: Node | null = null;          // 页面根(非 null=展示中)
@@ -342,46 +352,46 @@ function buildPage(parent: Node): void {
         barBtn(bar, 250, 'speed', '♪', cycleRate);
     }
 
-    // 词内容直铺页面(v210 用户「不要外面的框, 主体文字图片全部放大, 页面
-    // 尽量用满」): 去掉 620 白卡外框, 图 430/单词 88 号/释义例句 36 号满宽
-    // 660 盒直铺米黄底; 进度信息挪 chrome 顶栏中央(随菜单显隐)
+    // 词内容直铺页面(v210 去外框直铺米黄底; v211 用户「朗读页文字继续放大
+    // 尽量占全页面」再放大一档): 图 380/单词 100 号/释义例句 40 号满宽 680
+    // 盒/中文 32 号; 进度信息 chrome 顶栏中央(随菜单显隐)
     imgBox = uiNode('wbimg');
-    imgBox.addComponent(UITransform).setContentSize(430, 430);
-    imgBox.setPosition(0, 345, 0);
+    imgBox.addComponent(UITransform).setContentSize(380, 380);
+    imgBox.setPosition(0, 352, 0);
     ov.addChild(imgBox);
-    const wordN = label('', 88, C.en, true);
-    wordN.setPosition(0, 40, 0);
+    const wordN = label('', 100, C.en, true);
+    wordN.setPosition(0, 42, 0);
     ov.addChild(wordN);
     wordLab = wordN.getComponent(Label);
     wordN.on(Node.EventType.TOUCH_END, () => replayWord());
-    const defN = label('', 36, C.ink);
-    defN.getComponent(UITransform)!.setContentSize(660, 104);
+    const defN = label('', 40, C.ink);
+    defN.getComponent(UITransform)!.setContentSize(680, 112);
     defLab = defN.getComponent(Label);
     defLab!.overflow = (Label as any).Overflow.SHRINK;
-    defLab!.lineHeight = 46;   // 多行释义行距(v202「行间距优化」放大版)
-    defN.setPosition(0, -92, 0);
+    defLab!.lineHeight = 50;   // 多行释义行距(v202「行间距优化」放大版)
+    defN.setPosition(0, -112, 0);
     ov.addChild(defN);
     defN.on(Node.EventType.TOUCH_END, () => replayDef());
-    const cnN = label('', 28, C.ink2);
-    cnN.getComponent(UITransform)!.setContentSize(660, 40);
+    const cnN = label('', 32, C.ink2);
+    cnN.getComponent(UITransform)!.setContentSize(680, 44);
     cnLab = cnN.getComponent(Label);
     cnLab!.overflow = (Label as any).Overflow.SHRINK;
-    cnN.setPosition(0, -198, 0);
+    cnN.setPosition(0, -236, 0);
     ov.addChild(cnN);
-    const encN = label('', 36, C.ink);
-    encN.getComponent(UITransform)!.setContentSize(660, 104);
+    const encN = label('', 40, C.ink);
+    encN.getComponent(UITransform)!.setContentSize(680, 112);
     encLab = encN.getComponent(Label);
     encLab!.overflow = (Label as any).Overflow.SHRINK;
-    encLab!.lineHeight = 46;   // 例句行距同释义
-    encN.setPosition(0, -308, 0);
+    encLab!.lineHeight = 50;   // 例句行距同释义
+    encN.setPosition(0, -352, 0);
     ov.addChild(encN);
     encN.on(Node.EventType.TOUCH_END, () => replayEnc());
-    const encnN = label('', 28, C.ink2);
-    encnN.getComponent(UITransform)!.setContentSize(660, 88);
+    const encnN = label('', 32, C.ink2);
+    encnN.getComponent(UITransform)!.setContentSize(680, 84);
     encnLab = encnN.getComponent(Label);
     encnLab!.overflow = (Label as any).Overflow.SHRINK;
-    encnLab!.lineHeight = 36;
-    encnN.setPosition(0, -420, 0);
+    encnLab!.lineHeight = 40;
+    encnN.setPosition(0, -456, 0);
     ov.addChild(encnN);
     const progN = label('', 22, C.ink2);
     progN.setPosition(0, 566, 0);
@@ -634,23 +644,23 @@ function renderWord(): void {
     if (imgBox) {
         for (const c of imgBox.children.slice()) c.destroy();
         const ring = uiNode('ring');
-        ring.addComponent(UITransform).setContentSize(430, 430);
+        ring.addComponent(UITransform).setContentSize(380, 380);
         const gg = ring.addComponent(Graphics);
         gg.fillColor = C.band;
-        gg.circle(0, 0, 210);
+        gg.circle(0, 0, 185);
         gg.fill();
         gg.strokeColor = C.cardLine;
         gg.lineWidth = 5;
-        gg.circle(0, 0, 210);
+        gg.circle(0, 0, 185);
         gg.stroke();
-        const rq = label('♫', 76, C.ink2);
+        const rq = label('♫', 66, C.ink2);
         ring.addChild(rq);
         imgBox.addChild(ring);
         if (w.art) {
             const n = loadSprite(sightImgUrl(w.art, 768), (nn) => {
                 if (nn && ring.isValid) ring.destroy();
             });
-            n.getComponent(UITransform)!.setContentSize(430, 430);
+            n.getComponent(UITransform)!.setContentSize(380, 380);
             imgBox.addChild(n);
         }
     }
