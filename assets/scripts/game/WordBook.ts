@@ -42,6 +42,13 @@
  * check-small 确认钮, 倒计时小字挂定时钮下); iOS 本机合成端保留语速钮
  * (speed 图标循环切档, v202 特性不下线)。上一词/下一词钮随极简撤除(目录
  * +进度条覆盖跳词能力)。
+ *
+ * v210(2026-12-31) 主体满页放大(用户「主体页面把文字图片等全部放大, 不要
+ * 外面的框, 尽量使用页面把文字图片放大」「把页面尽量用满」): 拆掉 620 白卡
+ * 外框, 内容直铺米黄底——图 430px(768 变体)/单词 88 号/英文释义与例句 36 号
+ * 满宽 660 盒/中文释义与翻译 28 号, 进度信息挪 chrome 顶栏中央(随菜单显
+ * 隐); 词间进度条改浮动半透明胶囊(v210 内容满页后底部无固定空条带, 以
+ * overlay 叠在翻译行下缘与底条之间)。
  */
 import { Node, Label, Graphics, Color, UITransform, view, AudioClip, Tween,
          UIOpacity, tween, Sprite } from 'cc';
@@ -335,58 +342,66 @@ function buildPage(parent: Node): void {
         barBtn(bar, 250, 'speed', '♪', cycleRate);
     }
 
-    // 词卡(每词一页 EPUB 布局: 图/单词/英文释义/中文释义/例句/翻译)
-    const card = panel(620, 780, C.card, 28, true);
-    card.setPosition(0, 10, 0);
-    ov.addChild(card);
+    // 词内容直铺页面(v210 用户「不要外面的框, 主体文字图片全部放大, 页面
+    // 尽量用满」): 去掉 620 白卡外框, 图 430/单词 88 号/释义例句 36 号满宽
+    // 660 盒直铺米黄底; 进度信息挪 chrome 顶栏中央(随菜单显隐)
     imgBox = uiNode('wbimg');
-    imgBox.addComponent(UITransform).setContentSize(260, 260);
-    imgBox.setPosition(0, 255, 0);
-    card.addChild(imgBox);
-    const wordN = label('', 52, C.en, true);
-    wordN.setPosition(0, -5, 0);
-    card.addChild(wordN);
+    imgBox.addComponent(UITransform).setContentSize(430, 430);
+    imgBox.setPosition(0, 345, 0);
+    ov.addChild(imgBox);
+    const wordN = label('', 88, C.en, true);
+    wordN.setPosition(0, 40, 0);
+    ov.addChild(wordN);
     wordLab = wordN.getComponent(Label);
     wordN.on(Node.EventType.TOUCH_END, () => replayWord());
-    const defN = label('', 26, C.ink);
-    defN.getComponent(UITransform)!.setContentSize(540, 84);
+    const defN = label('', 36, C.ink);
+    defN.getComponent(UITransform)!.setContentSize(660, 104);
     defLab = defN.getComponent(Label);
     defLab!.overflow = (Label as any).Overflow.SHRINK;
-    defLab!.lineHeight = 38;   // 多行释义行距放大(用户「行间距优化」)
-    defN.setPosition(0, -85, 0);
-    card.addChild(defN);
+    defLab!.lineHeight = 46;   // 多行释义行距(v202「行间距优化」放大版)
+    defN.setPosition(0, -92, 0);
+    ov.addChild(defN);
     defN.on(Node.EventType.TOUCH_END, () => replayDef());
-    const cnN = label('', 22, C.ink2);
-    cnN.getComponent(UITransform)!.setContentSize(540, 34);
+    const cnN = label('', 28, C.ink2);
+    cnN.getComponent(UITransform)!.setContentSize(660, 40);
     cnLab = cnN.getComponent(Label);
     cnLab!.overflow = (Label as any).Overflow.SHRINK;
-    cnN.setPosition(0, -160, 0);
-    card.addChild(cnN);
-    const encN = label('', 26, C.ink);
-    encN.getComponent(UITransform)!.setContentSize(540, 84);
+    cnN.setPosition(0, -198, 0);
+    ov.addChild(cnN);
+    const encN = label('', 36, C.ink);
+    encN.getComponent(UITransform)!.setContentSize(660, 104);
     encLab = encN.getComponent(Label);
     encLab!.overflow = (Label as any).Overflow.SHRINK;
-    encLab!.lineHeight = 38;   // 例句行距同释义
-    encN.setPosition(0, -235, 0);
-    card.addChild(encN);
+    encLab!.lineHeight = 46;   // 例句行距同释义
+    encN.setPosition(0, -308, 0);
+    ov.addChild(encN);
     encN.on(Node.EventType.TOUCH_END, () => replayEnc());
-    const encnN = label('', 22, C.ink2);
-    encnN.getComponent(UITransform)!.setContentSize(540, 60);
+    const encnN = label('', 28, C.ink2);
+    encnN.getComponent(UITransform)!.setContentSize(660, 88);
     encnLab = encnN.getComponent(Label);
     encnLab!.overflow = (Label as any).Overflow.SHRINK;
-    encnLab!.lineHeight = 30;
-    encnN.setPosition(0, -310, 0);
-    card.addChild(encnN);
+    encnLab!.lineHeight = 36;
+    encnN.setPosition(0, -420, 0);
+    ov.addChild(encnN);
     const progN = label('', 22, C.ink2);
-    progN.setPosition(0, -355, 0);
-    card.addChild(progN);
+    progN.setPosition(0, 566, 0);
+    chrome.addChild(progN);
     progLab = progN.getComponent(Label);
 
     // v202 词间进度条(用户「单词给我一个进度条拖拽」): 拖拽直达任意已读词,
-    // v209 改进度条钮切换显隐(缺省隐, 底条上方), 播放中自动前进滑钮跟随
+    // v209 改进度条钮切换显隐; v210 浮动半透明胶囊形态(v210 内容满页后底部
+    // 无固定空条带, 拖拽条以 overlay 叠在例句翻译行下缘与底条之间)
     seekWrap = uiNode('seekwrap');
-    seekWrap.addComponent(UITransform).setContentSize(560, 56);
-    seekWrap.setPosition(0, -470, 0);
+    seekWrap.addComponent(UITransform).setContentSize(600, 60);
+    const pill = seekWrap.addComponent(Graphics);
+    pill.fillColor = new Color(255, 252, 244, 235);
+    pill.roundRect(-300, -30, 600, 60, 30);
+    pill.fill();
+    pill.strokeColor = C.cardLine;
+    pill.lineWidth = 2;
+    pill.roundRect(-300, -30, 600, 60, 30);
+    pill.stroke();
+    seekWrap.setPosition(0, -480, 0);
     seekWrap.active = false;
     chrome.addChild(seekWrap);   // 挂 chrome: 底条隐时进度条一并隐(v209 家具)
     const seekTrack = uiNode('seektrack');
@@ -619,23 +634,23 @@ function renderWord(): void {
     if (imgBox) {
         for (const c of imgBox.children.slice()) c.destroy();
         const ring = uiNode('ring');
-        ring.addComponent(UITransform).setContentSize(260, 260);
+        ring.addComponent(UITransform).setContentSize(430, 430);
         const gg = ring.addComponent(Graphics);
         gg.fillColor = C.band;
-        gg.circle(0, 0, 125);
+        gg.circle(0, 0, 210);
         gg.fill();
         gg.strokeColor = C.cardLine;
-        gg.lineWidth = 4;
-        gg.circle(0, 0, 125);
+        gg.lineWidth = 5;
+        gg.circle(0, 0, 210);
         gg.stroke();
-        const rq = label('♫', 48, C.ink2);
+        const rq = label('♫', 76, C.ink2);
         ring.addChild(rq);
         imgBox.addChild(ring);
         if (w.art) {
-            const n = loadSprite(sightImgUrl(w.art, 512), (nn) => {
+            const n = loadSprite(sightImgUrl(w.art, 768), (nn) => {
                 if (nn && ring.isValid) ring.destroy();
             });
-            n.getComponent(UITransform)!.setContentSize(260, 260);
+            n.getComponent(UITransform)!.setContentSize(430, 430);
             imgBox.addChild(n);
         }
     }
