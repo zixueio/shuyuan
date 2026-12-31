@@ -90,6 +90,7 @@ let rateIdx = 2;                     // 语速档下标(默认 0.8 倍, 与此�
 let rateLab: Label | null = null;    // 语速钮文案(本机合成专属, H5 隐)
 let seekG: Graphics | null = null;   // 词间进度条 Graphics(拖拽直达任意词)
 let pendingSeek = false;             // 拖动中只更新显示, 松手(TOUCH_END)才下发跳转
+let tickN = 0;                       // 对表计数(每 3s 向原生查一次进度)
 let ver = 0;                         // 打点用主版本(FlipDemo 传入)
 
 /** 取 button() 内嵌文案 Label(第一个子节点即文本) */
@@ -711,6 +712,11 @@ function remainSecs(): number {
 }
 
 function tick(): void {
+    tickN += 1;
+    // 对表(自动纠偏): 每 3s 向原生查当前词, 丢过 word 事件也会被拉回同步
+    if (NATIVE && nativeLoaded && tickN % 3 === 0 && !pendingSeek) {
+        nsend({ cmd: 'pos' });
+    }
     if (deadline <= 0) return;
     const r = remainSecs();
     updateChip();
