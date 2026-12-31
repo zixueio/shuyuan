@@ -17,7 +17,7 @@ import {
     HorizontalTextAlignment, VerticalTextAlignment, resources, Rect, view,
     ImageAsset,
 } from 'cc';
-import { loadLocal, saveLocal, sfxUrl } from '../api/mgapi';
+import { loadLocal, saveLocal, sfxUrl, iconUrl } from '../api/mgapi';
 import { nativeImageLoad } from './Cache';
 
 export const C = {
@@ -168,6 +168,136 @@ export function button(
     drawButtonShape(g, w, h, bg);
     const t = label(text, fontSize, fg, true);
     n.addChild(t);
+    n.on(Node.EventType.TOUCH_START, () => {
+        tween(n).to(0.06, { scale: new Vec3(0.93, 0.93, 1) }).start();
+    });
+    const up = () => {
+        tween(n).to(0.16, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' }).start();
+    };
+    n.on(Node.EventType.TOUCH_CANCEL, up);
+    n.on(Node.EventType.TOUCH_END, () => {
+        up();
+        sfx('click');
+        onTap();
+    });
+    parent.addChild(n);
+    return n;
+}
+
+/* ---------- v209 material-symbols-light 图标件(用户拍板按钮全图标化,
+ *  服务器白色透明底 PNG 按 tint 染色, 离线回落 Unicode 符号保证可点) ---------- */
+
+/** SpriteFrame 按名缓存(同图标多处复用零重复下载/解码; null=已确认失败,
+ *  本会话不再重试直接走回落符号, 冷启动再试) */
+const _iconSf: { [k: string]: SpriteFrame | null | undefined } = {};
+
+function iconFrame(name: string, done: (sf: SpriteFrame | null) => void): void {
+    const hit = _iconSf[name];
+    if (hit !== undefined) { done(hit || null); return; }
+    nativeImageLoad(iconUrl(name), (img: any) => {
+        let sf: SpriteFrame | null = null;
+        if (img) {
+            try {
+                const tex = new Texture2D();
+                tex.image = new ImageAsset(img);
+                sf = new SpriteFrame();
+                sf.texture = tex;
+            } catch (e) { sf = null; }
+        }
+        _iconSf[name] = sf;
+        done(sf);
+    });
+}
+
+/**
+ * 图标节点: 服务器 material-symbols-light 白 PNG 染 tint, 大小=size。
+ * 加载失败且 fallbackGlyph 非空时回落 Unicode 符号文本(离线可点)。
+ * Sprite 挂在返回节点上(换色= getComponent(Sprite)!.color), 名字 'ic'。
+ */
+export function iconSprite(
+    parent: Node, name: string, size: number, tint: Color,
+    fallbackGlyph = '',
+): Node {
+    const n = uiNode('ic');
+    n.addComponent(UITransform).setContentSize(size, size);
+    iconFrame(name, (sf) => {
+        if (!n.isValid) return;
+        if (sf) {
+            const sp = n.addComponent(Sprite);
+            sp.sizeMode = Sprite.SizeMode.CUSTOM;
+            sp.color = tint;
+            sp.spriteFrame = sf;
+        } else if (fallbackGlyph) {
+            const f = label(fallbackGlyph, Math.round(size * 0.82), tint, false);
+            n.addChild(f);
+        }
+    });
+    parent.addChild(n);
+    return n;
+}
+
+/**
+ * 图标按钮: 厚度胶囊(同 button() 伪 3D) + 居中图标 + 按压弹性 + 点击音。
+ * 用户定版「按钮只留符号不显示中文」, 点击符号本身=整钮热区。
+ */
+export function iconButton(
+    parent: Node, w: number, h: number, icon: string,
+    bg: Color, fg: Color, onTap: () => void, iconSize = 44,
+    fallbackGlyph = '',
+): Node {
+    const n = uiNode();
+    const ut = n.addComponent(UITransform);
+    ut.setContentSize(w, h);
+    const g = n.addComponent(Graphics);
+    drawButtonShape(g, w, h, bg);
+    iconSprite(n, icon, iconSize, fg, fallbackGlyph);
+    n.on(Node.EventType.TOUCH_START, () => {
+        tween(n).to(0.06, { scale: new Vec3(0.93, 0.93, 1) }).start();
+    });
+    const up = () => {
+        tween(n).to(0.16, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' }).start();
+    };
+    n.on(Node.EventType.TOUCH_CANCEL, up);
+    n.on(Node.EventType.TOUCH_END, () => {
+        up();
+        sfx('click');
+        onTap();
+    });
+    parent.addChild(n);
+    return n;
+}
+
+/** 伪 3D 厚度圆按钮面(circleButton/解锁重绘共用): 深色厚度层下凸 4px +
+ *  主面 + 描边 */
+export function drawCircleShape(g: Graphics, r: number, base: Color): void {
+    g.clear();
+    g.fillColor = shade(base, 0.62);
+    g.circle(0, -4, r);
+    g.fill();
+    g.fillColor = base;
+    g.circle(0, 0, r);
+    g.fill();
+    g.strokeColor = shade(base, 0.55);
+    g.lineWidth = 2.5;
+    g.circle(0, 0, r - 1);
+    g.stroke();
+}
+
+/**
+ * 圆形图标按钮(过关双钮/词图书播放钮形态): 伪 3D 厚度圆 + 居中图标。
+ * r=半径, 图标盒=iconSize(缺省 r)。
+ */
+export function circleButton(
+    parent: Node, r: number, icon: string,
+    bg: Color, fg: Color, onTap: () => void,
+    iconSize = 0, fallbackGlyph = '',
+): Node {
+    const d = r * 2;
+    const n = uiNode();
+    n.addComponent(UITransform).setContentSize(d, d);
+    const g = n.addComponent(Graphics);
+    drawCircleShape(g, r, bg);
+    iconSprite(n, icon, iconSize || r, fg, fallbackGlyph);
     n.on(Node.EventType.TOUCH_START, () => {
         tween(n).to(0.06, { scale: new Vec3(0.93, 0.93, 1) }).start();
     });

@@ -27,14 +27,14 @@
 import { Node, Vec3, Vec2, Label, Color, UITransform, Graphics, Sprite,
          SpriteFrame, Texture2D, ImageAsset, UIOpacity, Mask, tween, view } from 'cc';
 import {
-    C, uiNode, label, fillRect, panel, button, burst, popIn, pulse, sfx,
-    loadAudio, cardsNow, maskW,
+    C, uiNode, label, fillRect, panel, burst, popIn, pulse, sfx,
+    loadAudio, cardsNow, maskW, circleButton,
 } from './Theme';
 import { FlipWord, dispWord } from './FlipCard';
 import { cachedImageSrc, warmImage, nativeImageLoad } from './Cache';
 import { audioUrl, sightImgUrl, mgReport } from '../api/mgapi';
 
-const MG_VER_SLICE = 208;   // 切水果侧埋点版本(随主线 bump 保角标可观察; v208=重力感应自动横竖屏跟随)
+const MG_VER_SLICE = 209;   // 切水果侧埋点版本(随主线 bump 保角标可观察; v209=结算钮图标化跟随)
 const FRUIT_N = 12;         // 每局果实数
 const TOSS_MS = 1150;       // 抛掷间隔(±150ms 抖动)
 const SIZE = 116;           // 果实图框边长(contain-fit)
@@ -566,13 +566,15 @@ export class FruitSlice {
         const sub = label(msg, 28, C.ink2, false);
         sub.setPosition(0, -30, 0);
         card.addChild(sub);
-        button(card, 210, 76, '🔁 再玩一次', C.green, C.card,
-            () => this.beginRound(), 28).setPosition(-120, -122, 0);
+        // v209 图标化(用户「按钮不显示中文, 用 material-symbols-light 符号」):
+        // 再玩一次=replay 绿圆钮 / 右钮=play-arrow-rounded 绿圆钮
+        circleButton(card, 44, 'replay', C.green, C.card,
+            () => this.beginRound(), 44, '⟲').setPosition(-120, -122, 0);
         // v170 右钮改「▷ 玩下一关」(用户「右边的按钮应该是对应的翻卡牌
         // 游戏的下一关, 而不是返回」)——走 onNext=FlipDemo.advance() 与
         // ⚔ 对战退出同款(下一关+存档+开局); ✕ 关闭仍是纯返回不进位
-        button(card, 210, 76, '▷ 玩下一关', C.green, C.card,
-            () => this.exit(true), 28).setPosition(120, -122, 0);
+        circleButton(card, 44, 'play-arrow-rounded', C.green, C.card,
+            () => this.exit(true), 44, '▷').setPosition(120, -122, 0);
         popIn(card, 0, 0.3);
         this.page!.addChild(ov);
     }

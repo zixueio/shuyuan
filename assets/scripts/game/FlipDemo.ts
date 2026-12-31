@@ -703,17 +703,25 @@
  * MotionOrient.swift 滞回后调 window.__wbOrient('landscape'|'portrait') 报
  * 变化态)。判定=重力面内两轴分量: 进入 0.65g 且压倒对方轴 1.25 倍, 斜 45°/
  * 平放不出候选, 候选驻留 1.2s 才上报(翻转过程不误切), 同态幂等。切换走
- * onLandToggle 抽出的公共体 setLandState(记忆+全量重排+体感跟随, 手动/
- * 重力共用); 手动 ↻ 切换后 suspend(30s) 重力不夺权(不与手动打架), 重力
- * 切换短 Toast 无声效。↻ 按钮/侧栏大钮/PC 行为零变化(手动兜底全平台保留,
- * PC 无重力源 supported()=false 不启用)。MG_VER 207→208。
+ * onLandToggle 抽出的公共体 setLandState(记忆+全量重排+体感跟随); 手动
+ * ↻ 切换后 suspend(30s) 重力不夺权(不与手动打架), 重力切换短 Toast 无声效。
+ * MG_VER 207→208。
+ * v209(2026-12-31): 按钮 material-symbols-light 图标化(用户「按钮调整成
+ * 以下符号, 点击符号进行选择, 不显示中文」: 听书=media-output/再玩一次=
+ * replay/玩下一关=play-arrow-rounded/返回选关=arrow-back-2/动作识别=
+ * accessibility-new, 服务器白色 PNG Theme.iconSprite 染色+离线回落原符号);
+ * 手动 ↻ 旋转钮整体删除(用户「中立识别已经实现, 手机端重力识别 PC 端
+ * 放大窗口识别」——v208 重力链+宽窗自动横屏已在, onLandToggle 随钮退役,
+ * setLandState 只剩重力入口); 词图书页极简重构见 WordBook.ts。
+ * MG_VER 208→209。
  */
 import { Node, Vec3, Label, Color, UITransform, Graphics, Sprite, SpriteFrame,
          Texture2D, ImageAsset, assetManager, AudioClip, UIOpacity, tween,
          view } from 'cc';
 import { C, uiNode, label, burst, button, getCards, sfx, cardsAttempts,
          cardsNow, panel, fillRect, loadAudio, drawButtonShape, pulse,
-         popIn, floatUp, coinFly, maskW, landState } from './Theme';
+         popIn, floatUp, coinFly, maskW, landState, drawCircleShape,
+         iconSprite, iconButton, circleButton } from './Theme';
 import { FlipCard, FlipWord, dispWord } from './FlipCard';
 import { Battle } from './Battle';
 import { FruitSlice } from './FruitSlice';
@@ -736,7 +744,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}; v182 起兼作选关红钮「没玩过」真源(零遍数=红)
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 208;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v208=重力感应自动横竖屏(手机端横竖持稳定 1.2s 自动切换, 手动 ↻ 后暂停 30s; 微信加速度计/H5 deviceorientation/iOS 壳 CoreMotion 桥三源)
+const MG_VER = 209;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v209=按钮 material-symbols-light 图标化+删除手动 ↻ 旋转钮(重力/宽窗自动)+词图书页极简重构(点击屏幕唤出菜单, 详见 WordBook.ts 头注)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -876,13 +884,11 @@ export class FlipDemo {
     private readonly pickBtn: Node;         // v34 右下角「选关回玩」常驻按钮
     private readonly levelNode: Node;       // v149 侧栏档关卡大标题(第 N 关, 左列行1)
     private readonly verLabN: Node;         // v60 版本角标(横屏跟随屏幕右下角)
-    private readonly landBtn: Node;         // v139 横屏手动切换钮(v140 改 🔄 图标钮)
-    private readonly sidePick: Node;        // v159 侧栏档「◁ 选关」大钮(右列进度条下方)
-    private readonly sideLand: Node;        // v159 侧栏档「↻ 竖屏」大钮(与 sidePick 并排)
-    private readonly gestBtn: Node;         // v162 H5 体感「动作」钮(侧栏档双胶囊下第二行)
-    private readonly gestSym: Node;         // v163 H5 竖屏体感𓀠入口(裸符号行 ◁↻ 并排)
-    private readonly wbBtn: Node;           // v197 侧栏档「♫ 词书」钮(动作胶囊右邻, 词图书朗读页入口)
-    private readonly wbSym: Node;           // v197 竖屏 ♫ 裸符号(◁↻𓀠 行右延一位)
+    private readonly sidePick: Node;        // v159 侧栏档选关大钮(右列进度条下方; v209 图标化)
+    private readonly gestBtn: Node;         // v162 H5 体感钮(侧栏档第二行; v209 图标化)
+    private readonly gestSym: Node;         // v163 H5 竖屏体感入口(v209 图标化, ◁♫ 行中位)
+    private readonly wbBtn: Node;           // v197 侧栏档词书钮(v209 图标化, 选关钮右邻)
+    private readonly wbSym: Node;           // v197 竖屏词书入口(v209 图标化, ◁𓀠 行右位)
     private landCur = false;                // v138 当前横屏态(手动选择优先+宽屏兜底)
     private rotCur = false;                 // v143 当前旋转横屏态(仅手机: root 已转 90°+缩放)
     private readonly pcCur: boolean;        // v143 平台缓存(PC=windows/mac/桌面浏览器, 永不旋转)
@@ -939,8 +945,8 @@ export class FlipDemo {
     private pickerStatLabs: Node[] | null = null;   // v187 选关层三行(今日/本周/本月, hidePicker 清)
     private encOv: Node | null = null;      // v65 过关鼓励卡覆盖层(非 null=展示中)
     private encSeq = 0;                     // v65 鼓励卡播放代际: 拆卡++, 未决回调作废
-    private encGo: Node | null = null;      // v65 「听完再走」按钮(解锁前灰锁)
-    private encGoLab: Label | null = null;  // v65 按钮文案 Label(解锁换字换色)
+    private encGo: Node | null = null;      // v65 「听完再走」按钮(解锁前灰锁; v209 图标化)
+    private encGoIcon: Node | null = null;  // v209 下一关钮图标节点(解锁 ink2→白)
     private encGoReady = false;             // v65 中文翻译播完才 true, 下一关放行
     private encGoTimer: any = null;         // v65 解锁定时(时长+余量; 拆卡即清)
     private wrongCnt = 0;                   // v98 本关错配次数(过关页正确率统计)
@@ -1017,34 +1023,31 @@ export class FlipDemo {
         this.bannerLab.overflow = Label.Overflow.SHRINK; // 长横幅限宽防出屏
         this.banner.getComponent(UITransform)!.setContentSize(680, 60);
 
-        this.next = button(
-            root, 250, 76, '玩下一关', C.green, C.card, () => this.advance(), 30,
+        // v209 图标化(用户「按钮调整成 material-symbols-light 符号, 点击符号
+        // 进行选择, 不显示中文」): 圆形图标钮, 玩下一关=play-arrow-rounded
+        // 绿底/再玩一次=replay 素底; ±140 右左手位与 y=-548 不变(v62/68/69/53)
+        this.next = circleButton(
+            root, 50, 'play-arrow-rounded', C.green, C.card,
+            () => this.advance(), 50, '▷',
         );
-        // v62: 下一关挪右手位(用户要求过关后直接连下一关, 右手拇指惯性位);
-        // v68: 300@±170→270@±150 收窄内移(距屏边 40→75 不再贴边);
-        // v69: 尺寸样式对齐关前新词卡按钮 250x76/号30(用户要求保持一致),
-        // ±140 距屏边 95px, y=-548 保住 v53「列表不碰按钮顶缘 -510」约束
         this.next.setPosition(140, -548, 0);
         this.next.active = false;
 
-        this.again = button(
-            root, 250, 76, '⟲ 再玩一次', C.btnSoft, C.ink, () => this.reset(), 30,
+        this.again = circleButton(
+            root, 50, 'replay', C.btnSoft, C.ink, () => this.reset(), 50, '⟲',
         );
         this.again.setPosition(-140, -548, 0);
         this.again.active = false;
 
         // v43 选关回玩入口: 挪到左上角(原右下角压着「再玩一次」易误触);
-        // v146 改裸符号 ↩(28px=⚔/✨ 同号, 无底板只点符号); v152 换 ←(U+2190)
-        // ——↩ 在 emoji-data 表内, iOS 文本栈默认给彩色 emoji 呈现与 PC 不一致;
-        // v153 用户选型定版 ◁(U+25C3 空心左三角, 与 ▷ 镜像成对)。
-        // ↻ 与它并排(见下方 landBtn), 已过关(prog>=2)才显示
-        this.pickBtn = label('◁', 28, C.ink, false);
+        // v146~v153 逐代换裸符号定版 ◁; v209 换 material-symbols-light
+        // arrow-back-2 图标(离线回落 ◁), 已过关(prog>=2)才显示
+        this.pickBtn = iconSprite(this.root, 'arrow-back-2', 40, C.ink, '◁');
         this.pickBtn.on(Node.EventType.TOUCH_END, () => {
             sfx('click');
             this.showLevelPicker();
         });
         this.pickBtn.setPosition(-250, 575, 0);
-        this.root.addChild(this.pickBtn);
         this.pickBtn.active = this.prog >= 2;
 
         // v187 常驻游玩计数行: 期间通关的不同关数(同关多次算一关), 服务端
@@ -1108,66 +1111,47 @@ export class FlipDemo {
             }
         }, 1500);
 
-        // v145 横竖屏切换钮改裸符号(用户「只保留符号不要周边按钮」, 与
-        // ⚔/✨ 入口定版同款: 无底板无边框只点符号本身), 左下角与右下角
-        // 版本角标对称; 点击在竖屏⇄横屏间切换并记忆(见 onLandToggle)
-        this.landBtn = label('↻', 28, C.ink, false);
-        this.landBtn.on(Node.EventType.TOUCH_END, () => this.onLandToggle());
-        this.landBtn.setPosition(-255, -605, 0);
-        this.root.addChild(this.landBtn);
-
-        // v159 侧栏档大钮(◁ 选关 / ↻ 竖屏): 旋转横屏下 28px 裸符号实际渲染
-        // 仅 ~9pt 且物理位随 root -90° 旋转落进系统状态栏角(用户「两个按钮
-        // 尺寸太小了, 放到单词进度条下面, 放大按钮尺寸方便点选」)——侧栏档
-        // 显示这两个胶囊钮于右列单词进度条下方并排, 竖屏/窄横屏仍用裸符号
-        // (applyLandFrame 按档切换显隐, 裸符号位置与门控不动)
-        this.sidePick = button(this.root, 170, 96, '◁ 选关', C.btnSoft, C.ink,
-            () => this.showLevelPicker(), 30);
+        // v145~v159 侧栏档大钮: 旋转横屏下 28px 裸符号实际渲染仅 ~9pt 且
+        // 物理位随 root -90° 旋转落进系统状态栏角——侧栏档显示胶囊钮于右列
+        // 单词进度条下方。v209: ↻ 竖屏钮整体删除(用户「中立识别已实现, 删除
+        // 旋转屏幕按钮, 手机端重力识别 PC 端放大窗口识别」, v208 重力链在);
+        // 选关钮图标化 arrow-back-2, 词书钮同排右邻(placeSideBtns 落位)
+        this.sidePick = iconButton(this.root, 170, 96, 'arrow-back-2',
+            C.btnSoft, C.ink, () => this.showLevelPicker(), 48, '◁');
         this.sidePick.setPosition(0, 0, 0);
         this.sidePick.active = false;
-        this.sideLand = button(this.root, 170, 96, '↻ 竖屏', C.btnSoft, C.ink,
-            () => this.onLandToggle(), 30);
-        this.sideLand.setPosition(0, 0, 0);
-        this.sideLand.active = false;
 
-        // v162 H5 体感开关钮(仅侧栏档, 双胶囊下第二行): 前置摄像头动作识别
-        // 触发数字键 123456(判定/映射与 Windows gesture_keys 版一致), 微信端
-        // GestureCtl.supported()=false 自动隐藏
-        this.gestBtn = button(this.root, 170, 96, '动作', C.btnSoft, C.ink,
-            () => this.onGestureToggle(), 30);
+        // v162 H5 体感开关钮(侧栏档第二行): 前置摄像头动作识别触发数字键
+        // 123456(判定/映射与 Windows gesture_keys 版一致), 微信端
+        // GestureCtl.supported()=false 自动隐藏; v209 图标化 accessibility-new
+        this.gestBtn = iconButton(this.root, 170, 96, 'accessibility-new',
+            C.btnSoft, C.ink, () => this.onGestureToggle(), 48, '𓀠');
         this.gestBtn.setPosition(0, 0, 0);
         this.gestBtn.active = false;
 
-        // v163 竖屏体感入口(用户指定 𓀠 符号): 与 ◁/↻ 同款 28px 裸符号
-        // 排成一行(中心距 50), 表外码位=单色文本渲染无 emoji 强迫
-        // v196 视觉对齐(用户「人体识别按钮要和上一关、旋转屏幕按钮保持
-        // 等距和对齐」): 圣书体字形填满 em 框, 同字号下渲染比几何符号
-        // ◁/↻ 高 ~35% 且视觉中心偏上(iOS 截图实测)——节点缩放 0.75 拉
-        // 平视觉尺寸 + y 下移 3px 对齐三符号中线; 中心距不变
-        this.gestSym = label('𓀠', 28, C.ink, false);
-        this.gestSym.setScale(0.75, 0.75, 1);
+        // v163 竖屏体感入口(用户指定 𓀠, v196 缩放对齐过); v209 换
+        // material-symbols-light accessibility-new 图标(回落 𓀠), 竖屏行
+        // ◁(-250)𓀠→图标(-190)♫→图标(-130) 中心距 60(↻ 删除后重排)
+        this.gestSym = iconSprite(this.root, 'accessibility-new', 38, C.ink, '𓀠');
         this.gestSym.on(Node.EventType.TOUCH_END, () => this.onGestureToggle());
-        this.gestSym.setPosition(-150, 572, 0);
-        this.root.addChild(this.gestSym);
+        this.gestSym.setPosition(-190, 575, 0);
         this.gestSym.active = false;
 
-        // v197 词图书入口(用户「在体感按钮右边新增一个♫按钮」): 竖屏=裸
-        // 符号行 ◁(-250)↻(-200)𓀠(-150) 右延一位 ♫(-100) 中心距 50 不变;
-        // 侧栏档=「动作」胶囊右邻同规格「♫ 词书」胶囊(placeSideBtns 摆
-        // colX+97 与双钮列对齐)。显隐归 applyLandFrame 三档。
-        this.wbSym = label('♫', 28, C.ink, false);
+        // v197 词图书入口(用户「在体感按钮右边新增一个♫按钮」); v209 换
+        // media-output 图标(用户指定「听书按钮」, 回落 ♫); 侧栏档=选关钮
+        // 右邻同排胶囊(placeSideBtns 摆 colX+97)。显隐归 applyLandFrame 三档。
+        this.wbSym = iconSprite(this.root, 'media-output', 38, C.ink, '♫');
         this.wbSym.on(Node.EventType.TOUCH_END, () => this.onOpenWordBook());
-        this.wbSym.setPosition(-100, 575, 0);
-        this.root.addChild(this.wbSym);
+        this.wbSym.setPosition(-130, 575, 0);
         this.wbSym.active = false;
-        this.wbBtn = button(this.root, 170, 96, '♫ 词书', C.btnSoft, C.ink,
-            () => this.onOpenWordBook(), 30);
+        this.wbBtn = iconButton(this.root, 170, 96, 'media-output',
+            C.btnSoft, C.ink, () => this.onOpenWordBook(), 48, '♫');
         this.wbBtn.setPosition(0, 0, 0);
         this.wbBtn.active = false;
 
         // v208 重力感应自动横竖屏(手机端): 物理横持稳定 1.2s 自动切横屏、
-        // 竖持回竖屏; 手动 ↻ 后暂停 30s 不与重力打架; PC 无重力源不启用,
-        // ↻ 按钮全平台保留(手动兜底)
+        // 竖持回竖屏; v209 手动 ↻ 按钮删除, 重力是手机唯一切换源, PC 走
+        // 宽窗自动横屏(v141/192 链路, 无重力源不启用)
         if (!this.pcCur && GravityOrient.supported()) {
             GravityOrient.get().start((land: boolean) => this.onGravityOrient(land));
         }
@@ -1238,8 +1222,8 @@ export class FlipDemo {
         landState.effW = this.landVisW();
     }
 
-    /** v208 公共切换体(手动 ↻ / 重力感应共用): 记忆+全量重排+体感模式
-     *  跟随; 反馈(音效/Toast)由调用方自定。 */
+    /** v208 公共切换体(重力感应专用; v209 手动 ↻ 删除后唯一入口):
+     *  记忆+全量重排+体感模式跟随。 */
     private setLandState(goingLand: boolean): void {
         this.landPref = goingLand ? 1 : 0;
         saveLocal(LAND_KEY, { on: this.landPref });
@@ -1249,24 +1233,6 @@ export class FlipDemo {
         this.applyLandFrame();
         this.rebuildProgList();
         if (GestureCtl.get().running) GestureCtl.get().setMode(this.gestMode());
-    }
-
-    /** v142 切换钮(🔄): 任何窗口宽度都可切, 画面始终正立只换布局——
-     *  宽窗口=侧栏大卡阵, 窄窗口=紧凑横排(卡阵居中放大+进度回底部),
-     *  竖屏=原版。存档+全量重排(不洗牌保进度)。 */
-    private onLandToggle(): void {
-        sfx('click');   // v145 裸符号不带 button 自带音, 手动补
-        const visW = view.getVisibleSize().width;
-        const goingLand = !this.landEff();
-        GravityOrient.get().suspend(30);   // v208 手动切换 30s 内重力不夺权
-        this.setLandState(goingLand);
-        if (!goingLand && visW > LAND_MIN_W) {
-            Toast.show('宽屏已自动横屏; 竖屏选择会在窄窗口生效', C.goldDark);
-            return;
-        }
-        Toast.show(goingLand
-            ? (this.rotCur ? '已旋转到横屏, 横着拿设备即可' : '已切换横屏模式')
-            : '已切换竖屏模式', C.green);
     }
 
     /** v208 重力上报(手机端物理横竖持): 同态幂等, 与当前布局态一致则零
@@ -1348,9 +1314,7 @@ export class FlipDemo {
             // rebuildProgList 同源走 progColGeom/placeSideBtns):
             // 裸符号 28px 旋转横屏 ~9pt 点不中且物理位落系统状态栏角
             this.pickBtn.active = false;
-            this.landBtn.active = false;
             this.sidePick.active = this.prog >= 2;
-            this.sideLand.active = true;
             this.gestSym.active = false;
             this.gestBtn.active = GestureCtl.supported();   // v162 仅 H5(微信端自动隐)
             this.wbSym.active = false;
@@ -1369,11 +1333,8 @@ export class FlipDemo {
             this.next.active = false;
             this.again.active = false;
             this.sidePick.active = false;
-            this.sideLand.active = false;
             this.pickBtn.active = false;
             this.verLabN.setPosition(W / 2 - 70, -605, 0);
-            this.landBtn.active = true;
-            this.landBtn.setPosition(-(W / 2 - 68), -605, 0);
             if (this.statHud) this.statHud.node.active = false;   // v187 窄横屏极简隐
             for (const ln of this.statSideLabs) ln.active = false;   // v192 窄横屏同隐
             this.gestSym.active = false;
@@ -1400,11 +1361,8 @@ export class FlipDemo {
             this.banner.setPosition(0, 385, 0);
             this.placeLevelBtns();
             this.sidePick.active = false;
-            this.sideLand.active = false;
             this.pickBtn.setPosition(-250, 575, 0);
             this.pickBtn.active = this.prog >= 2;
-            this.landBtn.active = true;
-            this.landBtn.setPosition(-200, 575, 0);
             this.verLabN.setPosition(250, -605, 0);
             this.gestBtn.active = false;
             // v195 竖屏常驻计数行落位/显隐移交 rebuildProgList(沉到单词
@@ -2536,22 +2494,20 @@ export class FlipDemo {
     private placeSideBtns(n = Math.max(this.curWin.length, 2)): void {
         const g = this.progColGeom(Math.max(n, 2));
         const byy = Math.max(g.botY - 46 - 48, -570);
+        // v209 行1=选关+词书双钮(↻ 删除后词书从第二行升到行1右位), 行2=
+        // 体感(H5-only 独占列心), 钳底缘不沉出屏
         this.sidePick.setPosition(g.colX - 97, byy, 0);
-        this.sideLand.setPosition(g.colX + 97, byy, 0);
-        // v162 体感钮第二行; v197 改与「♫ 词书」成对(colX±97 与双钮列对
-        // 齐; 体感不支持的端词书钮独占列心), 钳底缘不沉出屏
+        this.wbBtn.setPosition(g.colX + 97, byy, 0);
         const gey = Math.max(byy - 110, -586);
-        this.gestBtn.setPosition(g.colX - 97, gey, 0);
-        this.wbBtn.setPosition(this.gestBtn.active ? g.colX + 97 : g.colX, gey, 0);
+        this.gestBtn.setPosition(g.colX, gey, 0);
         // v194 日/周/月三行改左对齐排版(用户「整体左对齐, 左边缘与上方
         // 『选关』按钮左对齐; 与按钮组垂直间距和按钮与上面单词进度卡间距
         // 一致; 每行标签和数字左对齐数字紧随其后, 三行行距一致」):
         // 左缘=选关钮左缘(colX-97-85=colX-182, anchorX=0 已在 setup 设);
         // 首行与钮组底间距 46=进度列表底↔双钮顶同款间距(byy=botY-46-48,
-        // 钮高 96); 钮组底=第二行任一钮在时其底; 行距 56 统一; 钳屏内
+        // 钮高 96); 钮组底=第二行体感钮在时其底; 行距 56 统一; 钳屏内
         if (this.statSideLabs.length) {
-            const grpBot = (this.gestBtn.active || this.wbBtn.active)
-                ? gey - 48 : byy - 48;
+            const grpBot = this.gestBtn.active ? gey - 48 : byy - 48;
             let sy = Math.max(grpBot - 46 - 20, -500);   // 20=30px 字半行高
             for (const ln of this.statSideLabs) {
                 ln.active = true;
@@ -3925,7 +3881,7 @@ export class FlipDemo {
         if (this.encGoTimer !== null) { clearTimeout(this.encGoTimer); this.encGoTimer = null; }
         if (this.encOv) { this.encOv.destroy(); this.encOv = null; }
         this.encGo = null;
-        this.encGoLab = null;
+        this.encGoIcon = null;
         this.encGoReady = false;
     }
 
@@ -3970,19 +3926,19 @@ export class FlipDemo {
         }, ms);
     }
 
-    /** v65 放行: 灰锁钮重绘绿底 + 文案换「下一关 ▶」白字 + 脉冲提示可点
-     *  (v69 重绘尺寸同步 250x76, 与 releaseNwGo 同规格) */
+    /** v65 放行: 灰锁钮重绘绿底 + 图标换白 + 脉冲提示可点(v209 图标化,
+     *  原文案「玩下一关 ▶」改 play-arrow-rounded 圆钮) */
     private releaseEncGo(): void {
         if (this.encGoReady || !this.encOv) return;
         this.encGoReady = true;
         if (this.encGo && this.encGo.isValid) {
             const g = this.encGo.getComponent(Graphics);
-            if (g) drawButtonShape(g, 250, 76, C.green);
+            if (g) drawCircleShape(g, 50, C.green);
             pulse(this.encGo);
         }
-        if (this.encGoLab && this.encGoLab.isValid) {
-            this.encGoLab.string = '玩下一关 ▷';
-            this.encGoLab.color = C.card;
+        if (this.encGoIcon && this.encGoIcon.isValid) {
+            const sp = this.encGoIcon.getComponent(Sprite);
+            if (sp) sp.color = C.card;
         }
     }
 
@@ -4188,24 +4144,25 @@ export class FlipDemo {
             }, 50);
         };
         glay(10);
-        // 双钮(鼓励卡同款几何 ±135): 解锁门 v70 原样
+        // 双钮(鼓励卡同款几何 ±135; v209 图标化圆钮: 再玩一次=replay 素底/
+        // 听完再走=play-arrow-rounded 灰锁→解锁绿底白图标, 解锁门 v70 原样)
         const last = this.level >= MAX_LEVEL;
-        const ag = button(card, 250, 76, '⟲ 再玩一次', C.btnSoft, C.ink,
-            () => { this.hideEncourageCard(); this.reset(); }, 30);
+        const ag = circleButton(card, 50, 'replay', C.btnSoft, C.ink,
+            () => { this.hideEncourageCard(); this.reset(); }, 50, '⟲');
         ag.setPosition(last ? 0 : -135, -335, 0);
         if (!last) {
-            const go = button(card, 250, 76, '听完再走', C.btnSoft, C.ink2,
-                () => {
+            const go = circleButton(card, 50, 'play-arrow-rounded', C.btnSoft,
+                C.ink2, () => {
                     if (!this.encGoReady) {
                         Toast.show('先听完鼓励句哦', C.goldDark);
                         return;
                     }
                     this.hideEncourageCard();
                     this.advance();
-                }, 30);
+                }, 50, '▷');
             go.setPosition(135, -335, 0);
             this.encGo = go;
-            this.encGoLab = go.children[0] ? go.children[0].getComponent(Label) : null;
+            this.encGoIcon = go.getChildByName('ic');
         }
         // v110b 奖励分级(看得见听得着); v120 用户定版放宽+加强: 8 次及以内
         // =3 分(8 次与 7 次一样拿全套最高激励)=得分行变大变金+两轮五点撒花

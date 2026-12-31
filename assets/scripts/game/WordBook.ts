@@ -32,10 +32,22 @@
  *
  * 坐标: 滑块触摸走 FruitSlice.touchLocal 同款反演, 不用
  * convertToNodeSpaceAR(动态节点 worldMatrix 未更新恒等坑)。
+ *
+ * v209(2026-12-31) 极简重构(用户「主体就是显示单词、图片、英文释义、例句
+ * 等等, 其他按钮通过点击屏幕唤出」): 点屏幕整体唤出/隐藏 chrome(顶栏返回
+ * 图标 + 底部控制条), 播放中 5s 自动隐藏(暂停态常显); 底条四钮全图标化
+ * (material-symbols-light, 不显示中文): 目录 menu(选从哪个词开始听, 分页
+ * 词表)/进度条 line-start-circle(点出词间进度条)/播放 play-arrow⇄暂停
+ * pause-outline 同位切换(金圆钮)/定时 nest-clock-farsight-analog(滑块+
+ * check-small 确认钮, 倒计时小字挂定时钮下); iOS 本机合成端保留语速钮
+ * (speed 图标循环切档, v202 特性不下线)。上一词/下一词钮随极简撤除(目录
+ * +进度条覆盖跳词能力)。
  */
-import { Node, Label, Graphics, Color, UITransform, view, AudioClip } from 'cc';
-import { C, uiNode, label, panel, button, fillRect, loadAudio,
-         loadSprite, shade, maskW, sfx } from './Theme';
+import { Node, Label, Graphics, Color, UITransform, view, AudioClip, Tween,
+         UIOpacity, tween, Sprite } from 'cc';
+import { C, uiNode, label, panel, fillRect, loadAudio,
+         loadSprite, maskW, sfx, iconSprite, circleButton,
+         drawCircleShape } from './Theme';
 import { audioUrl, encUrl, defUrl, wordbookDefs, wbSpeakItems,
          sightImgUrl, saveLocal, loadLocal, mgReport } from '../api/mgapi';
 import { dispWord, FlipWord } from './FlipCard';
@@ -56,6 +68,7 @@ const RATE_PRESETS = [               // 语速四档(用户定: 0.5/0.6/0.8 倍�
 ];    // {词: 英文释义(空串=已确认无释义)}
 const MAX_MIN = 90;                  // 定时上限(用户定: 关到 90 分钟)
 const SLIDE_HALF = 240;              // 滑轨半宽(480 全宽, 90 分钟线性映射)
+const CAT_PER = 9;                   // 目录面板每页词数(分页选词)
 
 /** iOS 壳原生播放桥: 息屏后台阅读唯一通道(见文件头「播放引擎双态」) */
 const NATIVE = typeof window !== 'undefined' && !!(window as any).webkit
@@ -77,8 +90,16 @@ let nativeLoaded = false;            // 壳侧队列已 load(resume/goto 直发�
 let sheet: Node | null = null;       // 定时滑块底部面板(非 null=展开)
 let slideG: Graphics | null = null;  // 滑轨 Graphics(重绘填充+滑钮)
 let slideVal: Label | null = null;   // 滑块值文案
-let chipLab: Label | null = null;    // 顶栏定时钮文案(⏱ 定时 / ⏱ 44:59)
-let playLab: Label | null = null;    // 播放钮 glyph(▶/⏸)
+let playIcPlay: Node | null = null;  // 播放态图标(v209 同位切换 play/pause)
+let playIcPause: Node | null = null;
+let chrome: Node | null = null;      // chrome 容器(顶栏返回+底条; 点屏幕唤出)
+let chromeOn = true;                 // chrome 当前可见态
+let hideTimer: any = null;           // 播放中自动隐藏定时(5s)
+let seekWrap: Node | null = null;    // 词间进度条容器(进度条钮切换显隐)
+let catalog: Node | null = null;     // 目录面板(非 null=展开)
+let catPage = 1;                     // 目录当前页(1 起)
+let timerIcN: Node | null = null;    // 定时图标(有定时染金)
+let timerSub: Label | null = null;   // 定时钮下倒计时小字(44:59)
 let imgBox: Node | null = null;      // 词图容器(每词清重挂)
 let wordLab: Label | null = null;
 let defLab: Label | null = null;     // 英文释义行(语料库 def_en)
@@ -88,17 +109,10 @@ let encnLab: Label | null = null;
 let progLab: Label | null = null;
 let defs: { [w: string]: string } = {};  // 释义缓存(空串=已确认无)
 let rateIdx = 2;                     // 语速档下标(默认 0.8 倍, 与此前 0.45 同手感)
-let rateLab: Label | null = null;    // 语速钮文案(本机合成专属, H5 隐)
 let seekG: Graphics | null = null;   // 词间进度条 Graphics(拖拽直达任意词)
 let pendingSeek = false;             // 拖动中只更新显示, 松手(TOUCH_END)才下发跳转
 let tickN = 0;                       // 对表计数(每 3s 向原生查一次进度)
 let ver = 0;                         // 打点用主版本(FlipDemo 传入)
-
-/** 取 button() 内嵌文案 Label(第一个子节点即文本) */
-function btnLabel(n: Node): Label | null {
-    const c = n.children[0];
-    return c ? c.getComponent(Label) : null;
-}
 
 /** 触点→根本地系 x(FruitSlice.touchLocal 同款反演): getUILocation 是左下
  *  原点视图系, 平移视口中心后按 root 角度/缩放反演——词图书页挂在
@@ -145,11 +159,12 @@ function onNativeEvt(o: any): void {
         renderWord();
     } else if (o.type === 'state') {
         playing = !!o.p;
-        if (playLab) playLab.string = playing ? '⏸' : '▶';
+        setPlayIcon(playing);
+        if (!playing) setChrome(true);   // 暂停态控制条常显(v209 极简)
     } else if (o.type === 'sync') {
         idx = Math.min(Math.max(0, o.i | 0), Math.max(0, pool.length - 1));
         playing = !!o.p;
-        if (playLab) playLab.string = playing ? '⏸' : '▶';
+        setPlayIcon(playing);
         if (o.r > 0 && deadline <= 0) deadline = Date.now() + (o.r | 0) * 1000;
         renderWord();
         updateChip();
@@ -159,7 +174,8 @@ function onNativeEvt(o: any): void {
         timerMin = 0;
         saveLocal(TIMER_KEY, { min: 0 });
         playing = false;
-        if (playLab) playLab.string = '▶';
+        setPlayIcon(false);
+        setChrome(true);
         updateChip();
         if (o.reason === 'timer') Toast.show('朗读已定时关闭', C.goldDark);
     }
@@ -215,8 +231,13 @@ function closePage(): void {
     // 同步主场景(onGravityOrient 同态幂等, 不变即零动作)
     GravityOrient.get().suspend(0);
     GravityOrient.get().flush();
-    sheet = null; slideG = null; slideVal = null; chipLab = null;
-    playLab = null; rateLab = null; seekG = null; pendingSeek = false; imgBox = null;
+    sheet = null; slideG = null; slideVal = null;
+    playIcPlay = null; playIcPause = null;
+    chrome = null; chromeOn = true;
+    if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+    seekWrap = null; catalog = null; catPage = 1;
+    timerIcN = null; timerSub = null;
+    seekG = null; pendingSeek = false; imgBox = null;
     wordLab = null; defLab = null;
     cnLab = null; encLab = null; encnLab = null; progLab = null;
     try { (window as any).__wbEvt = null; } catch (e) { /* ignore */ }
@@ -254,7 +275,7 @@ async function ensureDefs(): Promise<void> {
     if (dirty) saveLocal(DEFS_KEY, defs);
 }
 
-/* ---------- 页面骨架 ---------- */
+/* ---------- 页面骨架(v209 极简: 主体=词卡, 点屏幕唤出 chrome) ---------- */
 
 function buildPage(parent: Node): void {
     const MW = maskW();
@@ -262,20 +283,57 @@ function buildPage(parent: Node): void {
     ov.addComponent(UITransform).setContentSize(MW, 1280);
     ov.addChild(fillRect(MW, 1280, C.bg));
     const eat = fillRect(MW, 1280, new Color(0, 0, 0, 0));
-    eat.on(Node.EventType.TOUCH_END, () => { /* 整面吞触摸防穿透 */ });
+    eat.on(Node.EventType.TOUCH_END, () => onBodyTap());
     ov.addChild(eat);
     parent.addChild(ov);
 
-    // 顶栏: 返回 / 标题 / 定时钮
-    const back = button(ov, 150, 64, '‹ 返回', C.btnSoft, C.ink, closePage, 28);
-    back.setPosition(-MW / 2 + 110, 566, 0);
-    const title = label('词图书 · 朗读', 34, C.ink, true);
-    title.setPosition(0, 566, 0);
-    ov.addChild(title);
-    const chip = button(ov, 180, 64, '⏱ 定时', C.btnSoft, C.ink,
-        () => toggleSheet(), 26);
-    chip.setPosition(MW / 2 - 130, 566, 0);
-    chipLab = btnLabel(chip);
+    // chrome 容器(顶栏返回 + 底部控制条): onBodyTap 整体唤出/隐藏,
+    // 播放中 5s 自动隐藏(暂停态常显), 词卡主体永远干净
+    chrome = uiNode('wbchrome');
+    ov.addChild(chrome);
+    const back = uiNode('wbback');
+    back.addComponent(UITransform).setContentSize(96, 96);
+    iconSprite(back, 'arrow-back-2', 44, C.ink, '‹');
+    back.setPosition(-MW / 2 + 62, 566, 0);
+    back.on(Node.EventType.TOUCH_END, () => { sfx('click'); closePage(); });
+    chrome.addChild(back);
+
+    // 底部控制条: 半透明圆角板 + 图标钮(目录/进度条/播放暂停/定时[/语速])
+    const bar = panel(NATIVE ? 660 : 560, 108,
+        new Color(255, 252, 244, 235), 32, true);
+    bar.setPosition(0, -556, 0);
+    chrome.addChild(bar);
+    barBtn(bar, NATIVE ? -250 : -205, 'menu', '☰', toggleCatalog);
+    barBtn(bar, NATIVE ? -150 : -110, 'line-start-circle', '⋯', toggleSeek);
+    const pb = uiNode('wbplay');
+    pb.addComponent(UITransform).setContentSize(120, 120);
+    drawCircleShape(pb.addComponent(Graphics), 56, C.gold);
+    playIcPlay = iconSprite(pb, 'play-arrow', 50, C.card, '▶');
+    playIcPause = iconSprite(pb, 'pause-outline', 50, C.card, '⏸');
+    playIcPause.active = false;
+    pb.setPosition(0, 0, 0);
+    pb.on(Node.EventType.TOUCH_START, () => {
+        pb.setScale(0.92, 0.92, 1);
+    });
+    const pbUp = () => {
+        pb.setScale(1, 1, 1);
+        sfx('click');
+    };
+    pb.on(Node.EventType.TOUCH_CANCEL, pbUp);
+    pb.on(Node.EventType.TOUCH_END, () => { pbUp(); togglePlay(); });
+    bar.addChild(pb);
+    const tbtn = barBtn(bar, NATIVE ? 150 : 110, 'nest-clock-farsight-analog',
+        '⏱', toggleSheet);
+    timerIcN = tbtn.getChildByName('ic');
+    const tsub = label('', 16, C.goldDark, false);
+    tsub.setPosition(0, -36, 0);
+    tbtn.addChild(tsub);
+    timerSub = tsub.getComponent(Label);
+    if (NATIVE) {
+        // v202 语速(本机合成专属, 特性保留): speed 图标循环切档+Toast 反馈;
+        // H5/微信 JS 链走预生成 mp3 无语速概念
+        barBtn(bar, 250, 'speed', '♪', cycleRate);
+    }
 
     // 词卡(每词一页 EPUB 布局: 图/单词/英文释义/中文释义/例句/翻译)
     const card = panel(620, 780, C.card, 28, true);
@@ -324,57 +382,25 @@ function buildPage(parent: Node): void {
     card.addChild(progN);
     progLab = progN.getComponent(Label);
 
-    // 底部控制条: 上一词 / 播放·暂停(圆金钮) / 下一词
-    button(ov, 170, 84, '◀ 上一词', C.btnSoft, C.ink, onPrev, 26)
-        .setPosition(-225, -485, 0);
-    const pb = uiNode('wbplay');
-    pb.addComponent(UITransform).setContentSize(130, 130);
-    const pg = pb.addComponent(Graphics);
-    pg.fillColor = C.gold;
-    pg.circle(0, 0, 65);
-    pg.fill();
-    pg.strokeColor = shade(C.gold, 0.62);
-    pg.lineWidth = 3;
-    pg.circle(0, 0, 63);
-    pg.stroke();
-    const pl = label('⏸', 46, C.card, true);
-    pb.addChild(pl);
-    playLab = pl.getComponent(Label);
-    pb.on(Node.EventType.TOUCH_START, () => {
-        pb.setScale(0.92, 0.92, 1);
-    });
-    const pbUp = () => {
-        pb.setScale(1, 1, 1);
-        sfx('click');
-    };
-    pb.on(Node.EventType.TOUCH_CANCEL, pbUp);
-    pb.on(Node.EventType.TOUCH_END, () => { pbUp(); togglePlay(); });
-    pb.setPosition(0, -490, 0);
-    ov.addChild(pb);
-    button(ov, 170, 84, '下一词 ▶', C.btnSoft, C.ink, onNext, 26)
-        .setPosition(225, -485, 0);
-    if (NATIVE) {
-        // v202 语速调节(本机合成专属): 底部胶囊循环切档(0.5/0.6/0.8/正常),
-        // 当句按原速读完下一句即新速; H5/微信 JS 链走预生成 mp3 无语速概念
-        const rp = button(ov, 200, 56, '语速：' + RATE_PRESETS[rateIdx].label,
-            C.btnSoft, C.ink, () => cycleRate(), 26);
-        rp.setPosition(0, -610, 0);
-        rateLab = btnLabel(rp);
-    }
     // v202 词间进度条(用户「单词给我一个进度条拖拽」): 拖拽直达任意已读词,
-    // 与定时滑块同构(slideX 反演), 播放中自动前进时滑钮跟随
+    // v209 改进度条钮切换显隐(缺省隐, 底条上方), 播放中自动前进滑钮跟随
+    seekWrap = uiNode('seekwrap');
+    seekWrap.addComponent(UITransform).setContentSize(560, 56);
+    seekWrap.setPosition(0, -470, 0);
+    seekWrap.active = false;
+    chrome.addChild(seekWrap);   // 挂 chrome: 底条隐时进度条一并隐(v209 家具)
     const seekTrack = uiNode('seektrack');
     seekTrack.addComponent(UITransform).setContentSize(560, 40);
     seekG = seekTrack.addComponent(Graphics);
-    seekTrack.setPosition(0, -572, 0);
-    ov.addChild(seekTrack);
+    seekTrack.setPosition(0, 0, 0);
+    seekWrap.addChild(seekTrack);
     const seekHit = uiNode('seekhit');
     seekHit.addComponent(UITransform).setContentSize(560, 56);
     const shg = seekHit.addComponent(Graphics);
     shg.fillColor = new Color(0, 0, 0, 0);
     shg.rect(-280, -28, 560, 56);
     shg.fill();
-    seekHit.setPosition(0, -572, 0);
+    seekHit.setPosition(0, 0, 0);
     // 拖动中只更新显示(不发跳转——TOUCH_MOVE 每帧一发会把原生推成读一串
     // 乱词的指令风暴), 松手(TOUCH_END/CANCEL)一次到位下发 goto
     const applySeek = (e: any) => {
@@ -404,22 +430,185 @@ function buildPage(parent: Node): void {
     seekHit.on(Node.EventType.TOUCH_MOVE, applySeek);
     seekHit.on(Node.EventType.TOUCH_END, flushSeek);
     seekHit.on(Node.EventType.TOUCH_CANCEL, flushSeek);
-    ov.addChild(seekHit);
-    drawSeek();
+    seekWrap.addChild(seekHit);
 
     (window as any).__wbEvt = onNativeEvt;   // 壳事件入口(见 onNativeEvt)
 }
 
+/** 底条图标钮(88x88 热区 + 居中图标, 离线回落 Unicode 符号) */
+function barBtn(parent: Node, x: number, icon: string, glyph: string,
+                cb: () => void): Node {
+    const n = uiNode('wbbar');
+    n.addComponent(UITransform).setContentSize(88, 88);
+    iconSprite(n, icon, 42, C.ink, glyph);
+    n.setPosition(x, 0, 0);
+    n.on(Node.EventType.TOUCH_END, () => { sfx('click'); cb(); });
+    parent.addChild(n);
+    return n;
+}
+
+/* ---------- chrome 唤出/隐藏(v209) ---------- */
+
+function onBodyTap(): void {
+    if (!ov) return;
+    if (sheet) { closeSheet(); return; }
+    if (catalog) { closeCatalog(); return; }
+    setChrome(!chromeOn);
+}
+
+function setChrome(on: boolean): void {
+    if (!chrome || !chrome.isValid) return;
+    if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+    if (chromeOn === on) { armHide(); return; }
+    chromeOn = on;
+    let op = chrome.getComponent(UIOpacity);
+    if (!op) {
+        op = chrome.addComponent(UIOpacity);
+        op.opacity = 255;
+    }
+    Tween.stopAllByTarget(op);
+    if (on) {
+        chrome.active = true;
+        tween(op).to(0.16, { opacity: 255 }).start();
+        armHide();
+    } else {
+        tween(op).to(0.16, { opacity: 0 }).call(() => {
+            if (chrome && chrome.isValid && !chromeOn) chrome.active = false;
+        }).start();
+    }
+}
+
+/** 播放中 5s 自动隐藏 chrome(暂停/面板展开时不隐) */
+function armHide(): void {
+    if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+    if (!playing || !chromeOn) return;
+    hideTimer = setTimeout(() => {
+        hideTimer = null;
+        if (playing && chromeOn && ov && !sheet && !catalog) setChrome(false);
+    }, 5000);
+}
+
+/** 播放态图标同位切换(play-arrow⇄pause-outline, 用户指定同位互切) */
+function setPlayIcon(p: boolean): void {
+    if (playIcPlay && playIcPlay.isValid) playIcPlay.active = !p;
+    if (playIcPause && playIcPause.isValid) playIcPause.active = p;
+}
+
+/* ---------- 目录(分页选词: 选择从哪个词开始听) ---------- */
+
+function toggleCatalog(): void {
+    if (catalog) { closeCatalog(); return; }
+    if (!ov) return;
+    catPage = pool.length
+        ? Math.min(Math.max(1, Math.floor(idx / CAT_PER) + 1),
+                   Math.ceil(pool.length / CAT_PER)) : 1;
+    catalog = uiNode('wbcatalog');
+    catalog.addComponent(UITransform).setContentSize(maskW(), 1280);
+    const bgm = fillRect(maskW(), 1280, C.mask);
+    bgm.on(Node.EventType.TOUCH_END, () => { /* 拦截穿透 */ });
+    catalog.addChild(bgm);
+    const p = panel(600, 900, C.card, 28, true);
+    p.setPosition(0, 0, 0);
+    catalog.addChild(p);
+    ov.addChild(catalog);
+    drawCatalogPage();
+}
+
+function closeCatalog(): void {
+    if (catalog) { catalog.destroy(); catalog = null; }
+    armHide();
+}
+
+function drawCatalogPage(): void {
+    if (!catalog || !pool.length) return;
+    const p = catalog.children[catalog.children.length - 1];
+    for (const c of p.children.slice()) c.destroy();
+    const pages = Math.ceil(pool.length / CAT_PER);
+    const base = (catPage - 1) * CAT_PER;
+    for (let k = 0; k < CAT_PER; k++) {
+        const i = base + k;
+        if (i >= pool.length) break;
+        const w = pool[i];
+        const cur = i === idx;
+        const row = uiNode('catrow');
+        row.addComponent(UITransform).setContentSize(540, 66);
+        row.setPosition(0, 380 - k * 72, 0);
+        const g = row.addComponent(Graphics);
+        if (cur) {
+            g.fillColor = C.band;
+            g.roundRect(-270, -33, 540, 66, 14);
+            g.fill();
+        }
+        const t = label((i + 1) + '.  ' + dispWord(w.w) + '   ' + (w.cn || ''),
+            26, cur ? C.goldDark : C.ink, cur);
+        t.getComponent(UITransform)!.setContentSize(520, 40);
+        (t.getComponent(Label) as Label).overflow = (Label as any).Overflow.SHRINK;
+        row.addChild(t);
+        row.on(Node.EventType.TOUCH_END, () => {
+            sfx('click');
+            jumpTo(i);
+        });
+        p.addChild(row);
+    }
+    // 翻页: ‹ › 符号 + 页码
+    const prev = label('‹', 44, catPage > 1 ? C.ink : C.cardLine, true);
+    prev.setPosition(-240, -390, 0);
+    prev.on(Node.EventType.TOUCH_END, () => {
+        if (catPage > 1) { sfx('click'); catPage -= 1; drawCatalogPage(); }
+    });
+    p.addChild(prev);
+    const next = label('›', 44, catPage < pages ? C.ink : C.cardLine, true);
+    next.setPosition(240, -390, 0);
+    next.on(Node.EventType.TOUCH_END, () => {
+        if (catPage < pages) { sfx('click'); catPage += 1; drawCatalogPage(); }
+    });
+    p.addChild(next);
+    const pg = label(catPage + ' / ' + pages, 22, C.ink2);
+    pg.setPosition(0, -385, 0);
+    p.addChild(pg);
+}
+
+/** 跳到第 i 词(目录选词/拖动松手共用): 显示即切+双态跳转指令 */
+function jumpTo(i: number): void {
+    if (!pool.length) return;
+    idx = Math.min(Math.max(0, i), pool.length - 1);
+    persistPos();
+    renderWord();
+    closeCatalog();   // 目录选词落定即收面板
+    if (NATIVE && nativeLoaded) {
+        pendingSeek = false;
+        nsend({ cmd: 'goto', idx: idx });
+    } else {
+        gen += 1;
+        clearStepTimers();
+        if (playing) step();
+    }
+}
+
+/** 进度条钮: 词间进度条显隐切换(v209 缺省隐) */
+function toggleSeek(): void {
+    if (seekWrap && seekWrap.isValid) {
+        seekWrap.active = !seekWrap.active;
+        if (seekWrap.active) drawSeek();
+    }
+    armHide();
+}
+
 function buildEmpty(): void {
     if (!ov) return;
+    const MW = maskW();
+    const back = uiNode('wbback');
+    back.addComponent(UITransform).setContentSize(96, 96);
+    iconSprite(back, 'arrow-back-2', 44, C.ink, '‹');
+    back.setPosition(-MW / 2 + 62, 566, 0);
+    back.on(Node.EventType.TOUCH_END, () => { sfx('click'); closePage(); });
+    ov.addChild(back);
     const t = label('词图书', 44, C.en, true);
     t.setPosition(0, 180, 0);
     ov.addChild(t);
-    const hint = label('先玩几个关卡, 玩过的单词会收集到这里\n点 ♫ 随时回来听', 28, C.ink2);
+    const hint = label('先玩几个关卡, 玩过的单词会收集到这里\n点屏幕上的听书按钮随时回来', 28, C.ink2);
     hint.setPosition(0, 40, 0);
     ov.addChild(hint);
-    button(ov, 220, 72, '✕ 关闭', C.btnSoft, C.ink, closePage, 30)
-        .setPosition(0, -140, 0);
 }
 
 /* ---------- 词渲染 ---------- */
@@ -586,7 +775,7 @@ function playEnc(w: FlipWord, g: number, adv: () => void): void {
 function startPlay(): void {
     if (!pool.length || playing) return;
     playing = true;
-    if (playLab) playLab.string = '⏸';
+    setPlayIcon(true);
     if (NATIVE && nativeLoaded) {
         nsend({ cmd: 'resume' });
     } else if (NATIVE) {
@@ -607,6 +796,7 @@ function startPlay(): void {
     } else {
         step();
     }
+    armHide();   // v209 播放中 5s 自动隐 chrome(暂停态由 pausePlay 常显)
 }
 
 function pausePlay(): void {
@@ -614,57 +804,24 @@ function pausePlay(): void {
     gen += 1;
     clearStepTimers();
     if (NATIVE && nativeLoaded) nsend({ cmd: 'pause' });
-    if (playLab) playLab.string = '▶';
+    setPlayIcon(false);
+    setChrome(true);   // 暂停态控制条常显(v209 极简: 停下来即可见可操作)
 }
 
-/** 语速循环切档: 存档+顶文案+壳即时下发(当句读完下一句即新速) */
+/** 语速循环切档: 存档+Toast 反馈+壳即时下发(当句读完下一句即新速;
+ *  v209 图标化, 档位文案改 Toast, speed 图标钮在底条 NATIVE 端) */
 function cycleRate(): void {
     rateIdx = (rateIdx + 1) % RATE_PRESETS.length;
     saveLocal(RATE_KEY, { i: rateIdx });
-    if (rateLab) rateLab.string = '语速：' + RATE_PRESETS[rateIdx].label;
     if (NATIVE && nativeLoaded) nsend({ cmd: 'rate', r: RATE_PRESETS[rateIdx].r });
+    Toast.show('语速：' + RATE_PRESETS[rateIdx].label, C.goldDark);
     mgReport('wordbook', { phase: 'rate', ver: ver, idx: rateIdx });
+    armHide();
 }
 
 function togglePlay(): void {
     if (playing) pausePlay();
     else startPlay();
-}
-
-function onPrev(): void {
-    if (!pool.length) return;
-    sfx('click');
-    if (NATIVE && nativeLoaded) {
-        idx = (idx - 1 + pool.length) % pool.length;
-        persistPos();
-        renderWord();
-        nsend({ cmd: 'goto', idx: idx });
-        return;
-    }
-    gen += 1;
-    clearStepTimers();
-    idx = (idx - 1 + pool.length) % pool.length;
-    persistPos();
-    if (playing) step();
-    else renderWord();
-}
-
-function onNext(): void {
-    if (!pool.length) return;
-    sfx('click');
-    if (NATIVE && nativeLoaded) {
-        idx = (idx + 1) % pool.length;
-        persistPos();
-        renderWord();
-        nsend({ cmd: 'goto', idx: idx });
-        return;
-    }
-    gen += 1;
-    clearStepTimers();
-    idx = (idx + 1) % pool.length;
-    persistPos();
-    if (playing) step();
-    else renderWord();
 }
 
 /** 手势内重播(iOS 静默丢弃兜底): 点单词/释义/例句各重听自己的音 */
@@ -743,9 +900,15 @@ function stopByTimer(): void {
 }
 
 function updateChip(): void {
-    if (!chipLab) return;
-    const r = remainSecs();
-    chipLab.string = r > 0 ? '⏱ ' + mmss(r) : '⏱ 定时';
+    // v209 定时状态改挂定时钮下: 倒计时小字(mmss)+图标染金(有定时)
+    if (timerSub && timerSub.isValid && timerSub.node.isValid) {
+        const r = remainSecs();
+        timerSub.string = r > 0 ? mmss(r) : '';
+    }
+    if (timerIcN && timerIcN.isValid) {
+        const sp = timerIcN.getComponent(Sprite);
+        if (sp) sp.color = deadline > 0 ? C.goldDark : C.ink;
+    }
 }
 
 function mmss(s: number): string {
@@ -754,12 +917,18 @@ function mmss(s: number): string {
     return m + ':' + (ss < 10 ? '0' : '') + ss;
 }
 
-/** 定时面板开/关(重开=重画滑钮位置) */
+function closeSheet(): void {
+    if (sheet) { sheet.destroy(); sheet = null; }
+    slideG = null;
+    slideVal = null;
+    armHide();
+}
+
+/** 定时面板开/关(重开=重画滑钮位置); v209 确认钮=check-small 图标圆钮 */
 function toggleSheet(): void {
     sfx('click');
     if (sheet) {
-        sheet.destroy();
-        sheet = null;
+        closeSheet();
         return;
     }
     if (!ov) return;
@@ -787,9 +956,8 @@ function toggleSheet(): void {
     const hint = label('拖动滑块选择 · 滑到 0 = 不定时', 20, C.ink2);
     hint.setPosition(0, -62, 0);
     p.addChild(hint);
-    button(p, 200, 64, '✓ 完成', C.green, C.card, () => {
-        if (sheet) { sheet.destroy(); sheet = null; }
-    }, 28).setPosition(0, -142, 0);
+    circleButton(p, 30, 'check-small', C.green, C.card, closeSheet, 34, '✓')
+        .setPosition(200, -142, 0);
     // 触摸热区: 盖住滑轨上下一条带, START/MOVE 实时取值(透明 Graphics 只
     // 为占位视觉, 命中按 UITransform 判定)
     const hit = uiNode('hit');

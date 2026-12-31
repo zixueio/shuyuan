@@ -334,6 +334,14 @@ export function sightImgUrl(art: string, w?: number): string {
         + (w ? ('?w=' + Math.max(64, Math.min(768, Math.floor(w)))) : '');
 }
 
+/** v209 UI 图标直链: /sight/icons/<名>.png——material-symbols-light 白色
+ *  透明底 PNG(deploy/gen_game_icons.py 服务器预生成, 用户指定 iconify
+ *  清单), Theme.iconSprite 按 tint 染色。?v=N 换图标时 bump 穿透缓存。
+ *  走 /sight 前缀=iOS 壳 LocalServer 反代白名单内, 三端同链。 */
+export function iconUrl(name: string): string {
+    return BASE_URL + '/sight/icons/' + name + '.png?v=1';
+}
+
 /** 中文含义朗读直链: /atlas/audio/zh/cn-<art>.mp3(v33 关前新词卡, 服务器
  *  edge-tts 预生成, 与 uk 真人发音同一条 atlas 白名单链)。art 与词库一致
  *  但服务端文件名强制小写(_ATLAS_NAME_RE 只收 [a-z0-9-]), I→cn-i.mp3。 */
