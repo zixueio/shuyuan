@@ -20,13 +20,13 @@ import {
 } from 'cc';
 import {
     C, uiNode, label, panel, button, circleButton, fillRect, maskW,
-    popIn, burst, pulse, sfx, loadAudio, shade, cardsNow,
+    popIn, burst, pulse, sfx, loadAudio, shade, cardsNow, floatUp,
 } from './Theme';
 import { FlipWord, dispWord } from './FlipCard';
-import { audioUrl, audioUrlZh, sightImgUrl } from '../api/mgapi';
+import { audioUrl, audioUrlZh, encUrl, encZhUrl, sightImgUrl } from '../api/mgapi';
 import { cachedImageSrc, nativeImageLoad } from './Cache';
 
-const MG_VER_RPG = 216;   // 无限大陆侧埋点版本(随主线 bump 保角标可观察)
+const MG_VER_RPG = 217;   // 无限大陆侧埋点版本(随主线 bump 保角标可观察)
 
 const APPROACH_SEC = 11;      // 怪物每题逼近全程秒数(答对即重置)
 const APPROACH_SEC_BOSS = 9;  // v216 迷你 Boss 逼近更快
@@ -43,8 +43,10 @@ function shuffle<T>(a: T[]): T[] {
 
 /** 词图三级加载链(Battle.loadBattleArt 同款, 导出供 InfiniteMap 共用):
  *  cards 分包 flipart 立即上屏(离线零等待)→wx.createImage+磁盘缓存(w 变体
- *  与主线同键)→浏览器/WKWebView 原生 Image 直载→占位圈。 */
-export function rpgLoadArt(sp: Sprite, imgN: Node, art: string, box: number): void {
+ *  与主线同键)→浏览器/WKWebView 原生 Image 直载→占位圈。
+ *  warmW(v217): 下行缩图变体宽——地标 384(与主线同键), 环境物 192(省带宽)。 */
+export function rpgLoadArt(sp: Sprite, imgN: Node, art: string, box: number,
+                           warmW = 384): void {
     (imgN as any).__w = art;
     if (!art) { drawArtPlaceholder(imgN); return; }
     let settled = false;
@@ -128,6 +130,7 @@ export class RpgBattle {
     private readonly monsterW: FlipWord;
     private readonly distractors: FlipWord[];
     private readonly boss: boolean;   // v216 迷你 Boss(体型 1.35x/5 星/9s 逼近)
+    private readonly bgTint: Color | null;   // v217 分区底色(随镇色板)
     private readonly cb: { win: (w: string) => void; close: () => void };
     private page: Node | null = null;
     private monsterN: Node | null = null;
@@ -150,13 +153,14 @@ export class RpgBattle {
     private alive = false;
 
     constructor(root: Node, word: FlipWord, monsterW: FlipWord,
-                distractors: FlipWord[], boss: boolean,
+                distractors: FlipWord[], boss: boolean, bgTint: Color | null,
                 cb: { win: (w: string) => void; close: () => void }) {
         this.root = root;
         this.word = word;
         this.monsterW = monsterW;
         this.distractors = distractors;
         this.boss = !!boss;
+        this.bgTint = bgTint || null;
         this.needStars = this.boss ? 5 : 3;
         this.cb = cb;
     }
@@ -181,7 +185,7 @@ export class RpgBattle {
     private buildShell(): void {
         const page = this.page = uiNode('rpgbattle');
         page.addComponent(UITransform).setContentSize(maskW(), 1500);
-        page.addChild(fillRect(maskW(), 1500, C.bg));
+        page.addChild(fillRect(maskW(), 1500, this.bgTint || C.bg));
         const close = label('✕', 44, C.ink2, true);
         close.setPosition(-240, 590, 0);
         page.addChild(close);
@@ -207,15 +211,28 @@ export class RpgBattle {
         tip.getComponent(UITransform)!.setContentSize(620, 36);
         page.addChild(tip);
         this.tipLab = tip.getComponent(Label)!;
+        // v218 竞技圈: 怪物/主角脚下草地椭圆(战斗场景感)
+        const arena = uiNode('arena');
+        arena.addComponent(UITransform);
+        const ag = arena.addComponent(Graphics);
+        ag.fillColor = new Color(255, 255, 244, 46);
+        ag.ellipse(0, 260, 380, 96);
+        ag.fill();
+        ag.fillColor = new Color(60, 40, 20, 34);
+        ag.ellipse(0, -290, 280, 70);
+        ag.fill();
+        page.addChild(arena);
         this.root.addChild(page);
     }
 
     private buildActors(): void {
-        // 主角(词图复用, InfiniteMap 传进来前已选好) — 其实怪物/主角图都在
-        // InfiniteMap 解析, 这里只挂怪物; 主角由宿主传 art? 简化: 主角画在
-        // 战斗页=主角词图由 InfiniteMap 打开时传入 — 不, 独立解析: 直接用
-        // 本战斗的目标词图做「战利品预览」位? 保持简单: 主角=怪物页固定
-        // 小勇士占位(程序画), 后续豆包主角替换(M2)。
+        this.ensurePlayer();
+        this.ensureMonster();
+    }
+
+    private ensurePlayer(): void {
+        if (this.playerN && this.playerN.isValid) return;
+        // 主角: 程序画小勇士(词图复用, 后续豆包四向主角替换 M2)
         const pl = uiNode('rpgplayer');
         pl.addComponent(UITransform);
         const pg = pl.addComponent(Graphics);
@@ -231,7 +248,10 @@ export class RpgBattle {
         pl.setPosition(0, -300, 0);
         this.page!.addChild(pl);
         this.playerN = pl;
-        // 怪物
+    }
+
+    private ensureMonster(): void {
+        if (this.monsterN && this.monsterN.isValid) return;
         const mn = uiNode('rpgmonster');
         mn.addComponent(UITransform);
         const mshadow = mn.addComponent(Graphics);
@@ -446,7 +466,9 @@ export class RpgBattle {
             sfx('wrong');
             this.later(500, () => this.lunge());
             this.later(700, () => this.revealCorrect());
-            this.later(1500, () => {
+            // v217 答错后自动朗读正确词(听觉强化, 信息+重试)
+            this.later(900, () => this.say());
+            this.later(1800, () => {
                 if (!this.alive) return;
                 if (this.hearts <= 0) this.showLose();
                 else this.reQuestion();
@@ -575,11 +597,19 @@ export class RpgBattle {
             encT.getComponent(UITransform)!.setContentSize(500, 60);
             card.addChild(encT);
         }
-        const go = button(card, 300, 88, '继续探索', C.green, C.card,
+        // v217 有鼓励句的词走「组句领奖」(组句=锻造台支柱, 零新数据);
+        // 无 enc 词(极少数)直接 继续探索
+        const go = button(card, 300, 88,
+            this.word.enc ? '组句领奖' : '继续探索', C.green, C.card,
             () => {
-                this.teardown();
-                this.cb.win(this.word.w);
-                this.cb.close();   // 胜/败/✕ 三条路都要复位宿主门控
+                if (this.word.enc) {
+                    card.destroy();
+                    this.showForge();
+                } else {
+                    this.teardown();
+                    this.cb.win(this.word.w);
+                    this.cb.close();   // 胜/败/✕ 三条路都要复位宿主门控
+                }
             }, 34);
         go.setPosition(0, -216, 0);
         popIn(card, 0.1, 0.3);
@@ -591,6 +621,142 @@ export class RpgBattle {
                 catch (e) { try { clip.play(); } catch (_) { /* 静默 */ } }
             });
         });
+    }
+
+    /* ---------- v217 组句领奖(锻造台: enc 鼓励句打碎重拼) ---------- */
+
+    private forgeTokens: string[] = [];
+    private forgePos = 0;             // 下一个该拼的词序号
+    private forgeCard: Node | null = null;
+    private forgeLab: Label | null = null;
+    private forgeSkip: Node | null = null;
+    private forgeDone = false;
+
+    private showForge(): void {
+        this.forgeTokens = (this.word.enc || '').trim().split(/\s+/)
+            .filter(t => t.length > 0);
+        if (this.forgeTokens.length < 2) {
+            this.forgeTokens = [];   // 异常短句退化为直接领奖
+        }
+        const card = this.forgeCard = panel(660, 560, C.card, 24, true);
+        card.setPosition(0, 10, 0);
+        this.page!.addChild(card);
+        const t = label('把句子拼出来!', 40, C.green, true);
+        t.setPosition(0, 232, 0);
+        card.addChild(t);
+        // 中文提示(拼什么意思的句子)
+        const cn = label(this.word.enc_cn || '', 26, C.ink2, false);
+        cn.setPosition(0, 180, 0);
+        const cnl = cn.getComponent(Label)!;
+        cnl.overflow = Label.Overflow.SHRINK;
+        cnl.lineHeight = 34;
+        cn.getComponent(UITransform)!.setContentSize(580, 44);
+        card.addChild(cn);
+        // 已拼出的句子(随点词块增长)
+        const st = label('', 32, C.ink, true);
+        st.setPosition(0, 128, 0);
+        const stl = st.getComponent(Label)!;
+        stl.overflow = Label.Overflow.SHRINK;
+        stl.lineHeight = 40;
+        st.getComponent(UITransform)!.setContentSize(600, 52);
+        card.addChild(st);
+        this.forgeLab = stl;
+        // 词块(乱序, 行 5 个)
+        const order = this.forgeTokens.slice();
+        shuffle(order);
+        if (order.length > 1 && order.join(' ') === this.forgeTokens.join(' ')) {
+            order.push(order.shift()!);   // 恰好原序时轮转一位
+        }
+        order.forEach((tok, i) => {
+            const row = Math.floor(i / 5);
+            const col = i % 5;
+            const chip = uiNode('chip');
+            const ut = chip.addComponent(UITransform);
+            ut.setContentSize(122, 58);
+            const g = chip.addComponent(Graphics);
+            this.paintCapsule(g, 122, 58, C.btnSoft, C.ink);
+            const tt = label(tok, 26, C.ink, true);
+            chip.addChild(tt);
+            chip.setPosition(-244 + col * 122, 56 - row * 74, 0);
+            chip.on(Node.EventType.TOUCH_END, () => this.onChip(chip, tok));
+            card.addChild(chip);
+        });
+        // 跳过(不强制, 完成后换 继续探索)
+        const skip = this.forgeSkip = button(card, 220, 72, '跳过组句',
+            C.btnSoft, C.ink2, () => this.finishForge(), 26);
+        skip.setPosition(-110, -226, 0);
+        popIn(card, 0.05, 0.3);
+    }
+
+    private onChip(chip: Node, tok: string): void {
+        if (!this.alive || this.forgeDone || !this.forgeLab) return;
+        const expected = this.forgeTokens[this.forgePos];
+        if (tok === expected) {
+            this.forgePos += 1;
+            this.forgeLab.string =
+                this.forgeTokens.slice(0, this.forgePos).join(' ');
+            sfx('click');
+            if (this.forgeLab.node.isValid) pulse(this.forgeLab.node);
+            if (chip.isValid) chip.destroy();
+            if (this.forgePos >= this.forgeTokens.length) this.forgeComplete();
+        } else {
+            // 答错: 块抖一下+正确块脉冲提示(信息+重试, 无惩罚)
+            sfx('wrong');
+            if (chip.isValid) {
+                tween(chip).to(0.05, { x: chip.position.x - 8 })
+                    .to(0.05, { x: chip.position.x + 8 })
+                    .to(0.05, { x: chip.position.x }).start();
+            }
+            const hint = this.forgeCard ? this.forgeCard.children.find(ch =>
+                ch.name === 'chip' && ch.children.length
+                && ch.children[0].getComponent(Label)
+                && ch.children[0].getComponent(Label)!.string === expected) : null;
+            if (hint && hint.isValid) pulse(hint);
+        }
+    }
+
+    private forgeComplete(): void {
+        this.forgeDone = true;
+        if (this.forgeLab) this.forgeLab.color = C.green;
+        sfx('clear');
+        this.later(300, () => sfx('coin'));
+        if (this.forgeCard && this.forgeCard.isValid) {
+            burst(this.page!, new Vec3(0, 40, 0), [C.gold, C.green, C.math], 16);
+            // 英文句子朗读→中文翻译朗读
+            this.later(500, () => {
+                loadAudio(encUrl(this.word.art), (clip) => {
+                    if (!this.alive || !clip) return;
+                    try { clip.playOneShot(1); }
+                    catch (e) { try { clip.play(); } catch (_) { /* 静默 */ } }
+                });
+            });
+            this.later(3200, () => {
+                loadAudio(encZhUrl(this.word.art), (clip) => {
+                    if (!this.alive || !clip) return;
+                    try { clip.playOneShot(1); }
+                    catch (e) { try { clip.play(); } catch (_) { /* 静默 */ } }
+                });
+            });
+            if (this.forgeSkip && this.forgeSkip.isValid) this.forgeSkip.destroy();
+            this.forgeSkip = null;
+            const go = button(this.forgeCard, 300, 88, '继续探索', C.green,
+                C.card, () => this.finishForge(), 34);
+            go.setPosition(110, -226, 0);
+            popIn(go, 0.05, 0.3);
+            const fl = label('句子拼对了!', 30, C.green, true);
+            fl.setPosition(0, -168, 0);
+            this.forgeCard.addChild(fl);
+            floatUp(fl, 0, 16);
+        }
+    }
+
+    /** 组句面板退场(完成/跳过同一口): 记账+关闭 */
+    private finishForge(): void {
+        if (this.forgeCard && this.forgeCard.isValid) this.forgeCard.destroy();
+        this.forgeCard = null;
+        this.teardown();
+        this.cb.win(this.word.w);
+        this.cb.close();
     }
 
     private showLose(): void {
@@ -624,7 +790,7 @@ export class RpgBattle {
             for (const h of this.heartLabs) h.color = C.red;
             this.stars = 0;
             if (this.starLab) this.starLab.string = '☆'.repeat(this.needStars);
-            if (!this.monsterN) this.buildActors();
+            this.ensureMonster();   // v218 拆分 ensure: 不再重复建主角
             this.nextQuestion(true);   // 首题=错词听音题(信息+重试)
         }, 30);
         retry.setPosition(-140, -178, 0);

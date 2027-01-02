@@ -34,7 +34,7 @@ import { FlipWord, dispWord } from './FlipCard';
 import { cachedImageSrc, warmImage, nativeImageLoad } from './Cache';
 import { audioUrl, sightImgUrl, mgReport } from '../api/mgapi';
 
-const MG_VER_SLICE = 216;   // 切水果侧埋点版本(随主线 bump 保角标可观察; v216=无限大陆优化轮)
+const MG_VER_SLICE = 217;   // 切水果侧埋点版本(随主线 bump 保角标可观察; v217=无限大陆第三轮: 组句领奖+分区地貌+平滑大道)
 const FRUIT_N = 12;         // 每局果实数
 const TOSS_MS = 1150;       // 抛掷间隔(±150ms 抖动)
 const SIZE = 116;           // 果实图框边长(contain-fit)

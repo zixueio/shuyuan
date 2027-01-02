@@ -75,7 +75,7 @@ const ROLE_CFG: { [r: string]: { sz: number; lo: number; hi: number } } = {
     plant: { sz: 84, lo: 2, hi: 5 },
     sky: { sz: 92, lo: 0, hi: 2 },
     critter: { sz: 104, lo: 1, hi: 2 },
-    building: { sz: 210, lo: 0, hi: 1 },
+    building: { sz: 260, lo: 0, hi: 2 },
     vehicle: { sz: 132, lo: 0, hi: 1 },
     object: { sz: 88, lo: 0, hi: 2 },
 };
@@ -84,6 +84,30 @@ const MONSTERS = ['dog', 'cat', 'pig', 'duck', 'cow', 'frog', 'bear',
 const AVATARS = ['boy', 'girl', 'kid'];
 const TOWNS = ['青青草原', '果园小镇', '面包坊街', '牛奶牧场', '蔬菜园',
     '美食集市', '糖果巷', '森林驿站', '湖泊小镇', '山谷牧场'];
+/** v217 分区地貌色板(与 TOWNS 一一对应): 草地三色+战斗页底色——
+ *  世界随旅途肉眼换色, 镇区感可视化(存 RGB 三元组, 用时转 Color) */
+const PALETTES: Array<{ grass: number[][]; bg: number[] }> = [
+    { grass: [[163, 204, 127], [156, 196, 122], [150, 189, 117]],
+      bg: [232, 241, 216] },                                   // 青青草原
+    { grass: [[173, 208, 120], [166, 200, 114], [158, 192, 108]],
+      bg: [238, 243, 210] },                                   // 果园小镇
+    { grass: [[206, 200, 130], [198, 192, 122], [190, 184, 116]],
+      bg: [243, 240, 214] },                                   // 面包坊街
+    { grass: [[186, 214, 138], [178, 206, 132], [170, 198, 126]],
+      bg: [236, 244, 218] },                                   // 牛奶牧场
+    { grass: [[158, 196, 118], [150, 188, 112], [142, 180, 106]],
+      bg: [228, 240, 212] },                                   // 蔬菜园
+    { grass: [[198, 202, 120], [190, 194, 114], [182, 186, 108]],
+      bg: [242, 242, 212] },                                   // 美食集市
+    { grass: [[214, 178, 190], [206, 170, 182], [198, 162, 174]],
+      bg: [246, 230, 238] },                                   // 糖果巷
+    { grass: [[120, 170, 100], [112, 162, 94], [104, 154, 88]],
+      bg: [210, 230, 200] },                                   // 森林驿站
+    { grass: [[140, 198, 176], [132, 190, 168], [124, 182, 160]],
+      bg: [218, 240, 230] },                                   // 湖泊小镇
+    { grass: [[168, 190, 140], [160, 182, 132], [152, 174, 124]],
+      bg: [232, 240, 220] },                                   // 山谷牧场
+];
 const GRASS = [new Color(163, 204, 127, 255), new Color(156, 196, 122, 255),
     new Color(150, 189, 117, 255), new Color(170, 208, 137, 255)];
 const ROAD = new Color(216, 185, 138, 255);
@@ -271,19 +295,23 @@ class InfiniteMap {
         const world = this.worldN!;
         const grp: Node[] = [];
         const key = this.chunkKey(cx, cy);
-        // 地形(色块大格 256px)
+        // 地形(色块大格 256px; v217 按镇区分段换草色板——世界随旅途换貌)
         const terr = uiNode('terr' + key);
         terr.addComponent(UITransform);
         terr.setPosition(cx * CHUNK + CHUNK / 2, cy * CHUNK + CHUNK / 2, 0);
         const tg = terr.addComponent(Graphics);
+        const bandIdx = Math.floor(this.idxByX(cx * CHUNK + CHUNK / 2) / 200);
+        const pal = PALETTES[bandIdx % PALETTES.length];
+        const palC: Color[] = pal.grass.map(
+            g2 => new Color(g2[0], g2[1], g2[2], 255));
         for (let iy = 0; iy < 8; iy++) {
             for (let ix = 0; ix < 8; ix++) {
                 const h = hsh(cx, cy, ix, iy);
-                tg.fillColor = GRASS[h % GRASS.length];
+                tg.fillColor = palC[h % palC.length];
                 tg.rect(-CHUNK / 2 + ix * 256, -CHUNK / 2 + iy * 256, 256, 256);
                 tg.fill();
                 if (h % 11 === 0) {
-                    tg.fillColor = GRASS[(h >> 3) % GRASS.length];
+                    tg.fillColor = palC[(h >> 3) % palC.length];
                     tg.circle(-CHUNK / 2 + ix * 256 + (h >> 6) % 256,
                         -CHUNK / 2 + iy * 256 + (h >> 9) % 256, 26);
                     tg.fill();
@@ -302,34 +330,31 @@ class InfiniteMap {
         }
         world.addChild(terr);
         grp.push(terr);
-        // 路砖(语料库序大道)
+        // 语料库序大道(v218 平滑路: 圆头双描边替代方块路砖——深边+浅面)
         const x0 = cx * CHUNK - STEP, x1 = (cx + 1) * CHUNK + STEP;
         const i0 = this.idxByX(x0), i1 = this.idxByX(x1);
         const road = uiNode('road' + key);
         road.addComponent(UITransform);
         road.setPosition(0, 0, 0);
         const rg = road.addComponent(Graphics);
-        const seen: { [t: string]: boolean } = {};
-        for (let i = Math.max(0, i0 - 1); i <= Math.min(this.pts.length - 2, i1 + 1); i++) {
-            const a = this.pts[i], b = this.pts[i + 1];
-            const n2 = 13;
-            for (let s = 0; s <= n2; s++) {
-                const sx = a.x + (b.x - a.x) * s / n2;
-                const sy = a.y + (b.y - a.y) * s / n2;
-                const tx = Math.floor(sx / TILE), ty = Math.floor(sy / TILE);
-                const tk = tx + ',' + ty;
-                if (seen[tk]) continue;
-                seen[tk] = true;
-                if (tx < cx * CHUNK / TILE - 1 || tx > (cx + 1) * CHUNK / TILE
-                    || ty < cy * CHUNK / TILE - 1 || ty > (cy + 1) * CHUNK / TILE) {
-                    continue;
-                }
-                const h2 = hsh(tx, ty, 7, 13);
-                rg.fillColor = h2 % 5 === 0 ? shade(ROAD, 0.9) : ROAD;
-                rg.rect(tx * TILE, ty * TILE, TILE, TILE);
-                rg.fill();
-            }
+        rg.lineCap = Graphics.LineCap.ROUND;
+        rg.lineJoin = Graphics.LineJoin.ROUND;
+        rg.strokeColor = shade(ROAD, 0.78);
+        rg.lineWidth = 48;
+        let s0 = Math.max(0, i0 - 1);
+        const s1 = Math.min(this.pts.length - 2, i1 + 1);
+        rg.moveTo(this.pts[s0].x, this.pts[s0].y);
+        for (let i = s0 + 1; i <= s1; i++) {
+            rg.lineTo(this.pts[i].x, this.pts[i].y);
         }
+        rg.stroke();
+        rg.strokeColor = ROAD;
+        rg.lineWidth = 38;
+        rg.moveTo(this.pts[s0].x, this.pts[s0].y);
+        for (let i = s0 + 1; i <= s1; i++) {
+            rg.lineTo(this.pts[i].x, this.pts[i].y);
+        }
+        rg.stroke();
         world.addChild(road);
         grp.push(road);
         // 地标(语料库序落位, 围栏外锁定)
@@ -372,6 +397,16 @@ class InfiniteMap {
         n.addComponent(UITransform);
         n.setPosition(p.x, p.y, 0);
         const g = n.addComponent(Graphics);
+        // v218 场景圈: 展台脚下淡色草地椭圆+三粒花点(每地标一小景)
+        g.fillColor = new Color(255, 255, 244, 42);
+        g.ellipse(0, -40, 256, 104);   // 签名=全宽全高
+        g.fill();
+        for (let d = 0; d < 3; d++) {
+            const dh = hsh(i, d * 7 + 3, 11, 29);
+            g.fillColor = FLOWERS[dh % FLOWERS.length];
+            g.circle(-110 + dh % 220, -30 - (dh >> 7) % 30, 6);
+            g.fill();
+        }
         g.fillColor = new Color(60, 40, 20, 50);
         g.circle(0, -54, 58);
         g.fill();
@@ -438,14 +473,27 @@ class InfiniteMap {
                 const hy = hsh(cx, cy, k * 3 + 2, 29);
                 let wx = cx * CHUNK + (hx % (CHUNK - 160)) + 80;
                 let wy = cy * CHUNK + (hy % (CHUNK - 160)) + 80;
-                // 避开路/地标: 距最近路点 x 邻近段的 y 要拉开
-                const ni = this.idxByX(wx);
+                // v218 按词特性定摆位: 建筑(260px)远路而立, 植物/动物/车辆/
+                // 物件沿路缘 110-280px 排布(树木夹道), 天象任意散点+漂移
+                const ni = Math.min(this.pts.length - 1, Math.max(0, this.idxByX(wx)));
+                if (role === 'building') {
+                    const side = ((hx >> 4) % 2) ? 1 : -1;
+                    wy = this.pts[ni].y + side * (300 + (hx >> 6) % 120);
+                    wy = Math.max(cy * CHUNK + 120,
+                        Math.min((cy + 1) * CHUNK - 120, wy));
+                } else if (role !== 'sky') {
+                    const side = ((hx >> 4) % 2) ? 1 : -1;
+                    wy = this.pts[ni].y + side * (110 + (hx >> 6) % 170);
+                    wy = Math.max(cy * CHUNK + 80,
+                        Math.min((cy + 1) * CHUNK - 80, wy));
+                }
+                // 避开地标展台(近路摆位可能撞上 ±1 邻点)
                 for (let d = -1; d <= 1; d++) {
                     const j = Math.min(this.pts.length - 1,
                         Math.max(0, ni + d));
-                    if (Math.abs(this.pts[j].y - wy) < 190
-                        && Math.abs(this.pts[j].x - wx) < 230) {
-                        wy += wy >= this.pts[j].y ? 300 : -300;
+                    if (Math.abs(this.pts[j].x - wx) < 210
+                        && Math.abs(this.pts[j].y - wy) < 190) {
+                        wx += 230;
                     }
                 }
                 const n = uiNode('dc');
@@ -453,7 +501,7 @@ class InfiniteMap {
                 n.setPosition(wx, wy, 0);
                 const sp = n.addComponent(Sprite);
                 sp.sizeMode = Sprite.SizeMode.CUSTOM;
-                rpgLoadArt(sp, n, w.w.art, cfg.sz);
+                rpgLoadArt(sp, n, w.w.art, cfg.sz, 192);   // v217 环境物小图省带宽
                 n.on(Node.EventType.TOUCH_END, () => {
                     if (this.battleOpen) return;
                     loadAudio(audioUrl(w.w.au), (clip) => {
@@ -475,6 +523,12 @@ class InfiniteMap {
                     // 动物词特性: 原地轻跳
                     tween(n).to(0.55, { y: wy + 14 }, { easing: 'sineInOut' })
                         .to(0.55, { y: wy }, { easing: 'sineInOut' })
+                        .union().repeatForever().start();
+                } else if (role === 'sky') {
+                    // 天象词特性: 云/日缓缓漂移(世界是活的)
+                    const dir = ((hx >> 8) % 2) ? 1 : -1;
+                    tween(n).to(7, { x: wx + dir * 56 }, { easing: 'sineInOut' })
+                        .to(7, { x: wx }, { easing: 'sineInOut' })
                         .union().repeatForever().start();
                 }
                 world.addChild(n);
@@ -849,7 +903,9 @@ class InfiniteMap {
         }
         const band = Math.floor(this.tIdx / 200);
         if (band !== this.band) {
+            const first = this.band >= 0;
             this.band = band;
+            if (first) sfx('clear');   // v217 入镇小号(音效庆祝)
             Toast.show('到达「' + TOWNS[band % TOWNS.length] + '」', C.green);
         }
         let tx: number, ty: number;
@@ -890,7 +946,11 @@ class InfiniteMap {
         const ds = this.pickDistractors(i);
         // v216 迷你 Boss: 每 25 个地标一只(体型 1.35x/5 星/逼近更快)
         const boss = i > 0 && (i % 25) === 24;
-        const b = new RpgBattle(this.root, w, monster, ds, boss, {
+        // v217 战斗页底色随镇区色板(世界/战斗同一片大地)
+        const bandIdx = Math.floor(i / 200);
+        const pb = PALETTES[bandIdx % PALETTES.length].bg;
+        const bgTint = new Color(pb[0], pb[1], pb[2], 255);
+        const b = new RpgBattle(this.root, w, monster, ds, boss, bgTint, {
             win: (ww: string) => {
                 this.clearedMap[ww] = 1;
                 saveLocal(LAND_KEY, this.clearedMap);
