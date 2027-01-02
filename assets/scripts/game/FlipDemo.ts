@@ -738,6 +738,7 @@ import { Toast } from './Toast';
 import { GestureCtl } from './GestureCtl';
 import { GravityOrient } from './GravityOrient';
 import { openWordBook, WB_NATIVE } from './WordBook';
+import { openInfiniteMap } from './InfiniteMap';
 
 const PROG_KEY = 'flip_prog_v1';   // 进度存档键: {level: 真实进度关(v34 起与屏上关分离)}
 export const MAX_LEVEL = 7614;            // 7614 词全表(v177 语料序重排: 语料段 4926=存量 3543+插入新词 1383(带 new 旗标补课)+尾段存量 2688; 220 sight + 95 Dolch名词 + 646 A1 + 706 A2 + 图解扩词 4564 + 语料序扩词 1383)
@@ -747,7 +748,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}; v182 起兼作选关红钮「没玩过」真源(零遍数=红)
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
 const OT_KEY = 'mg_wordtext_v1';   // v212 词文本覆盖本地缓存键: /mgapi/wordtext 的 words map(离线/慢网也用上次修订)
-const MG_VER = 214;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v214=分包提示纠偏: 开屏门等包 7s→2.5s(包纯增强, 探针后台继续拉就绪热替换)+⚠副标题文案弱化「卡面资源包下载失败」→「离线增强包未就绪(不影响游戏)」——mglog 实证逐图预热层零失败(01-01 全天 artHit 83808/artFail 0), 整包全败只留误导性报错
+const MG_VER = 215;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v215=无限大陆: 无限地图 RPG 模式(语料库序大道+词围栏+地标守卫战+环境布置, 入口 🗺 竖屏行/侧栏档)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -892,6 +893,8 @@ export class FlipDemo {
     private readonly gestSym: Node;         // v163 H5 竖屏体感入口(v209 图标化, ◁♫ 行中位)
     private readonly wbBtn: Node;           // v197 侧栏档词书钮(v209 图标化, 选关钮右邻)
     private readonly wbSym: Node;           // v197 竖屏词书入口(v209 图标化, ◁𓀠 行右位)
+    private readonly rpgBtn: Node;          // v215 侧栏档无限大陆钮(图标 map, 体感钮同排右邻)
+    private readonly rpgSym: Node;          // v215 竖屏无限大陆入口(♫ 行右位, 中心距 60)
     private landCur = false;                // v138 当前横屏态(手动选择优先+宽屏兜底)
     private rotCur = false;                 // v143 当前旋转横屏态(仅手机: root 已转 90°+缩放)
     private readonly pcCur: boolean;        // v143 平台缓存(PC=windows/mac/桌面浏览器, 永不旋转)
@@ -957,6 +960,7 @@ export class FlipDemo {
     private revMode = false;                // v66 当前关是艾宾浩斯复习关(不推进进度)
     private revDlg: Node | null = null;     // v66 每日复习双选项覆盖层(非 null=展示中)
     private battleOpen = false;             // v126 对战中键盘快捷键静默(对战页全屏盖住主线卡)
+    private rpgOpen = false;                // v215 无限大陆页打开中(全屏盖住主线, 键盘静默)
     private keyHandler: ((res: any) => void) | null = null; // v126 键盘监听句柄(微信 PC 小游戏)
 
     private coll: Node | null = null;       // v38 词卡收集册覆盖层(非 null=展示中)
@@ -1152,6 +1156,18 @@ export class FlipDemo {
         this.wbBtn.setPosition(0, 0, 0);
         this.wbBtn.active = false;
 
+        // v215 无限大陆入口(用户拍板方向: 现有单词图片风格做全平台无限地图
+        // RPG, 每图一景; 竖屏行 ♫ 右邻 -70 中心距 60, 侧栏档=体感钮同排右邻
+        // placeSideBtns 落位); 图标 map 服务器 material-symbols(回落 🗺)
+        this.rpgSym = iconSprite(this.root, 'map', 38, C.ink, '🗺');
+        this.rpgSym.on(Node.EventType.TOUCH_END, () => this.onOpenRpgMap());
+        this.rpgSym.setPosition(-70, 575, 0);
+        this.rpgSym.active = false;
+        this.rpgBtn = iconButton(this.root, 170, 96, 'map',
+            C.btnSoft, C.ink, () => this.onOpenRpgMap(), 48, '🗺');
+        this.rpgBtn.setPosition(0, 0, 0);
+        this.rpgBtn.active = false;
+
         // v208 重力感应自动横竖屏(手机端): 物理横持稳定 1.2s 自动切横屏、
         // 竖持回竖屏; v209 手动 ↻ 按钮删除, 重力是手机唯一切换源, PC 走
         // 宽窗自动横屏(v141/192 链路, 无重力源不启用)
@@ -1322,6 +1338,8 @@ export class FlipDemo {
             this.gestBtn.active = GestureCtl.supported();   // v162 仅 H5(微信端自动隐)
             this.wbSym.active = false;
             this.wbBtn.active = WB_NATIVE;   // v211 词书仅 iOS 壳开放(微信/H5 全隐)
+            this.rpgSym.active = false;
+            this.rpgBtn.active = true;       // v215 无限大陆全平台开放(侧栏档行2)
             this.placeSideBtns();
             this.placeLevelBtns();
             this.verLabN.setPosition(W / 2 - 70, -605, 0);
@@ -1344,6 +1362,8 @@ export class FlipDemo {
             this.gestBtn.active = false;
             this.wbSym.active = false;
             this.wbBtn.active = false;   // v197 窄横屏极简同隐
+            this.rpgSym.active = false;
+            this.rpgBtn.active = false;  // v215 窄横屏极简同隐
             this.stopGestureIfRunning();
         } else {
             this.zone.setPosition(0, 0, 0);
@@ -1377,6 +1397,9 @@ export class FlipDemo {
             // v197 竖屏词书入口; v211 仅 iOS 壳开放(微信/H5 全隐)
             this.wbSym.active = WB_NATIVE;
             this.wbBtn.active = false;
+            // v215 竖屏无限大陆入口(全平台开放)
+            this.rpgSym.active = true;
+            this.rpgBtn.active = false;
         }
         if (GestureCtl.get().running) GestureCtl.get().setMode(this.gestMode());
     }
@@ -1946,7 +1969,7 @@ export class FlipDemo {
                 return;
             }
         }
-        if (this.battleOpen) return;
+        if (this.battleOpen || this.rpgOpen) return;
         if (this.overlay || this.encOv || this.lb || this.picker
             || this.coll || this.revDlg || this.sync) return;
         const c = this.cardForKey(d);
@@ -2253,6 +2276,25 @@ export class FlipDemo {
         openWordBook(this.root, this.allWords, this.scores, MG_VER);
     }
 
+    /** v215 无限大陆入口: 语料库序大道+词围栏+地标守卫战(InfiniteMap.ts)。
+     *  战胜记账=addScore+uploadScores+reviewDone(词积分真源同源, 与选关
+     *  红钮自愈互通); 体感运行中先停(视频盒是 DOM 层会浮在地图页上)。 */
+    private onOpenRpgMap(): void {
+        sfx('click');
+        if (this.rpgOpen) return;
+        this.stopGestureIfRunning();
+        this.rpgOpen = true;
+        openInfiniteMap(this.root, {
+            words: () => this.allWords,
+            prog: () => this.prog,
+            rpgWin: (ws: string[]) => {
+                for (const w of ws) this.addScore(w);
+                this.uploadScores();
+                reviewDone(ws, 0).catch(() => { /* 离线静默 */ });
+            },
+        }, () => { this.rpgOpen = false; });
+    }
+
     private showLevelPicker(): void {
         const PER = 35;                      // 每页关数(7 列 x 5 行)
         const maxLv = Math.min(MAX_LEVEL, this.prog - 1);
@@ -2528,9 +2570,12 @@ export class FlipDemo {
         // 体感(H5-only 独占列心), 钳底缘不沉出屏; v211 词书钮微信/H5 全隐
         // 时选关钮独占列心
         this.sidePick.setPosition(this.wbBtn.active ? g.colX - 97 : g.colX, byy, 0);
-        this.wbBtn.setPosition(g.colX + 97, byy, 0);
+        this.wbBtn.setPosition(this.wbBtn.active ? g.colX + 97 : g.colX, byy, 0);
         const gey = Math.max(byy - 110, -586);
-        this.gestBtn.setPosition(g.colX, gey, 0);
+        // v215 行2=体感(H5)+无限大陆(全平台): 体感在时左右分列, 不在时独占列心
+        const r2x = this.gestBtn.active ? g.colX - 97 : g.colX;
+        this.gestBtn.setPosition(r2x, gey, 0);
+        this.rpgBtn.setPosition(this.gestBtn.active ? g.colX + 97 : r2x, gey, 0);
         // v194 日/周/月三行改左对齐排版(用户「整体左对齐, 左边缘与上方
         // 『选关』按钮左对齐; 与按钮组垂直间距和按钮与上面单词进度卡间距
         // 一致; 每行标签和数字左对齐数字紧随其后, 三行行距一致」):
@@ -2538,7 +2583,8 @@ export class FlipDemo {
         // 首行与钮组底间距 46=进度列表底↔双钮顶同款间距(byy=botY-46-48,
         // 钮高 96); 钮组底=第二行体感钮在时其底; 行距 56 统一; 钳屏内
         if (this.statSideLabs.length) {
-            const grpBot = this.gestBtn.active ? gey - 48 : byy - 48;
+            const grpBot = (this.gestBtn.active || this.rpgBtn.active)
+                ? gey - 48 : byy - 48;
             let sy = Math.max(grpBot - 46 - 20, -500);   // 20=30px 字半行高
             for (const ln of this.statSideLabs) {
                 ln.active = true;

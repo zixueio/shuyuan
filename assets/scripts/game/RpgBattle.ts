@@ -1,0 +1,638 @@
+/**
+ * v215 无限大陆 — 地标守卫战(怪物逼近制答题战斗, rpg_study/14 设计定稿)
+ *
+ * 玩法(回应三版被否教训: 答题不是页面本体, 是「武器」):
+ *   怪物(动物词图)随时间向主角逼近(紧张源, 无可见倒计时——红线「无倒计时逼迫」
+ *   用逼近距离当压力, 数字钟永不上屏); 答对=施法弹道命中+击退+星+1;
+ *   答错/被追上=怪物扑击+红心-1(共 3); 3 星全对=战胜(词积分+1 接现役链);
+ *   红心扣光=被击退(信息+重试: 结算卡带词卡复习, 首题=错词听音题, 无惩罚螺旋)。
+ *
+ * 围栏原理(ruci corpus_build fence 下沉): 题目选项的全部词只准来自已学词表
+ *   (InfiniteMap 按主线进度 prog 截取), 超纲词一个不出现。
+ *
+ * 复用链: 配图=Battle.loadBattleArt 同款三级链(rpgLoadArt 导出共用);
+ *   判定=phase/locked 三态+paintBtn 亮答案; 音频=audioUrl 真人 uk+audioUrlZh;
+ *   音效=Theme.sfx 三层链; 选项=Battle.renderOptions 同款上图下中文卡。
+ */
+import {
+    Node, Label, Graphics, Color, UITransform, Vec3, tween,
+    Sprite, SpriteFrame, Texture2D, ImageAsset,
+} from 'cc';
+import {
+    C, uiNode, label, panel, button, circleButton, fillRect, maskW,
+    popIn, burst, pulse, sfx, loadAudio, shade, cardsNow,
+} from './Theme';
+import { FlipWord, dispWord } from './FlipCard';
+import { audioUrl, audioUrlZh, sightImgUrl } from '../api/mgapi';
+import { cachedImageSrc, nativeImageLoad } from './Cache';
+
+const MG_VER_RPG = 215;   // 无限大陆侧埋点版本(随主线 bump 保角标可观察)
+
+const APPROACH_SEC = 11;   // 怪物每题逼近全程秒数(答对即重置)
+const OPT_BOX = 150;       // 选项图盒边长
+
+function shuffle<T>(a: T[]): T[] {
+    for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+}
+
+/** 词图三级加载链(Battle.loadBattleArt 同款, 导出供 InfiniteMap 共用):
+ *  cards 分包 flipart 立即上屏(离线零等待)→wx.createImage+磁盘缓存(w 变体
+ *  与主线同键)→浏览器/WKWebView 原生 Image 直载→占位圈。 */
+export function rpgLoadArt(sp: Sprite, imgN: Node, art: string, box: number): void {
+    (imgN as any).__w = art;
+    if (!art) { drawArtPlaceholder(imgN); return; }
+    let settled = false;
+    const lb = cardsNow();
+    if (lb) {
+        lb.load('flipart/' + art + '/spriteFrame', SpriteFrame,
+            (err: Error | null, sf: any) => {
+                if (!err && sf && !settled && imgN.isValid && !sp.spriteFrame) {
+                    sp.spriteFrame = sf as SpriteFrame;
+                }
+            });
+    }
+    const wxapi: any = (globalThis as any).wx;
+    const fitAndSet = (src: any, iw: number, ih: number): boolean => {
+        try {
+            const imageAsset = src instanceof ImageAsset ? src : new ImageAsset(src);
+            const tex = new Texture2D();
+            tex.image = imageAsset;
+            const sf = new SpriteFrame();
+            sf.texture = tex;
+            sp.spriteFrame = sf;
+            const s = Math.min(box / iw, box / ih);
+            imgN.getComponent(UITransform)!.setContentSize(
+                Math.round(iw * s), Math.round(ih * s));
+            return true;
+        } catch (e) { return false; }
+    };
+    if (wxapi && typeof wxapi.createImage === 'function') {
+        const finishErr = () => {
+            if (settled) return;
+            settled = true;
+            drawArtPlaceholder(imgN);
+        };
+        const timer = setTimeout(finishErr, 12000);
+        const img = wxapi.createImage();
+        img.onload = () => {
+            if (settled || !imgN.isValid) return;
+            settled = true;
+            clearTimeout(timer);
+            if (!img.width || !img.height) { drawArtPlaceholder(imgN); return; }
+            if (!fitAndSet(img, img.width, img.height)) drawArtPlaceholder(imgN);
+        };
+        img.onerror = () => {
+            clearTimeout(timer);
+            finishErr();
+        };
+        cachedImageSrc(art, 384, (src) => {
+            if (!settled) img.src = src;
+        });
+        return;
+    }
+    nativeImageLoad(sightImgUrl(art, 384), (img: any) => {
+        if (settled || !imgN.isValid) return;
+        settled = true;
+        if (img && fitAndSet(img, img.width, img.height)) return;
+        drawArtPlaceholder(imgN);
+    });
+}
+
+/** 占位圈(缺图兜底, 静默) */
+export function drawArtPlaceholder(imgN: Node): void {
+    if (!imgN.isValid) return;
+    const g = imgN.getComponent(Graphics) || imgN.addComponent(Graphics);
+    g.clear();
+    g.fillColor = C.band;
+    g.circle(0, 0, 40);
+    g.fill();
+    g.strokeColor = C.cardLine;
+    g.lineWidth = 3;
+    g.circle(0, 0, 40);
+    g.stroke();
+}
+
+type QType = 'audio' | 'img' | 'word';
+
+interface OptNode { node: Node; w: FlipWord; isImg: boolean; }
+
+export class RpgBattle {
+    private readonly root: Node;
+    private readonly word: FlipWord;
+    private readonly monsterW: FlipWord;
+    private readonly distractors: FlipWord[];
+    private readonly cb: { win: (w: string) => void; close: () => void };
+    private page: Node | null = null;
+    private monsterN: Node | null = null;
+    private playerN: Node | null = null;
+    private qPanel: Node | null = null;
+    private optRow: Node | null = null;
+    private heartLabs: Label[] = [];
+    private starLab: Label | null = null;
+    private tipLab: Label | null = null;
+    private phase: 'play' | 'reveal' | 'end' = 'play';
+    private hearts = 3;
+    private stars = 0;
+    private qType: QType = 'audio';
+    private opts: OptNode[] = [];
+    private approachT = 0;
+    private tick: any = null;
+    private timers: any[] = [];
+    private lastT = 0;
+    private alive = false;
+
+    constructor(root: Node, word: FlipWord, monsterW: FlipWord,
+                distractors: FlipWord[],
+                cb: { win: (w: string) => void; close: () => void }) {
+        this.root = root;
+        this.word = word;
+        this.monsterW = monsterW;
+        this.distractors = distractors;
+        this.cb = cb;
+    }
+
+    start(): void {
+        this.alive = true;
+        this.buildShell();
+        this.buildActors();
+        this.nextQuestion(true);
+        this.lastT = Date.now();
+        this.tick = setInterval(() => this.onTick(), 33);
+    }
+
+    showErr(e: unknown): void {
+        console.error('rpgbattle', e);
+        this.teardown();
+        this.cb.close();
+    }
+
+    /* ---------- 骨架 ---------- */
+
+    private buildShell(): void {
+        const page = this.page = uiNode('rpgbattle');
+        page.addComponent(UITransform).setContentSize(maskW(), 1500);
+        page.addChild(fillRect(maskW(), 1500, C.bg));
+        const close = label('✕', 44, C.ink2, true);
+        close.setPosition(-240, 590, 0);
+        page.addChild(close);
+        close.on(Node.EventType.TOUCH_END, () => {
+            sfx('click');
+            this.teardown();
+            this.cb.close();
+        });
+        // 红心(左→右) 与 星(中)
+        for (let i = 0; i < 3; i++) {
+            const h = label('♥', 46, C.red, true);
+            h.setPosition(150 + i * 46, 590, 0);
+            page.addChild(h);
+            this.heartLabs.push(h.getComponent(Label)!);
+        }
+        const star = label('☆☆☆', 40, C.gold, true);
+        star.setPosition(0, 590, 0);
+        page.addChild(star);
+        this.starLab = star.getComponent(Label)!;
+        const tip = label('', 26, C.ink2, false);
+        tip.setPosition(0, 535, 0);
+        (tip.getComponent(Label)!).overflow = Label.Overflow.SHRINK;
+        tip.getComponent(UITransform)!.setContentSize(620, 36);
+        page.addChild(tip);
+        this.tipLab = tip.getComponent(Label)!;
+        this.root.addChild(page);
+    }
+
+    private buildActors(): void {
+        // 主角(词图复用, InfiniteMap 传进来前已选好) — 其实怪物/主角图都在
+        // InfiniteMap 解析, 这里只挂怪物; 主角由宿主传 art? 简化: 主角画在
+        // 战斗页=主角词图由 InfiniteMap 打开时传入 — 不, 独立解析: 直接用
+        // 本战斗的目标词图做「战利品预览」位? 保持简单: 主角=怪物页固定
+        // 小勇士占位(程序画), 后续豆包主角替换(M2)。
+        const pl = uiNode('rpgplayer');
+        pl.addComponent(UITransform);
+        const pg = pl.addComponent(Graphics);
+        pg.fillColor = shade(C.gold, 0.35);
+        pg.circle(0, -34, 34);          // 影
+        pg.fill();
+        pg.fillColor = C.math;
+        pg.roundRect(-26, -30, 52, 64, 14);   // 身
+        pg.fill();
+        pg.fillColor = new Color(255, 224, 196, 255);
+        pg.circle(0, 44, 24);           // 头
+        pg.fill();
+        pl.setPosition(0, -300, 0);
+        this.page!.addChild(pl);
+        this.playerN = pl;
+        // 怪物
+        const mn = uiNode('rpgmonster');
+        mn.addComponent(UITransform);
+        const mshadow = mn.addComponent(Graphics);
+        mshadow.fillColor = new Color(60, 40, 20, 60);
+        mshadow.circle(0, -46, 44);
+        mshadow.fill();
+        const mimg = uiNode('mimg');
+        mimg.addComponent(UITransform).setContentSize(190, 190);
+        const msp = mimg.addComponent(Sprite);
+        msp.sizeMode = Sprite.SizeMode.CUSTOM;
+        mimg.setPosition(0, 10, 0);
+        mn.addChild(mimg);
+        rpgLoadArt(msp, mimg, this.monsterW.art, 190);
+        mn.setPosition(0, 250, 0);
+        this.page!.addChild(mn);
+        this.monsterN = mn;
+        // 待机呼吸
+        tween(mimg).to(0.7, { y: 18 }, { easing: 'sineInOut' })
+            .to(0.7, { y: 2 }, { easing: 'sineInOut' })
+            .union().repeatForever().start();
+    }
+
+    /* ---------- 出题 ---------- */
+
+    private nextQuestion(first: boolean): void {
+        if (!this.alive) return;
+        this.phase = 'play';
+        this.approachT = 0;
+        if (first) {
+            // 首题=听音选词(围栏复习入口: 先听见再认)
+            this.qType = 'audio';
+        } else {
+            const order: QType[] = shuffle(['audio', 'img', 'word'] as QType[]);
+            this.qType = order[0];
+        }
+        this.clearQ();
+        this.renderQuestion();
+    }
+
+    private clearQ(): void {
+        if (this.qPanel && this.qPanel.isValid) this.qPanel.destroy();
+        if (this.optRow && this.optRow.isValid) this.optRow.destroy();
+        this.qPanel = null;
+        this.optRow = null;
+        this.opts = [];
+    }
+
+    private options(): FlipWord[] {
+        const ds = this.distractors.slice(0, 3);
+        return shuffle([this.word].concat(ds));
+    }
+
+    private renderQuestion(): void {
+        const page = this.page!;
+        const q = uiNode('rq');
+        q.addComponent(UITransform);
+        q.setPosition(0, -30, 0);
+        page.addChild(q);
+        this.qPanel = q;
+        const row = uiNode('ropt');
+        row.addComponent(UITransform);
+        row.setPosition(0, -430, 0);
+        page.addChild(row);
+        this.optRow = row;
+        const list = this.options();
+        if (this.qType === 'word') {
+            // 看词选图: 题面=单词+中文+🔊, 选项=纯图卡
+            const card = panel(420, 190, C.card, 20, true);
+            q.addChild(card);
+            const wt = label(dispWord(this.word.w), 54, C.ink, true);
+            wt.setPosition(0, 42, 0);
+            card.addChild(wt);
+            const ct = label(this.word.cn, 28, C.ink2, false);
+            ct.setPosition(0, -14, 0);
+            (ct.getComponent(Label)!).overflow = Label.Overflow.SHRINK;
+            ct.getComponent(UITransform)!.setContentSize(380, 36);
+            card.addChild(ct);
+            const snd = label('🔊', 40, C.ink, false);
+            snd.setPosition(160, -62, 0);
+            card.addChild(snd);
+            snd.on(Node.EventType.TOUCH_END, () => this.say());
+            list.forEach((w, i) => this.addImgOpt(row, w, i));
+        } else if (this.qType === 'img') {
+            // 看图选词: 题面=目标词图(无声), 选项=词胶囊
+            const holder = uiNode('qh');
+            holder.addComponent(UITransform).setContentSize(250, 250);
+            const sp = holder.addComponent(Sprite);
+            sp.sizeMode = Sprite.SizeMode.CUSTOM;
+            q.addChild(holder);
+            rpgLoadArt(sp, holder, this.word.art, 240);
+            list.forEach((w, i) => this.addWordOpt(row, w, i));
+        } else {
+            // 听音选词: 题面=大🔊(自动播), 选项=词胶囊
+            const snd = circleButton(q, 62, 'media-output', C.math, C.card,
+                () => this.say(), 56, '🔊');
+            snd.setPosition(0, 20, 0);
+            this.later(250, () => this.say());
+            list.forEach((w, i) => this.addWordOpt(row, w, i));
+        }
+        this.setTip(this.qType === 'audio' ? '听一听, 点出你听到的单词'
+            : this.qType === 'img' ? '看图片, 点出它的单词'
+            : '点出这张图片');
+        popIn(q, 0, 0.25);
+        popIn(row, 0.06, 0.25);
+    }
+
+    private setTip(t: string): void {
+        if (this.tipLab) this.tipLab.string = t;
+    }
+
+    private say(): void {
+        loadAudio(audioUrl(this.word.au), (clip) => {
+            if (!this.alive || !clip) return;
+            try { clip.playOneShot(1); }
+            catch (e) { try { clip.play(); } catch (_) { /* 静默 */ } }
+        });
+    }
+
+    private addWordOpt(row: Node, w: FlipWord, i: number): void {
+        const wd = 162;
+        const n = uiNode('wopt');
+        const ut = n.addComponent(UITransform);
+        ut.setContentSize(wd, 104);
+        const g = n.addComponent(Graphics);
+        this.paintCapsule(g, wd, 104, C.card, C.ink);
+        const t = label(dispWord(w.w), 30, C.ink, true);
+        t.setPosition(0, 16, 0);
+        n.addChild(t);
+        const cn = label(w.cn, 20, C.ink2, false);
+        cn.setPosition(0, -20, 0);
+        (cn.getComponent(Label)!).overflow = Label.Overflow.SHRINK;
+        cn.getComponent(UITransform)!.setContentSize(146, 28);
+        n.addChild(cn);
+        n.setPosition(-258 + i * 172, 0, 0);
+        n.on(Node.EventType.TOUCH_END, () => this.onTap(n, w, false));
+        row.addChild(n);
+        this.opts.push({ node: n, w: w, isImg: false });
+    }
+
+    private addImgOpt(row: Node, w: FlipWord, i: number): void {
+        const n = uiNode('iopt');
+        const ut = n.addComponent(UITransform);
+        ut.setContentSize(168, 212);
+        const bgG = n.addComponent(Graphics);
+        this.paintCapsule(bgG, 168, 212, C.card, C.ink);
+        const holder = uiNode('ih');
+        holder.addComponent(UITransform).setContentSize(140, 140);
+        holder.setPosition(0, 22, 0);
+        const sp = holder.addComponent(Sprite);
+        sp.sizeMode = Sprite.SizeMode.CUSTOM;
+        n.addChild(holder);
+        rpgLoadArt(sp, holder, w.art, 140);
+        n.setPosition(-258 + i * 172, 0, 0);
+        n.on(Node.EventType.TOUCH_END, () => this.onTap(n, w, true));
+        row.addChild(n);
+        this.opts.push({ node: n, w: w, isImg: true });
+    }
+
+    /** 选项底重绘(选对绿/选错红/亮答案绿, Battle.paintBtn 同款) */
+    private paintOpt(o: OptNode, bg: Color): void {
+        const g = o.node.getComponent(Graphics);
+        const ut = o.node.getComponent(UITransform);
+        if (!g || !ut) return;
+        if (o.isImg) this.paintCapsule(g, ut.width, ut.height, bg, C.card);
+        else this.paintCapsule(g, ut.width, ut.height, bg, C.card);
+        for (const ch of o.node.children) {
+            const lb2 = ch.getComponent(Label);
+            if (lb2) lb2.color = bg === C.card ? C.ink : C.card;
+        }
+    }
+
+    private paintCapsule(g: Graphics, w: number, h: number,
+                         bg: Color, _fg: Color): void {
+        g.clear();
+        g.fillColor = shade(bg, 0.78);
+        g.roundRect(-w / 2, -h / 2 - 4, w, h, 14);
+        g.fill();
+        g.fillColor = bg;
+        g.roundRect(-w / 2, -h / 2, w, h, 14);
+        g.fill();
+        g.strokeColor = shade(bg, 0.6);
+        g.lineWidth = 2;
+        g.roundRect(-w / 2, -h / 2, w, h, 14);
+        g.stroke();
+    }
+
+    /* ---------- 判定 ---------- */
+
+    private onTap(btn: Node, w: FlipWord, isImg: boolean): void {
+        if (!this.alive || this.phase !== 'play') return;
+        const o = this.opts.find(x => x.node === btn);
+        if (!o) return;
+        if (w.w === this.word.w) {
+            this.phase = 'reveal';
+            this.paintOpt(o, C.green);
+            sfx('right');
+            this.stars += 1;
+            if (this.starLab) {
+                this.starLab.string =
+                    '★'.repeat(this.stars) + '☆'.repeat(3 - this.stars);
+            }
+            this.spell();
+            this.later(1000, () => {
+                if (!this.alive) return;
+                if (this.stars >= 3) this.showWin();
+                else this.nextQuestion(false);
+            });
+        } else {
+            this.phase = 'reveal';
+            this.paintOpt(o, C.red);
+            sfx('wrong');
+            this.later(500, () => this.lunge());
+            this.later(700, () => this.revealCorrect());
+            this.later(1500, () => {
+                if (!this.alive) return;
+                if (this.hearts <= 0) this.showLose();
+                else this.reQuestion();
+            });
+        }
+    }
+
+    private spell(): void {
+        if (!this.playerN || !this.monsterN || !this.page) return;
+        const b = label('✦', 52, C.gold, true);
+        b.setPosition(0, -280, 0);
+        this.page.addChild(b);
+        const my = this.monsterN.position.y;
+        tween(b).to(0.3, { position: new Vec3(0, my, 0) }, { easing: 'sineIn' })
+            .call(() => {
+                if (this.monsterN && this.monsterN.isValid) {
+                    burst(this.page!, this.monsterN.position,
+                        [C.gold, C.green, C.math], 14);
+                    const m = this.monsterN;
+                    tween(m).to(0.12, { y: my + 24 })
+                        .to(0.18, { y: 250 }, { easing: 'backOut' }).start();
+                }
+                if (b.isValid) b.destroy();
+            }).start();
+    }
+
+    private lunge(): void {
+        if (!this.monsterN || !this.monsterN.isValid) return;
+        this.hearts -= 1;
+        const lost = 3 - this.hearts;
+        if (this.heartLabs[lost - 1]) {
+            this.heartLabs[lost - 1].color = new Color(150, 140, 130, 255);
+            if (this.heartLabs[lost - 1].node.isValid) {
+                pulse(this.heartLabs[lost - 1].node);
+            }
+        }
+        const m = this.monsterN;
+        tween(m).to(0.14, { y: -170 })
+            .to(0.2, { y: 250 }, { easing: 'backOut' }).start();
+    }
+
+    private revealCorrect(): void {
+        for (const o of this.opts) {
+            if (o.w.w === this.word.w) this.paintOpt(o, C.green);
+        }
+    }
+
+    /** 答错重问同词(重洗选项位置, 信息+重试) */
+    private reQuestion(): void {
+        if (!this.alive) return;
+        this.phase = 'play';
+        this.approachT = 0;
+        this.clearQ();
+        this.renderQuestion();
+    }
+
+    /* ---------- 结算 ---------- */
+
+    private showWin(): void {
+        this.phase = 'end';
+        sfx('clear');
+        this.later(380, () => sfx('coin'));
+        if (this.monsterN && this.monsterN.isValid) {
+            burst(this.page!, this.monsterN.position, [C.gold, C.green], 20);
+            this.monsterN.destroy();
+            this.monsterN = null;
+        }
+        this.clearQ();
+        const card = panel(560, 430, C.card, 24, true);
+        card.setPosition(0, 20, 0);
+        this.page!.addChild(card);
+        const t = label('战胜了!', 44, C.green, true);
+        t.setPosition(0, 172, 0);
+        card.addChild(t);
+        const holder = uiNode('wimg');
+        holder.addComponent(UITransform).setContentSize(200, 200);
+        holder.setPosition(0, 48, 0);
+        const sp = holder.addComponent(Sprite);
+        sp.sizeMode = Sprite.SizeMode.CUSTOM;
+        card.addChild(holder);
+        rpgLoadArt(sp, holder, this.word.art, 190);
+        const wt = label(dispWord(this.word.w), 46, C.ink, true);
+        wt.setPosition(0, -76, 0);
+        card.addChild(wt);
+        const ct = label(this.word.cn, 28, C.ink2, false);
+        ct.setPosition(0, -126, 0);
+        (ct.getComponent(Label)!).overflow = Label.Overflow.SHRINK;
+        ct.getComponent(UITransform)!.setContentSize(500, 36);
+        card.addChild(ct);
+        const go = button(card, 300, 88, '继续探索', C.green, C.card,
+            () => {
+                this.teardown();
+                this.cb.win(this.word.w);
+                this.cb.close();   // 胜/败/✕ 三条路都要复位宿主门控
+            }, 34);
+        go.setPosition(0, -178, 0);
+        popIn(card, 0.1, 0.3);
+        this.later(600, () => this.say());
+        this.later(1500, () => {
+            loadAudio(audioUrlZh(this.word.art), (clip) => {
+                if (!this.alive || !clip) return;
+                try { clip.playOneShot(1); }
+                catch (e) { try { clip.play(); } catch (_) { /* 静默 */ } }
+            });
+        });
+    }
+
+    private showLose(): void {
+        this.phase = 'end';
+        this.clearQ();
+        const card = panel(560, 430, C.card, 24, true);
+        card.setPosition(0, 20, 0);
+        this.page!.addChild(card);
+        const t = label('被击退了, 加油再战!', 38, C.en, true);
+        t.setPosition(0, 172, 0);
+        card.addChild(t);
+        const holder = uiNode('wimg');
+        holder.addComponent(UITransform).setContentSize(200, 200);
+        holder.setPosition(0, 48, 0);
+        const sp = holder.addComponent(Sprite);
+        sp.sizeMode = Sprite.SizeMode.CUSTOM;
+        card.addChild(holder);
+        rpgLoadArt(sp, holder, this.word.art, 190);
+        const wt = label(dispWord(this.word.w), 44, C.ink, true);
+        wt.setPosition(0, -76, 0);
+        card.addChild(wt);
+        const ct = label(this.word.cn, 28, C.ink2, false);
+        ct.setPosition(0, -122, 0);
+        (ct.getComponent(Label)!).overflow = Label.Overflow.SHRINK;
+        ct.getComponent(UITransform)!.setContentSize(500, 36);
+        card.addChild(ct);
+        const retry = button(card, 250, 84, '再试一次', C.green, C.card, () => {
+            sfx('click');
+            card.destroy();
+            this.hearts = 3;
+            for (const h of this.heartLabs) h.color = C.red;
+            this.stars = 0;
+            if (this.starLab) this.starLab.string = '☆☆☆';
+            if (!this.monsterN) this.buildActors();
+            this.nextQuestion(true);   // 首题=错词听音题(信息+重试)
+        }, 30);
+        retry.setPosition(-140, -178, 0);
+        const leave = button(card, 250, 84, '离开', C.btnSoft, C.ink, () => {
+            this.teardown();
+            this.cb.close();
+        }, 30);
+        leave.setPosition(140, -178, 0);
+        popIn(card, 0.1, 0.3);
+        this.later(500, () => this.say());
+    }
+
+    /* ---------- 帧/工具 ---------- */
+
+    private onTick(): void {
+        if (!this.alive || this.phase !== 'play') return;
+        const now = Date.now();
+        const dt = Math.min(0.06, (now - this.lastT) / 1000);
+        this.lastT = now;
+        this.approachT += dt;
+        const k = Math.min(1, this.approachT / APPROACH_SEC);
+        if (this.monsterN && this.monsterN.isValid) {
+            const base = 250 - k * 400;   // 250 → -150(题面上方停, 不压选项)
+            // y 由逼近控制, 呼吸动画挂在子节点 mimg 上不冲突
+            const p = this.monsterN.position;
+            this.monsterN.setPosition(p.x, base, 0);
+            if (k >= 1) {
+                // 被追上=等同答错(怪物扑击)
+                this.phase = 'reveal';
+                sfx('wrong');
+                this.later(300, () => this.lunge());
+                this.later(600, () => this.revealCorrect());
+                this.later(1400, () => {
+                    if (!this.alive) return;
+                    if (this.hearts <= 0) this.showLose();
+                    else this.reQuestion();
+                });
+            }
+        }
+    }
+
+    private later(ms: number, fn: () => void): void {
+        const t = setTimeout(() => {
+            if (this.alive) fn();
+        }, ms);
+        this.timers.push(t);
+    }
+
+    teardown(): void {
+        this.alive = false;
+        if (this.tick) { clearInterval(this.tick); this.tick = null; }
+        for (const t of this.timers) clearTimeout(t);
+        this.timers = [];
+        if (this.page && this.page.isValid) this.page.destroy();
+        this.page = null;
+    }
+}
