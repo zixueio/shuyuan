@@ -106,12 +106,12 @@ const DECOR_TBL: Array<[string, string]> = [
     ['bench', 'object'], ['umbrella', 'object'], ['box', 'object'],
 ];
 const ROLE_CFG: { [r: string]: { sz: number; lo: number; hi: number } } = {
-    plant: { sz: 84, lo: 5, hi: 8 },
-    sky: { sz: 92, lo: 0, hi: 2 },
-    critter: { sz: 104, lo: 1, hi: 3 },
-    building: { sz: 260, lo: 0, hi: 2 },
-    vehicle: { sz: 132, lo: 0, hi: 1 },
-    object: { sz: 88, lo: 0, hi: 2 },
+    plant: { sz: 112, lo: 5, hi: 8 },
+    sky: { sz: 118, lo: 0, hi: 2 },
+    critter: { sz: 134, lo: 1, hi: 3 },
+    building: { sz: 320, lo: 0, hi: 2 },
+    vehicle: { sz: 170, lo: 0, hi: 1 },
+    object: { sz: 114, lo: 0, hi: 2 },
 };
 const MONSTERS = ['dog', 'cat', 'pig', 'duck', 'cow', 'frog', 'bear',
     'wolf', 'fox', 'sheep', 'horse', 'mouse', 'goat', 'hen'];
@@ -598,7 +598,7 @@ class InfiniteMap {
             sp.sizeMode = Sprite.SizeMode.CUSTOM;
             cell.addChild(hold);
             if (w && w.art) {
-                rpgLoadArt(sp, hold, w.art, 90, 384, true);
+                rpgLoadArt(sp, hold, w.art, 90);   // 图鉴=原图
                 if (!got) {
                     const op = hold.addComponent(UIOpacity);
                     op.opacity = 40;
@@ -802,7 +802,7 @@ class InfiniteMap {
                     dk.setPosition(px2 - 120, py2 + 60, 0);
                     const dsp = dk.addComponent(Sprite);
                     dsp.sizeMode = Sprite.SizeMode.CUSTOM;
-                    rpgLoadArt(dsp, dk, duckW.art, 118, 192, true);
+                    rpgLoadArt(dsp, dk, duckW.art, 118);   // v219c 单词图片全用原图(用户拍板)
                     world.addChild(dk);
                     grp.push(dk);
                 }
@@ -935,7 +935,7 @@ class InfiniteMap {
         msp.sizeMode = Sprite.SizeMode.CUSTOM;
         n.addChild(mon);
         const mw = this.monsterFor(wi);
-        rpgLoadArt(msp, mon, mw.art, 116, 192, true);
+        rpgLoadArt(msp, mon, mw.art, 116);   // 游荡怪=原图
         tween(n).to(0.6, { y: wy + 10 }, { easing: 'sineInOut' })
             .to(0.6, { y: wy - 10 }, { easing: 'sineInOut' })
             .union().repeatForever().start();
@@ -1092,7 +1092,7 @@ class InfiniteMap {
                 n.setPosition(wx, wy, 0);
                 const sp = n.addComponent(Sprite);
                 sp.sizeMode = Sprite.SizeMode.CUSTOM;
-                rpgLoadArt(sp, n, w.w.art, cfg.sz, 192, true);
+                rpgLoadArt(sp, n, w.w.art, cfg.sz);   // v219c 单词图片全用原图
                 n.on(Node.EventType.TOUCH_END, () => {
                     if (this.battleOpen) return;
                     loadAudio(audioUrl(w.w.au), (clip) => {
@@ -1166,7 +1166,7 @@ class InfiniteMap {
                 const sp = hold.addComponent(Sprite);
                 sp.sizeMode = Sprite.SizeMode.CUSTOM;
                 n.addChild(hold);
-                rpgLoadArt(sp, hold, gateW.art, 82, 384, true);
+                rpgLoadArt(sp, hold, gateW.art, 82);
             }
             const builds = this.decor.filter(d => d.role === 'building');
             if (builds.length) {
@@ -1176,7 +1176,7 @@ class InfiniteMap {
                 bn.setPosition(-320, 40, 0);
                 const bsp = bn.addComponent(Sprite);
                 bsp.sizeMode = Sprite.SizeMode.CUSTOM;
-                rpgLoadArt(bsp, bn, bw.w.art, 246, 192, true);
+                rpgLoadArt(bsp, bn, bw.w.art, 246);
                 world.addChild(bn);
                 grp.push(bn);
             }
@@ -1213,7 +1213,7 @@ class InfiniteMap {
             const sp = hold.addComponent(Sprite);
             sp.sizeMode = Sprite.SizeMode.CUSTOM;
             n.addChild(hold);
-            rpgLoadArt(sp, hold, gateW.art, 108, 384, true);
+            rpgLoadArt(sp, hold, gateW.art, 108);
         }
         const sign = panel(320, 62, C.card, 12, true);
         sign.setPosition(0, -100, 0);
@@ -1254,7 +1254,7 @@ class InfiniteMap {
         msp.sizeMode = Sprite.SizeMode.CUSTOM;
         n.addChild(mon);
         const mw = this.monsterFor(ti);
-        rpgLoadArt(msp, mon, mw.art, 156, 384, true);
+        rpgLoadArt(msp, mon, mw.art, 156);   // 守卫怪物=原图
         tween(mon).to(0.6, { y: -22 }, { easing: 'sineInOut' })
             .to(0.6, { y: -38 }, { easing: 'sineInOut' })
             .union().repeatForever().start();
@@ -1286,11 +1286,11 @@ class InfiniteMap {
         n.addComponent(UITransform);
         const g = n.addComponent(Graphics);
         g.fillColor = new Color(60, 40, 20, 50);
-        g.circle(0, -40, 40);
+        g.circle(0, -30, 30);   // v219b 影子贴脚(此前悬空 ~85px 截图实证)
         g.fill();
         const hold = this.playerHold = uiNode('av');
         hold.addComponent(UITransform).setContentSize(110, 110);
-        hold.setPosition(0, 10, 0);
+        hold.setPosition(0, -30, 0);   // v219b 归一化帧脚底 y=48/56 对齐影子
         const sp = hold.addComponent(Sprite);
         sp.sizeMode = Sprite.SizeMode.CUSTOM;
         n.addChild(hold);
@@ -1361,7 +1361,7 @@ class InfiniteMap {
         g.circle(0, 0, 9);
         g.fill();
         p.setPosition(this.px + (Math.random() - 0.5) * 30,
-            this.py - 36 + (Math.random() - 0.5) * 10, 0);
+            this.py - 42 + (Math.random() - 0.5) * 10, 0);
         const op = p.addComponent(UIOpacity);
         op.opacity = 160;
         this.topLayer!.addChild(p);
@@ -1507,8 +1507,7 @@ class InfiniteMap {
         if (dx || dy) {
             this.px += dx * SPEED * dt;
             this.py += dy * SPEED * dt;
-            if (dx > 0.05) this.lastFace = 1;
-            else if (dx < -0.05) this.lastFace = -1;
+            // v219b 移除 lastFace 残留(四向像素帧自带朝向, 无需镜像)
             if (!this.movedOnce) {
                 this.movedOnce = true;
                 if (this.hintN && this.hintN.isValid) this.hintN.active = false;

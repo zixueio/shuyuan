@@ -27,7 +27,7 @@ import { audioUrl, audioUrlZh, encUrl, encZhUrl, sightImgUrl,
          pixelArtUrl } from '../api/mgapi';
 import { cachedImageSrc, nativeImageLoad } from './Cache';
 
-const MG_VER_RPG = 219;   // 无限大陆侧埋点版本(随主线 bump 保角标可观察)
+const MG_VER_RPG = 220;   // 无限大陆侧埋点版本(随主线 bump 保角标可观察)
 
 const APPROACH_SEC = 11;      // 怪物每题逼近全程秒数(答对即重置)
 const APPROACH_SEC_BOSS = 9;  // Boss 逼近更快
@@ -367,7 +367,7 @@ export class RpgBattle {
         msp.sizeMode = Sprite.SizeMode.CUSTOM;
         mimg.setPosition(0, 10, 0);
         mn.addChild(mimg);
-        rpgLoadArt(msp, mimg, this.monsterW.art, 190, 384, true);
+        rpgLoadArt(msp, mimg, this.monsterW.art, 190);   // v219c 怪物=原图
         if (this.boss) mn.setScale(1.35, 1.35, 1);
         mn.setPosition(0, 640, 0);
         this.page!.addChild(mn);

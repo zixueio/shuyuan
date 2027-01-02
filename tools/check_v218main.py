@@ -47,9 +47,9 @@ rb = read(RB)
 mg = read(MG)
 
 # 1 版本指针
-ok('const MG_VER = 218;' in fd, 'MG_VER 218')
-ok('const MG_VER_SLICE = 218;' in fs, 'MG_VER_SLICE 218')
-ok('const MG_VER_RPG = 218;' in rb, 'MG_VER_RPG 218')
+ok('const MG_VER = 220;' in fd, 'MG_VER 218')
+ok('const MG_VER_SLICE = 220;' in fs, 'MG_VER_SLICE 218')
+ok('const MG_VER_RPG = 220;' in rb, 'MG_VER_RPG 218')
 
 # 2 剧情任务链(七机器人)
 ok("const ROBOT_NAMES = ['bolt', 'core', 'echo', 'luna', 'nova', 'rusty', 'zig'];" in im,
@@ -109,7 +109,7 @@ ok('private showForge(gain: number, newLevel: number): void {' in rb, '组句领
 ok('loadAudio(encUrl(this.word.art)' in rb, '组句朗读(v217)')
 ok('const boss = isQuest || (i > 0 && (i % 25) === 24);' in im, 'Boss 双路(任务/迷你)(v216)')
 ok("const POS_KEY = 'mg_rpgmap_pos_v1';" in im, '位置续玩(v216)')
-ok('围栏挡住了去路' in im, '围栏软墙(v215)')
+ok('大门锁住了' in im, '围栏软墙(v215, v219b 游戏化文案)')
 
 # 7 产物(web-mobile)
 found = False
@@ -117,10 +117,10 @@ mdir = os.path.join(WM, 'assets', 'main')
 if os.path.isdir(mdir):
     for fn in os.listdir(mdir):
         if fn.startswith('index.') and fn.endswith('.js'):
-            if 'ver:218' in read(os.path.join(mdir, fn)):
+            if 'ver:220' in read(os.path.join(mdir, fn)):
                 found = True
                 break
-ok(found, 'web-mobile 产物 index.*.js 含 ver:218')
+ok(found, 'web-mobile 产物 index.*.js 含 ver:220')
 ok(os.path.isfile(os.path.join(WM, 'audio', 'sfx', 'click.wav')),
    'web-mobile 产物 audio/sfx 6 枚(v213 链)')
 

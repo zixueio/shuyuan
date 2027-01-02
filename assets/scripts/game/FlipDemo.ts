@@ -748,7 +748,7 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}; v182 起兼作选关红钮「没玩过」真源(零遍数=红)
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
 const OT_KEY = 'mg_wordtext_v1';   // v212 词文本覆盖本地缓存键: /mgapi/wordtext 的 words map(离线/慢网也用上次修订)
-const MG_VER = 219;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v219=行业标准判定清单 P0 落地: 金币拾取+开场自动寻路+编队槽位常驻+战斗 juice(telegraph/hit-stop/答对念词)+静音钮+游荡旧词怪+截图调试参数
+const MG_VER = 220;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v219=行业标准判定清单 P0 落地: 金币拾取+开场自动寻路+编队槽位常驻+战斗 juice(telegraph/hit-stop/答对念词)+静音钮+游荡旧词怪+截图调试参数
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
