@@ -17,7 +17,7 @@ import {
     HorizontalTextAlignment, VerticalTextAlignment, resources, Rect, view,
     ImageAsset,
 } from 'cc';
-import { loadLocal, saveLocal, sfxUrl, iconUrl } from '../api/mgapi';
+import { loadLocal, saveLocal, sfxUrl, sfxRaw, iconUrl } from '../api/mgapi';
 import { nativeImageLoad } from './Cache';
 
 export const C = {
@@ -594,12 +594,13 @@ export function cardsNow(): any {
     return _cardsBundle;
 }
 
-/** 内置音效(click/coin/right/wrong/praise_en), 加载结果缓存。
- *  resources 包在微信构建里被剔除(round8 启动卡死教训), 直走 cards 分包
- *  同名录副本(sfx/<name>), 经 cardsNow 直取。v193: 包没就绪或本地加载
- *  失败改走 /atlas/audio/sfx/ 远端兜底(不再静默跳过/缓存 null——mglog
- *  12-28 实证分包持续 rt=3 期间音效全哑, 而图/词音因有远端兜底照常),
- *  远端成功同样缓存复用, 失败不缓存下次触发重试(与词音链语义一致)。 */
+/** 内置音效(click/coin/right/wrong/clear/praise_en), 播放链 v213 固化
+ *  三层: ①主包根 audio/sfx/<name> 平台原生直连(mgapi.sfxRaw——包内物理
+ *  文件随版本必带, 零网络/零分包/零 bundle 注册依赖) ②cards 分包同名录
+ *  副本(cardsNow 直取, 原生失败才走) ③/atlas/audio/sfx/ 远端兜底(v193,
+ *  mglog 12-28 实证分包持续 rt=3 期间音效全哑所建; resources bundle 曾
+ *  被微信构建剔除(round8 启动卡死教训)故不可用)。_clips 仅缓存②③的
+ *  引擎通道加载结果, 命中即播; ①每次 new 实例即播无缓存需求。 */
 // 音效开关(v93 规范: 持久化, 只闸音效不闸词音等学习内容音频)
 let _soundOn: boolean | null = null;
 const SOUND_KEY = 'mg_sound_v1';
@@ -624,20 +625,24 @@ export function sfx(name: string): void {
         if (hit) { try { hit.play(); } catch (e) { /* ignore */ } }
         return;
     }
-    const bundle = cardsNow();
-    if (bundle) {
-        bundle.load('sfx/' + name, AudioClip, (e2: Error | null, c2: any) => {
-            const clip = (!e2 && c2) ? c2 as AudioClip : null;
-            if (clip) {
-                _clips[name] = clip;
-                try { clip.play(); } catch (e) { /* ignore */ }
-            } else {
-                sfxRemote(name);   // v193 本地加载失败也走远端兜底
-            }
-        });
-        return;
-    }
-    sfxRemote(name);   // v193 包没就绪不再静默跳过
+    // v213 主路径: 主包 audio/sfx 原生直连(固化, mgapi.sfxRaw)——包内
+    // 物理文件随版本必带; 原生失败才落资源链(cards 分包 -> 远端)兜底
+    sfxRaw(name, () => {
+        const bundle = cardsNow();
+        if (bundle) {
+            bundle.load('sfx/' + name, AudioClip, (e2: Error | null, c2: any) => {
+                const clip = (!e2 && c2) ? c2 as AudioClip : null;
+                if (clip) {
+                    _clips[name] = clip;
+                    try { clip.play(); } catch (e) { /* ignore */ }
+                } else {
+                    sfxRemote(name);   // v193 本地加载失败也走远端兜底
+                }
+            });
+            return;
+        }
+        sfxRemote(name);   // v193 包没就绪不再静默跳过
+    });
 }
 
 /** v193 sfx 远端兜底: atlas sfx 档直下, 成功缓存复用; 失败不缓存

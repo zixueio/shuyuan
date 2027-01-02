@@ -61,6 +61,23 @@ def main():
         ok = ok and n >= 4
         print('gesture assets ->', gest_dst, '(%d files)' % n)
 
+    # 4) v213 音效固化: 主包 audio/sfx/ 6 枚(mgapi.sfxRaw 平台原生直连,
+    #    零网络/零分包/零 bundle 注册依赖; 与 assets/cards/sfx 同源)。
+    #    少于 6 枚判 FAIL 防哑包上线(用户「音效必须固化」2027-01-02)
+    sfx_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           'assets', 'cards', 'sfx')
+    sfx_dst = os.path.join(BUILD, 'audio', 'sfx')
+    if os.path.isdir(sfx_src):
+        if os.path.exists(sfx_dst):
+            shutil.rmtree(sfx_dst)
+        os.makedirs(sfx_dst)
+        for f in os.listdir(sfx_src):
+            if f.lower().endswith(('.wav', '.mp3')):
+                shutil.copy2(os.path.join(sfx_src, f), os.path.join(sfx_dst, f))
+        files = [f for f in os.listdir(sfx_dst) if f.lower().endswith(('.wav', '.mp3'))]
+        ok = ok and len(files) >= 6
+        print('audio/sfx ->', sfx_dst, '(%d files)' % len(files))
+
     # 4) 同步 App 内置包
     if do_game:
         if os.path.exists(GAME):

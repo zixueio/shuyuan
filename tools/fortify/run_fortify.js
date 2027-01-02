@@ -17,6 +17,7 @@ async function main() {
   // CLI 只往 outputDir 写加固 js+map, 不整包拷贝 → 先整包复制再被加固产物覆盖
   fs.rmSync(DST, { recursive: true, force: true });
   fs.cpSync(SRC, DST, { recursive: true });
+  patchSfxBackup(DST);
   patchCardsSubpackage(DST);
   patchPcDisplayMode(DST);
   const ok = await protect(SRC, DST, {
@@ -84,6 +85,25 @@ function patchCardsSubpackage(dir) {
       '// cards bundle subpackage stub (engine loads index.js via bundle config)\n');
   }
   console.log('[patch] cards subpackage declared (game.json+settings+game.js stub)');
+}
+
+// v213(2027-01-02) 音效固化: 主包根 audio/sfx/ 6 枚——mgapi.sfxRaw 平台
+// 原生直连播放的物理文件(与 assets/cards/sfx 同源), 主包文件=版本更新
+// 必带, 音效与分包/网络彻底解耦(此前「有时候没有音效」根因: 声音只押
+// cards 分包+远端两条都可能失败的路)。源=仓库 assets/cards/sfx, Cocos
+// 构建器不带非 assets 目录, 构建后补拷; 少于 6 枚直接 fail 防哑包上传。
+function patchSfxBackup(dir) {
+  const src = path.join(ROOT, 'assets', 'cards', 'sfx');
+  const dst = path.join(dir, 'audio', 'sfx');
+  fs.mkdirSync(dst, { recursive: true });
+  let n = 0;
+  for (const f of fs.readdirSync(src)) {
+    if (!/\.(wav|mp3)$/i.test(f)) continue;
+    fs.copyFileSync(path.join(src, f), path.join(dst, f));
+    n += 1;
+  }
+  if (n < 6) throw new Error('[patch] audio/sfx 固化不全: ' + n + '/6 (检查 assets/cards/sfx)');
+  console.log('[patch] audio/sfx backup files: ' + n);
 }
 
 // v191(2026-12-28): PC 微信最大化不再自动全屏(二轮修正)——官方 PC 适配

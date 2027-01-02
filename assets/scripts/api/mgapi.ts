@@ -432,6 +432,35 @@ export function sfxUrl(name: string): string {
     return BASE_URL + '/atlas/audio/sfx/' + name;
 }
 
+/** v213 音效固化主路径: 主包根 audio/sfx/<name> 平台原生直连——包内物理
+ *  文件随版本更新必带, 零网络/零分包/零 bundle 注册依赖(微信构建曾剔
+ *  resources bundle(round8 教训)且 cards 分包弱网首下动辄分钟级, 音效
+ *  不再押任何资源链; 文件由构建后处理从 assets/cards/sfx 复制进产物)。
+ *  微信 InnerAudioContext({useWebAudioImplement:true}) 短音效低延迟,
+ *  每次 new 实例播完销毁(高频连点可重叠); H5/iOS 壳 new Audio 直播
+ *  (相对路径相对 index.html, 三端包根一致)。onFail 单发, 失败落原链
+ *  (cards 分包 -> /atlas/audio/sfx 远端)兜底。 */
+export function sfxRaw(name: string, onFail?: () => void): void {
+    let fired = false;
+    const fail = () => { if (!fired) { fired = true; if (onFail) onFail(); } };
+    try {
+        if (typeof wx !== 'undefined' && (wx as any).createInnerAudioContext) {
+            const ctx = (wx as any).createInnerAudioContext({ useWebAudioImplement: true });
+            ctx.onError(() => { try { ctx.destroy(); } catch (e) { /* ignore */ } fail(); });
+            ctx.onEnded(() => { try { ctx.destroy(); } catch (e) { /* ignore */ } });
+            ctx.src = 'audio/sfx/' + name;
+            ctx.play();
+        } else {
+            const a = new Audio('audio/sfx/' + name);
+            a.onerror = () => fail();
+            const p = a.play();
+            if (p && p.catch) p.catch(() => fail());
+        }
+    } catch (e) {
+        fail();
+    }
+}
+
 /**
  * 远程诊断上报(v27 真机排障): POST /mgapi/mglog 落服务器 mglog.jsonl。
  * 真机黑盒崩溃栈/分包失败原因直接进服务器日志, 不再依赖扫码人读屏转录;
