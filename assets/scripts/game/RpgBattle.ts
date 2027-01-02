@@ -15,7 +15,7 @@
  *   音效=Theme.sfx 三层链; 选项=Battle.renderOptions 同款上图下中文卡。
  */
 import {
-    Node, Label, Graphics, Color, UITransform, Vec3, tween,
+    Node, Label, Graphics, Color, UITransform, Vec3, UIOpacity, tween,
     Sprite, SpriteFrame, Texture2D, ImageAsset,
 } from 'cc';
 import {
@@ -26,9 +26,11 @@ import { FlipWord, dispWord } from './FlipCard';
 import { audioUrl, audioUrlZh, sightImgUrl } from '../api/mgapi';
 import { cachedImageSrc, nativeImageLoad } from './Cache';
 
-const MG_VER_RPG = 215;   // 无限大陆侧埋点版本(随主线 bump 保角标可观察)
+const MG_VER_RPG = 216;   // 无限大陆侧埋点版本(随主线 bump 保角标可观察)
 
-const APPROACH_SEC = 11;   // 怪物每题逼近全程秒数(答对即重置)
+const APPROACH_SEC = 11;      // 怪物每题逼近全程秒数(答对即重置)
+const APPROACH_SEC_BOSS = 9;  // v216 迷你 Boss 逼近更快
+const APPROACH_SEC_MERCY = 16;   // v216 怜悯减速: 剩最后一颗红心放慢(红线「无惩罚螺旋」)
 const OPT_BOX = 150;       // 选项图盒边长
 
 function shuffle<T>(a: T[]): T[] {
@@ -125,6 +127,7 @@ export class RpgBattle {
     private readonly word: FlipWord;
     private readonly monsterW: FlipWord;
     private readonly distractors: FlipWord[];
+    private readonly boss: boolean;   // v216 迷你 Boss(体型 1.35x/5 星/9s 逼近)
     private readonly cb: { win: (w: string) => void; close: () => void };
     private page: Node | null = null;
     private monsterN: Node | null = null;
@@ -137,6 +140,7 @@ export class RpgBattle {
     private phase: 'play' | 'reveal' | 'end' = 'play';
     private hearts = 3;
     private stars = 0;
+    private needStars = 3;   // v216 Boss 关 5 星
     private qType: QType = 'audio';
     private opts: OptNode[] = [];
     private approachT = 0;
@@ -146,12 +150,14 @@ export class RpgBattle {
     private alive = false;
 
     constructor(root: Node, word: FlipWord, monsterW: FlipWord,
-                distractors: FlipWord[],
+                distractors: FlipWord[], boss: boolean,
                 cb: { win: (w: string) => void; close: () => void }) {
         this.root = root;
         this.word = word;
         this.monsterW = monsterW;
         this.distractors = distractors;
+        this.boss = !!boss;
+        this.needStars = this.boss ? 5 : 3;
         this.cb = cb;
     }
 
@@ -191,7 +197,7 @@ export class RpgBattle {
             page.addChild(h);
             this.heartLabs.push(h.getComponent(Label)!);
         }
-        const star = label('☆☆☆', 40, C.gold, true);
+        const star = label('☆'.repeat(this.needStars), 40, C.gold, true);
         star.setPosition(0, 590, 0);
         page.addChild(star);
         this.starLab = star.getComponent(Label)!;
@@ -239,6 +245,7 @@ export class RpgBattle {
         mimg.setPosition(0, 10, 0);
         mn.addChild(mimg);
         rpgLoadArt(msp, mimg, this.monsterW.art, 190);
+        if (this.boss) mn.setScale(1.35, 1.35, 1);   // v216 Boss 体型
         mn.setPosition(0, 250, 0);
         this.page!.addChild(mn);
         this.monsterN = mn;
@@ -425,12 +432,12 @@ export class RpgBattle {
             this.stars += 1;
             if (this.starLab) {
                 this.starLab.string =
-                    '★'.repeat(this.stars) + '☆'.repeat(3 - this.stars);
+                    '★'.repeat(this.stars) + '☆'.repeat(this.needStars - this.stars);
             }
             this.spell();
             this.later(1000, () => {
                 if (!this.alive) return;
-                if (this.stars >= 3) this.showWin();
+                if (this.stars >= this.needStars) this.showWin();
                 else this.nextQuestion(false);
             });
         } else {
@@ -476,9 +483,29 @@ export class RpgBattle {
                 pulse(this.heartLabs[lost - 1].node);
             }
         }
+        this.shake();
+        // v216 怪物受击红闪(UIOpacity 闪两下)
+        const mimg = this.monsterN.getChildByName('mimg');
+        if (mimg && mimg.isValid) {
+            const op = mimg.getComponent(UIOpacity) || mimg.addComponent(UIOpacity);
+            tween(op).to(0.08, { opacity: 90 }).to(0.08, { opacity: 255 })
+                .union().repeat(2).start();
+        }
         const m = this.monsterN;
         tween(m).to(0.14, { y: -170 })
             .to(0.2, { y: 250 }, { easing: 'backOut' }).start();
+    }
+
+    /** v216 扑击震屏: 页面短抖四下(无位移残留) */
+    private shake(): void {
+        const page = this.page;
+        if (!page || !page.isValid) return;
+        tween(page)
+            .to(0.03, { position: new Vec3(9, 0, 0) })
+            .to(0.03, { position: new Vec3(-9, 0, 0) })
+            .to(0.03, { position: new Vec3(7, 3, 0) })
+            .to(0.03, { position: new Vec3(0, 0, 0) })
+            .start();
     }
 
     private revealCorrect(): void {
@@ -502,40 +529,59 @@ export class RpgBattle {
         this.phase = 'end';
         sfx('clear');
         this.later(380, () => sfx('coin'));
+        if (this.boss) this.later(900, () => sfx('coin'));   // v216 Boss 双铜钱
         if (this.monsterN && this.monsterN.isValid) {
             burst(this.page!, this.monsterN.position, [C.gold, C.green], 20);
+            if (this.boss) {
+                this.later(200, () => {
+                    if (this.monsterN && this.monsterN.isValid) {
+                        burst(this.page!, this.monsterN.position,
+                            [C.gold, C.math], 16);
+                    }
+                });
+            }
             this.monsterN.destroy();
             this.monsterN = null;
         }
         this.clearQ();
-        const card = panel(560, 430, C.card, 24, true);
+        const card = panel(560, 500, C.card, 24, true);
         card.setPosition(0, 20, 0);
         this.page!.addChild(card);
-        const t = label('战胜了!', 44, C.green, true);
-        t.setPosition(0, 172, 0);
+        const t = label(this.boss ? 'Boss 战胜了!' : '战胜了!', 44, C.green, true);
+        t.setPosition(0, 202, 0);
         card.addChild(t);
         const holder = uiNode('wimg');
         holder.addComponent(UITransform).setContentSize(200, 200);
-        holder.setPosition(0, 48, 0);
+        holder.setPosition(0, 74, 0);
         const sp = holder.addComponent(Sprite);
         sp.sizeMode = Sprite.SizeMode.CUSTOM;
         card.addChild(holder);
         rpgLoadArt(sp, holder, this.word.art, 190);
         const wt = label(dispWord(this.word.w), 46, C.ink, true);
-        wt.setPosition(0, -76, 0);
+        wt.setPosition(0, -50, 0);
         card.addChild(wt);
         const ct = label(this.word.cn, 28, C.ink2, false);
-        ct.setPosition(0, -126, 0);
+        ct.setPosition(0, -100, 0);
         (ct.getComponent(Label)!).overflow = Label.Overflow.SHRINK;
         ct.getComponent(UITransform)!.setContentSize(500, 36);
         card.addChild(ct);
+        // v216 胜利卡带鼓励句(v65 enc 词库句, 学以致用反馈)
+        if (this.word.enc) {
+            const encT = label(this.word.enc, 22, C.math, false);
+            encT.setPosition(0, -148, 0);
+            const el = encT.getComponent(Label)!;
+            el.overflow = Label.Overflow.SHRINK;
+            el.lineHeight = 30;
+            encT.getComponent(UITransform)!.setContentSize(500, 60);
+            card.addChild(encT);
+        }
         const go = button(card, 300, 88, '继续探索', C.green, C.card,
             () => {
                 this.teardown();
                 this.cb.win(this.word.w);
                 this.cb.close();   // 胜/败/✕ 三条路都要复位宿主门控
             }, 34);
-        go.setPosition(0, -178, 0);
+        go.setPosition(0, -216, 0);
         popIn(card, 0.1, 0.3);
         this.later(600, () => this.say());
         this.later(1500, () => {
@@ -577,7 +623,7 @@ export class RpgBattle {
             this.hearts = 3;
             for (const h of this.heartLabs) h.color = C.red;
             this.stars = 0;
-            if (this.starLab) this.starLab.string = '☆☆☆';
+            if (this.starLab) this.starLab.string = '☆'.repeat(this.needStars);
             if (!this.monsterN) this.buildActors();
             this.nextQuestion(true);   // 首题=错词听音题(信息+重试)
         }, 30);
@@ -599,7 +645,10 @@ export class RpgBattle {
         const dt = Math.min(0.06, (now - this.lastT) / 1000);
         this.lastT = now;
         this.approachT += dt;
-        const k = Math.min(1, this.approachT / APPROACH_SEC);
+        // v216 逼近速度分档: Boss 更快 / 剩最后一颗红心怜悯减速
+        const sec = this.boss ? APPROACH_SEC_BOSS
+            : (this.hearts <= 1 ? APPROACH_SEC_MERCY : APPROACH_SEC);
+        const k = Math.min(1, this.approachT / sec);
         if (this.monsterN && this.monsterN.isValid) {
             const base = 250 - k * 400;   // 250 → -150(题面上方停, 不压选项)
             // y 由逼近控制, 呼吸动画挂在子节点 mimg 上不冲突

@@ -19,11 +19,11 @@
  */
 import {
     Node, Label, Graphics, Color, UITransform, Vec3, UIOpacity, tween,
-    Sprite, view,
+    Sprite, view, Tween,
 } from 'cc';
 import {
     C, uiNode, label, panel, circleButton, fillRect, maskW,
-    burst, sfx, loadAudio, shade,
+    burst, sfx, loadAudio, shade, breathing,
 } from './Theme';
 import { Toast } from './Toast';
 import { FlipWord, dispWord } from './FlipCard';
@@ -39,6 +39,7 @@ export interface RpgBridge {
 
 const LAND_KEY = 'mg_landmark_v1';   // 已战胜地标 {词:1}
 const HINT_KEY = 'mg_rpgmap_hint_v1';
+const POS_KEY = 'mg_rpgmap_pos_v1';  // v216 玩家位置续玩 {x,y}
 const TILE = 64;
 const STEP = 384;                    // 相邻词地标间距(6 格)
 const CHUNK = 2048;                  // 8x8 大格
@@ -86,6 +87,8 @@ const TOWNS = ['青青草原', '果园小镇', '面包坊街', '牛奶牧场', '
 const GRASS = [new Color(163, 204, 127, 255), new Color(156, 196, 122, 255),
     new Color(150, 189, 117, 255), new Color(170, 208, 137, 255)];
 const ROAD = new Color(216, 185, 138, 255);
+const FLOWERS = [new Color(255, 252, 244, 255), new Color(222, 165, 60, 255),
+    new Color(240, 170, 190, 255), new Color(140, 200, 255, 255)];
 
 function hsh(a: number, b: number, c: number, d: number): number {
     let x = (a * 374761393 + b * 668265263 + c * 2246822519 + d * 3266489917) | 0;
@@ -148,6 +151,11 @@ class InfiniteMap {
     private lastBump = 0;
     private decor: Array<{ w: FlipWord; role: string }> = [];
     private playerN: Node | null = null;
+    private playerHold: Node | null = null;   // v216 朝向翻转(左右 scale.x)
+    private camX = 0;                         // v216 镜头平滑(世界容器实际位置)
+    private camY = 0;
+    private dustT = 0;                        // v216 走路尘土节拍
+    private lastFace = 1;                     // v216 朝向 1=右 -1=左
     private alive = false;
 
     constructor(root: Node, host: RpgBridge, onExit: () => void) {
@@ -178,6 +186,17 @@ class InfiniteMap {
         if (this.frontier < this.pts.length) {
             this.fenceX = this.pts[this.frontier].x;
         }
+        // v216 位置续玩: 恢复上次走到的点(围栏内), 首玩出生在原点
+        const posSaved = loadLocal(POS_KEY) as { x?: number; y?: number } | null;
+        if (posSaved && typeof posSaved.x === 'number'
+            && typeof posSaved.y === 'number') {
+            this.px = posSaved.x;
+            this.py = posSaved.y;
+        }
+        if (this.px > this.fenceX - FENCE_GAP) {
+            this.px = Math.max(0, this.fenceX - FENCE_GAP);
+        }
+        this.tIdx = this.idxByX(Math.max(0, this.px));
         this.pickDecor();
         this.buildShell();
         this.spawnPlayer();
@@ -269,6 +288,16 @@ class InfiniteMap {
                         -CHUNK / 2 + iy * 256 + (h >> 9) % 256, 26);
                     tg.fill();
                 }
+                // v216 花草点缀: 程序化小花点(白/金/粉/蓝), 零图片成本
+                if (h % 5 === 0) {
+                    for (let d = 0; d < 3; d++) {
+                        const dh = hsh(cx, cy, ix * 7 + d, iy * 13 + d);
+                        tg.fillColor = FLOWERS[dh % FLOWERS.length];
+                        tg.circle(-CHUNK / 2 + ix * 256 + dh % 256,
+                            -CHUNK / 2 + iy * 256 + (dh >> 8) % 256, 5);
+                        tg.fill();
+                    }
+                }
             }
         }
         world.addChild(terr);
@@ -319,6 +348,8 @@ class InfiniteMap {
         this.lmByChunk.set(key, bucket);
         // 环境布置(按角色散布, 图片双角色之二)
         this.buildDecor(cx, cy, world, grp);
+        // v216 镇门: 每 200 词一座拱门(镇名+gate 词图), 旅程节奏感
+        this.buildTownArch(cx, cy, world, grp);
         this.chunks.set(key, grp);
         // 围栏栅门(位于首个未解锁词地标处, 随所在 chunk 懒建)
         this.maybeBuildFence(cx, cy, world, grp);
@@ -344,6 +375,17 @@ class InfiniteMap {
         g.fillColor = new Color(60, 40, 20, 50);
         g.circle(0, -54, 58);
         g.fill();
+        // v216 石基展台: 灰石托盘托词图(画面层次)
+        g.fillColor = new Color(120, 118, 112, 255);
+        g.circle(0, -50, 52);
+        g.fill();
+        g.fillColor = new Color(150, 148, 142, 255);
+        g.circle(0, -44, 48);
+        g.fill();
+        g.strokeColor = new Color(100, 98, 94, 255);
+        g.lineWidth = 2;
+        g.circle(0, -44, 48);
+        g.stroke();
         const hold = uiNode('imgh');
         hold.addComponent(UITransform).setContentSize(150, 150);
         hold.setPosition(0, 36, 0);
@@ -442,6 +484,53 @@ class InfiniteMap {
         }
     }
 
+    /** v216 镇门: 每 200 词(一镇)边界立拱门——两柱+横梁+镇名牌+gate 词图,
+     *  确定性随所在 chunk 懒建(纯装饰, 可重复重建无状态) */
+    private buildTownArch(cx: number, cy: number,
+                          world: Node, grp: Node[]): void {
+        const bands = Math.floor(this.pts.length / 200);
+        for (let b = 1; b <= bands; b++) {
+            const idx = b * 200;
+            if (idx >= this.pts.length) break;
+            const p = this.pts[idx];
+            if (p.x < cx * CHUNK - 150 || p.x > (cx + 1) * CHUNK + 150
+                || p.y < cy * CHUNK - 150 || p.y > (cy + 1) * CHUNK + 150) {
+                continue;
+            }
+            const n = uiNode('arch' + b);
+            n.addComponent(UITransform);
+            n.setPosition(p.x, p.y, 0);
+            const g = n.addComponent(Graphics);
+            g.fillColor = new Color(150, 106, 66, 255);
+            g.rect(-140, -30, 22, 170);     // 左柱
+            g.rect(118, -30, 22, 170);      // 右柱
+            g.rect(-152, 118, 304, 24);     // 顶梁
+            g.fill();
+            g.strokeColor = new Color(110, 76, 46, 255);
+            g.lineWidth = 2;
+            g.rect(-152, 118, 304, 24);
+            g.stroke();
+            const name = TOWNS[b % TOWNS.length];
+            const sign = panel(240, 54, C.card, 12, true);
+            sign.setPosition(0, 84, 0);
+            n.addChild(sign);
+            const st = label('「' + name + '」', 28, C.ink, true);
+            sign.addChild(st);
+            const gateW = this.wordMap['gate'];
+            if (gateW && gateW.art) {
+                const hold = uiNode('gateimg');
+                hold.addComponent(UITransform).setContentSize(84, 84);
+                hold.setPosition(0, 176, 0);
+                const sp = hold.addComponent(Sprite);
+                sp.sizeMode = Sprite.SizeMode.CUSTOM;
+                n.addChild(hold);
+                rpgLoadArt(sp, hold, gateW.art, 82);
+            }
+            world.addChild(n);
+            grp.push(n);
+        }
+    }
+
     /** 围栏栅门: 立在首个未解锁词地标处(学过词全开放, 围栏外全是雾)。
      *  随所在 chunk 懒建(玩家走到附近才出现), chunk 毁时复位待重建。 */
     private maybeBuildFence(cx: number, cy: number,
@@ -474,10 +563,15 @@ class InfiniteMap {
             n.addChild(hold);
             rpgLoadArt(sp, hold, gateW.art, 108);
         }
-        const sign = panel(300, 56, C.card, 12, true);
-        sign.setPosition(0, -96, 0);
+        const sign = panel(320, 62, C.card, 12, true);
+        sign.setPosition(0, -100, 0);
         n.addChild(sign);
-        const st = label('围栏 · 先去主线学新词才能过', 24, C.en, true);
+        // v216 提示具体到词: 学会哪个词就能过来(围栏引导闭环)
+        const fw = this.words[this.frontier];
+        const st = label('围栏 · 学会「' + dispWord(fw.w) + ' ' + fw.cn
+            + '」就能过来', 22, C.en, true);
+        (st.getComponent(Label)!).overflow = Label.Overflow.SHRINK;
+        st.getComponent(UITransform)!.setContentSize(300, 50);
         sign.addChild(st);
         world.addChild(n);
         grp.push(n);
@@ -493,7 +587,7 @@ class InfiniteMap {
         g.fillColor = new Color(60, 40, 20, 50);
         g.circle(0, -40, 40);
         g.fill();
-        const hold = uiNode('av');
+        const hold = this.playerHold = uiNode('av');
         hold.addComponent(UITransform).setContentSize(120, 120);
         hold.setPosition(0, 10, 0);
         const sp = hold.addComponent(Sprite);
@@ -505,10 +599,30 @@ class InfiniteMap {
         }
         if (av) rpgLoadArt(sp, hold, av.art, 118);
         this.worldN!.addChild(n);
-        this.px = 0;
-        this.py = 0;
         n.setPosition(this.px, this.py, 0);
-        this.worldN!.setPosition(-this.px, -this.py - 40, 0);
+        this.camX = -this.px;
+        this.camY = -this.py - 40;
+        this.worldN!.setPosition(this.camX, this.camY, 0);
+    }
+
+    /** v216 走路尘土: 脚下小圆点淡出(世界层), 节流 0.18s */
+    private spawnDust(): void {
+        if (!this.worldN) return;
+        const p = uiNode('dust');
+        p.addComponent(UITransform);
+        const g = p.addComponent(Graphics);
+        g.fillColor = new Color(190, 160, 120, 160);
+        g.circle(0, 0, 9);
+        g.fill();
+        p.setPosition(this.px + (Math.random() - 0.5) * 30,
+            this.py - 36 + (Math.random() - 0.5) * 10, 0);
+        const op = p.addComponent(UIOpacity);
+        op.opacity = 160;
+        this.worldN.addChild(p);
+        tween(p).parallel(
+            tween(p).by(0.42, { y: -10 }),
+            tween(op).to(0.42, { opacity: 0 }),
+        ).call(() => { if (p.isValid) p.destroy(); }).start();
     }
 
     private attachInput(): void {
@@ -623,6 +737,16 @@ class InfiniteMap {
         if (dx || dy) {
             this.px += dx * SPEED * dt;
             this.py += dy * SPEED * dt;
+            // 朝向翻转(图随行走方向左/右)
+            if (dx > 0.05) this.lastFace = 1;
+            else if (dx < -0.05) this.lastFace = -1;
+            if (this.playerHold) this.playerHold.setScale(this.lastFace, 1, 1);
+            // 走路尘土节拍
+            this.dustT += dt;
+            if (this.dustT > 0.18) {
+                this.dustT = 0;
+                this.spawnDust();
+            }
             // 围栏软墙: 挡在栅栏前(语料库序=向东, 栅栏必在东侧)
             if (this.px > this.fenceX - FENCE_GAP) {
                 this.px = this.fenceX - FENCE_GAP;
@@ -632,7 +756,17 @@ class InfiniteMap {
                 }
             }
             this.playerN!.setPosition(this.px, this.py, 0);
-            this.worldN.setPosition(-this.px, -this.py - 40, 0);
+        }
+        // v216 镜头平滑: 世界容器位置向目标位指数趋近(移动/停止都柔顺)
+        {
+            const k = Math.min(1, dt * 10);
+            this.camX += (-this.px - this.camX) * k;
+            this.camY += (-this.py - 40 - this.camY) * k;
+            this.worldN.setPosition(this.camX, this.camY, 0);
+        }
+        // v216 位置续玩: ~5s 存一次(退出时也存)
+        if (this.frame % 150 === 0) {
+            saveLocal(POS_KEY, { x: Math.round(this.px), y: Math.round(this.py) });
         }
         if (this.frame % 8 === 0) {
             this.manageChunks();
@@ -658,9 +792,21 @@ class InfiniteMap {
         }
         for (const k of Array.from(this.chunks.keys())) {
             if (!need[k]) {
+                const bucket = this.lmByChunk.get(k);
                 for (const n of this.chunks.get(k)!) {
                     if (n.isValid) n.destroy();
                     if (n === this.fenceN) this.fenceN = null;   // 栅门随 chunk 重建
+                }
+                // v216 卫生: 随 chunk 清登记表(挑战钮呼吸 tween 一并停)
+                if (bucket) {
+                    for (const i of bucket) {
+                        const btn = this.challs.get(i);
+                        if (btn) {
+                            Tween.stopAllByTarget(btn);
+                            this.challs.delete(i);
+                        }
+                        this.lmNodes.delete(i);
+                    }
                 }
                 this.chunks.delete(k);
                 this.lmByChunk.delete(k);
@@ -681,11 +827,20 @@ class InfiniteMap {
             const d2 = (p.x - this.px) * (p.x - this.px)
                 + (p.y - this.py) * (p.y - this.py);
             const want = d2 < CHAL_DIST * CHAL_DIST && i < this.frontier;
-            if (btn.active !== want) btn.active = want;
+            if (btn.active !== want) {
+                btn.active = want;
+                if (want) {
+                    breathing(btn, 0.1, 0.07, 1.1);   // v216 循环吸引注意
+                } else {
+                    Tween.stopAllByTarget(btn);
+                    btn.setScale(1, 1, 1);
+                }
+            }
         }
     }
 
-    /** 目标指引: 首个未战胜的已解锁地标; 全清则指围栏 */
+    /** 目标指引(v216 罗盘针): 首个未战胜的已解锁地标; 全清则指围栏。
+     *  进入挑战距离(钮已可见)才隐, 屏内目标针缩短不消失。 */
     private updateArrow(): void {
         const arrow = this.arrowN!;
         while (this.tIdx < this.frontier
@@ -708,13 +863,14 @@ class InfiniteMap {
         }
         const ddx = tx - this.px, ddy = ty - this.py;
         const dist = Math.sqrt(ddx * ddx + ddy * ddy);
-        if (Math.abs(ddx) < maskW() / 2 - 120 && Math.abs(ddy) < 560) {
-            arrow.active = false;   // 目标在屏内(挑战钮已可见)
+        if (dist < CHAL_DIST + 80) {
+            arrow.active = false;   // 挑战钮已可见, 指引退场
             return;
         }
         arrow.active = true;
         const ux = ddx / dist, uy = ddy / dist;
-        const r = Math.min(maskW() / 2 - 90, 300);
+        // 针长随距离缩短(近了针变短), 钳屏内
+        const r = Math.min(dist * 0.45, maskW() / 2 - 90, 300);
         arrow.setPosition(ux * r, -60 + uy * r * 0.8, 0);
         arrow.angle = Math.atan2(uy, ux) * 180 / Math.PI;
     }
@@ -732,7 +888,9 @@ class InfiniteMap {
         this.battleOpen = true;
         const monster = this.monsterFor(i);
         const ds = this.pickDistractors(i);
-        const b = new RpgBattle(this.root, w, monster, ds, {
+        // v216 迷你 Boss: 每 25 个地标一只(体型 1.35x/5 星/逼近更快)
+        const boss = i > 0 && (i % 25) === 24;
+        const b = new RpgBattle(this.root, w, monster, ds, boss, {
             win: (ww: string) => {
                 this.clearedMap[ww] = 1;
                 saveLocal(LAND_KEY, this.clearedMap);
@@ -820,6 +978,7 @@ class InfiniteMap {
             } catch (e) { /* 忽略 */ }
         }
         mgReport('rpgmap', { phase: 'close', px: Math.round(this.px) });
+        saveLocal(POS_KEY, { x: Math.round(this.px), y: Math.round(this.py) });
         if (this.page && this.page.isValid) this.page.destroy();
         this.page = null;
         this.chunks.clear();
