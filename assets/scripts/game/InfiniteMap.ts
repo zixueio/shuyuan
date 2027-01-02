@@ -1,5 +1,5 @@
 /**
- * v215 无限大陆 — 无限地图 RPG 模式(英语争霸内嵌, rpg_study/14 设计定稿)
+ * v215→v218 无限大陆 — 无限地图 RPG 模式(英语争霸内嵌, rpg_study/14 设计定稿)
  *
  * 铁律(用户 2027-01-02): ①游戏顺序=语料库序——世界主轴=现役 7614 词关卡序
  * (host.words() 即 WordData 顺序), 大道按序铺开, 走得越远词越难, 零额外词单
@@ -8,27 +8,32 @@
  * 提示), 题目干扰项只从已学词表抽(超纲词零出现, corpus fence 口径); 解锁链
  * =主线学新词→围栏后移→新地标解锁→地标战斗复习旧词→词积分+1(接现役 scores
  * /review 链)→主线红钮自愈熄灭。
- * ③单词图片双角色(用户 2027-01-02): 既做单词地标配图(展台立绘), 也做纯环境
- * 布置——按词的特性归类铺进世界(植物铺草地/动物路边游荡/建筑远景/车辆停靠/
- * 天象散点), 点环境物会读这个词(环境即词库, 充分发挥每个词的特性)。
+ * ③单词图片双角色: 单词地标配图(展台立绘)+纯环境布置(按词的特性入景),
+ * 点环境物读词音=环境即词库。
+ *
+ * v218 RPG 化(用户「缺剧情/瞎跑/主角两个点/画面差距大」四连反馈):
+ *   剧情任务链=救回七个机器人(Kai 飞船坠落开场, 每 ~1/8 语程一只, 守卫 Boss
+ *   战→救出→剧情对话卡→编队跟随); RPG 成长=经验/等级(攻击/血上限随级涨,
+ *   打怪升级闭环); 怪物图鉴收集; 主角=PixelLab「Pixel Explorer」四向走路
+ *   动画(NEAREST 像素帧); 地图美术全面像素化(词图 64px 像素版
+ *   /sight/pixelfile/ + PixelLab 草地 tile 平铺); 罗盘=指向当前任务机器人。
  *
  * 世界生成: 确定性程序生成服务器零存储——路径=单调东进的正弦蜿蜒(x 恒增,
- * 永不自交), 7614 词等距落位; chunk(2048px)按视口懒建懒毁; 地块色块+路砖
- * 由 hash(cx,cy) 确定, 全设备同世界。
+ * 永不自交), 7614 词等距落位; chunk(2048px)按视口懒建懒毁; 全设备同世界。
  * 红线沿用: 无死亡惩罚螺旋/无倒计时逼迫/儿童触点≥56px/失败=重来+提示。
  */
 import {
     Node, Label, Graphics, Color, UITransform, Vec3, UIOpacity, tween,
-    Sprite, view, Tween,
+    Sprite, SpriteFrame, Texture2D, ImageAsset, view, Tween,
 } from 'cc';
 import {
-    C, uiNode, label, panel, circleButton, fillRect, maskW,
-    burst, sfx, loadAudio, shade, breathing,
+    C, uiNode, label, panel, button, circleButton, fillRect, maskW,
+    popIn, burst, sfx, loadAudio, shade, breathing, pulse,
 } from './Theme';
 import { Toast } from './Toast';
 import { FlipWord, dispWord } from './FlipCard';
-import { audioUrl, saveLocal, loadLocal, mgReport } from '../api/mgapi';
-import { RpgBattle, rpgLoadArt } from './RpgBattle';
+import { audioUrl, saveLocal, loadLocal, mgReport, pixelArtUrl } from '../api/mgapi';
+import { RpgBattle, rpgLoadArt, rpgLoadPixel, rpgLevelOf, RpgHero } from './RpgBattle';
 
 /** 宿主桥(FlipDemo 注入, 避免循环依赖) */
 export interface RpgBridge {
@@ -40,12 +45,40 @@ export interface RpgBridge {
 const LAND_KEY = 'mg_landmark_v1';   // 已战胜地标 {词:1}
 const HINT_KEY = 'mg_rpgmap_hint_v1';
 const POS_KEY = 'mg_rpgmap_pos_v1';  // v216 玩家位置续玩 {x,y}
-const TILE = 64;
+const RPG_KEY = 'mg_rpg_v2';         // v218 RPG 存档 {xp, dex:{art:1}, robots:[7]}
+const STORY_KEY = 'mg_rpgmap_story_v1';   // 开场剧情已看
 const STEP = 384;                    // 相邻词地标间距(6 格)
 const CHUNK = 2048;                  // 8x8 大格
 const FENCE_GAP = 280;               // 玩家被挡在栅栏前的距离
 const CHAL_DIST = 300;               // 挑战钮出现距离
 const SPEED = 300;                   // 走速 px/s
+
+/** v218 任务链: 七机器人(Kai 剧情立绘名), 第 k 只落在语程 (k+1)/8 处 */
+const ROBOT_NAMES = ['bolt', 'core', 'echo', 'luna', 'nova', 'rusty', 'zig'];
+const ROBOT_LINES: Array<[string, string]> = [
+    ['Bolt: You found me! My lightning spark is back! Go east — more friends are waiting!',
+     '闪电机器人 Bolt：你找到我啦！我的闪电又亮了！往东走，还有伙伴在等我们！'],
+    ['Core: My core is warm again! I will guard our team!',
+     '核心机器人 Core：我的核心又暖了！我来守护队伍！'],
+    ['Echo: I can repeat any word you say! Listen: apple... apple!',
+     '回声机器人 Echo：你说什么我都能复述！听：apple……apple！'],
+    ['Luna: I charge under the moon! At night I am the strongest!',
+     '月亮机器人 Luna：我在月光下充电！晚上我最厉害！'],
+    ['Nova: My star engine is shining! Onward!',
+     '新星机器人 Nova：我的星星引擎亮了！出发！'],
+    ['Rusty: A little rusty, but still strong! Thank you!',
+     '锈锈机器人 Rusty：我有点生锈了，但还是很强壮！谢谢你！'],
+    ['Zig: Zig-zag! We are seven again! The ship can fly now!',
+     '锯齿机器人 Zig：之字形前进！我们又是七个啦！飞船能飞起来了！'],
+];
+const STORY_LINES: Array<[string, string]> = [
+    ['Pilot Kai\'s ship has crash-landed on the Endless Land!',
+     '飞行员 Kai 的飞船坠落在无限大陆！'],
+    ['Seven robot friends were blown away along the great road...',
+     '七个机器人伙伴被大风吹散，掉在大路的远处……'],
+    ['Walk the word road, rescue all seven robots, and fix the ship!',
+     '走英语大道，救回全部七个机器人，修好飞船！'],
+];
 
 /** 环境布置词表(词→角色; 只用现役词库词, 开局按词表过滤不存在的)——
  *  单词图片双角色之二: 环境布置, 按词的特性入景 */
@@ -72,16 +105,15 @@ const DECOR_TBL: Array<[string, string]> = [
     ['bench', 'object'], ['umbrella', 'object'], ['box', 'object'],
 ];
 const ROLE_CFG: { [r: string]: { sz: number; lo: number; hi: number } } = {
-    plant: { sz: 84, lo: 2, hi: 5 },
+    plant: { sz: 84, lo: 4, hi: 7 },
     sky: { sz: 92, lo: 0, hi: 2 },
-    critter: { sz: 104, lo: 1, hi: 2 },
+    critter: { sz: 104, lo: 1, hi: 3 },
     building: { sz: 260, lo: 0, hi: 2 },
     vehicle: { sz: 132, lo: 0, hi: 1 },
     object: { sz: 88, lo: 0, hi: 2 },
 };
 const MONSTERS = ['dog', 'cat', 'pig', 'duck', 'cow', 'frog', 'bear',
     'wolf', 'fox', 'sheep', 'horse', 'mouse', 'goat', 'hen'];
-const AVATARS = ['boy', 'girl', 'kid'];
 const TOWNS = ['青青草原', '果园小镇', '面包坊街', '牛奶牧场', '蔬菜园',
     '美食集市', '糖果巷', '森林驿站', '湖泊小镇', '山谷牧场'];
 /** v217 分区地貌色板(与 TOWNS 一一对应): 草地三色+战斗页底色——
@@ -108,8 +140,6 @@ const PALETTES: Array<{ grass: number[][]; bg: number[] }> = [
     { grass: [[168, 190, 140], [160, 182, 132], [152, 174, 124]],
       bg: [232, 240, 220] },                                   // 山谷牧场
 ];
-const GRASS = [new Color(163, 204, 127, 255), new Color(156, 196, 122, 255),
-    new Color(150, 189, 117, 255), new Color(170, 208, 137, 255)];
 const ROAD = new Color(216, 185, 138, 255);
 const FLOWERS = [new Color(255, 252, 244, 255), new Color(222, 165, 60, 255),
     new Color(240, 170, 190, 255), new Color(140, 200, 255, 255)];
@@ -137,6 +167,18 @@ export function openInfiniteMap(root: Node, host: RpgBridge,
     gOpen = true;
     const m = new InfiniteMap(root, host, () => { gOpen = false; onExit(); });
     m.start();
+}
+
+/** 像素帧→SpriteFrame(NEAREST, 地图/主角/机器人共用) */
+function pixFrame(img: any): SpriteFrame | null {
+    try {
+        const tex = new Texture2D();
+        tex.image = new ImageAsset(img);
+        tex.setFilters(9728 as any, 9728 as any);   // NEAREST
+        const sf = new SpriteFrame();
+        sf.texture = tex;
+        return sf;
+    } catch (e) { return null; }
 }
 
 class InfiniteMap {
@@ -175,12 +217,36 @@ class InfiniteMap {
     private lastBump = 0;
     private decor: Array<{ w: FlipWord; role: string }> = [];
     private playerN: Node | null = null;
-    private playerHold: Node | null = null;   // v216 朝向翻转(左右 scale.x)
-    private camX = 0;                         // v216 镜头平滑(世界容器实际位置)
+    private playerHold: Node | null = null;     // 主角帧容器(v218 像素动画)
+    private camX = 0;
     private camY = 0;
-    private dustT = 0;                        // v216 走路尘土节拍
-    private lastFace = 1;                     // v216 朝向 1=右 -1=左
+    private dustT = 0;
+    private lastFace = 1;
     private alive = false;
+    // ---- v218 RPG 层 ----
+    private rpgXp = 0;                          // 经验(等级=floor(sqrt(xp/40))+1)
+    private rpgDex: { [art: string]: number } = {};   // 怪物图鉴
+    private rpgRobots: boolean[] = [false, false, false, false, false, false, false];
+    private lvLab: Label | null = null;         // HUD 等级徽章文字
+    private xpFill: Graphics | null = null;     // HUD 经验条
+    private questLab: Label | null = null;      // 任务横幅
+    private dexOpen = false;
+    private dexPanel: Node | null = null;
+    // 任务机器人(当前未救出的第一只)
+    private robotN: Node | null = null;         // 机器人+守卫 Boss 世界节点
+    private robotChall: Node | null = null;     // 「挑战守卫」钮
+    private robotStage = -1;                    // 当前任务序号(0 起)
+    private robotPendingRescue = -1;             // 战胜后待救出的序号
+    private followers: Node[] = [];             // 已救出机器人跟随队
+    private trail: Vec3[] = [];                 // 玩家轨迹(跟随用)
+    private trailT = 0;
+    // 主角四向走路帧(像素): 0=南 1=东 2=北 3=西; [帧序列]
+    private heroWalk: SpriteFrame[][] = [[], [], [], []];
+    private heroIdle: SpriteFrame[] = [];
+    private heroDir = 0;
+    private heroFrameT = 0;
+    private heroFrameI = 0;
+    private moving = false;
 
     constructor(root: Node, host: RpgBridge, onExit: () => void) {
         this.root = root;
@@ -203,14 +269,13 @@ class InfiniteMap {
                 if (saved[k] === 1) this.clearedMap[k] = 1;
             }
         }
+        this.loadRpgSave();
         this.frontier = Math.max(1, Math.min(Math.floor(this.host.prog() || 1),
             this.words.length));
         this.buildPath();
-        // 围栏数据位先于栅门视觉确立: clamp 全程生效, 视觉随 chunk 懒建
         if (this.frontier < this.pts.length) {
             this.fenceX = this.pts[this.frontier].x;
         }
-        // v216 位置续玩: 恢复上次走到的点(围栏内), 首玩出生在原点
         const posSaved = loadLocal(POS_KEY) as { x?: number; y?: number } | null;
         if (posSaved && typeof posSaved.x === 'number'
             && typeof posSaved.y === 'number') {
@@ -223,13 +288,20 @@ class InfiniteMap {
         this.tIdx = this.idxByX(Math.max(0, this.px));
         this.pickDecor();
         this.buildShell();
+        this.buildHudExtras();
         this.spawnPlayer();
+        this.spawnFollowers();
         this.attachInput();
+        this.loadHeroFrames();
         mgReport('rpgmap', { phase: 'open', prog: this.frontier,
-            cleared: Object.keys(this.clearedMap).length });
-        if (!loadLocal(HINT_KEY)) {
+            cleared: Object.keys(this.clearedMap).length,
+            xp: this.rpgXp, robots: this.rpgRobots.filter(x => x).length });
+        if (!loadLocal(STORY_KEY)) {
+            saveLocal(STORY_KEY, { on: 1 });
+            this.later(600, () => this.showStory());
+        } else if (!loadLocal(HINT_KEY)) {
             saveLocal(HINT_KEY, { on: 1 });
-            Toast.show('沿大路向东走, 点 ⚔ 挑战图片上的单词!', C.green);
+            Toast.show('跟着金色箭头走, 去救第一个机器人!', C.green);
         }
         this.lastT = Date.now();
         this.tick = setInterval(() => this.onTick(), 33);
@@ -237,10 +309,203 @@ class InfiniteMap {
 
     private lastT = 0;
 
+    /* ---------- v218 RPG 存档/成长 ---------- */
+
+    private loadRpgSave(): void {
+        const sv = loadLocal(RPG_KEY) as
+            { xp?: number; dex?: { [a: string]: number }; robots?: boolean[] }
+            | null;
+        if (sv) {
+            if (typeof sv.xp === 'number' && sv.xp > 0) this.rpgXp = Math.floor(sv.xp);
+            if (sv.dex) {
+                for (const k of Object.keys(sv.dex)) {
+                    if (sv.dex[k] === 1) this.rpgDex[k] = 1;
+                }
+            }
+            if (Array.isArray(sv.robots)) {
+                for (let k = 0; k < 7; k++) {
+                    this.rpgRobots[k] = sv.robots[k] === true;
+                }
+            }
+        }
+    }
+
+    private saveRpg(): void {
+        saveLocal(RPG_KEY, { xp: this.rpgXp, dex: this.rpgDex,
+            robots: this.rpgRobots });
+    }
+
+    private heroStats(): RpgHero {
+        const level = rpgLevelOf(this.rpgXp);
+        return { xp: this.rpgXp, level: level,
+            attack: 6 + 2 * level, maxHp: 20 + 4 * level };
+    }
+
+    /** 当前任务序号(第一只未救出的机器人), 全救完=-1 */
+    private questStage(): number {
+        return this.rpgRobots.indexOf(false);
+    }
+
+    /** 第 k 只机器人的地标序号(语程 (k+1)/8 处) */
+    private questTargetIdx(k: number): number {
+        return Math.min(this.words.length - 1,
+            Math.round((k + 1) * this.words.length / 8));
+    }
+
+    private buildHudExtras(): void {
+        const page = this.page!;
+        // 任务横幅(顶部中央)
+        const q = label('', 26, C.ink, true);
+        q.setPosition(0, 640, 0);
+        (q.getComponent(Label)!).overflow = Label.Overflow.SHRINK;
+        q.getComponent(UITransform)!.setContentSize(560, 36);
+        page.addChild(q);
+        this.questLab = q.getComponent(Label)!;
+        this.refreshQuest();
+        // 等级徽章+经验条(左上, 退出钮右侧)
+        const lv = label('Lv.' + rpgLevelOf(this.rpgXp), 28, C.ink, true);
+        lv.setPosition(-140, 590, 0);
+        page.addChild(lv);
+        this.lvLab = lv.getComponent(Label)!;
+        const barBg = panel(96, 14, new Color(60, 48, 40, 200), 6, false);
+        barBg.setPosition(-140, 562, 0);
+        page.addChild(barBg);
+        const fg = uiNode('xpFill');
+        fg.addComponent(UITransform).setContentSize(90, 9);
+        const xg = fg.addComponent(Graphics);
+        barBg.addChild(fg);
+        this.xpFill = xg;
+        this.paintXp();
+        // 图鉴按钮(右上)
+        circleButton(page, 34, 'menu', C.btnSoft, C.ink,
+            () => { sfx('click'); this.buildDex(); }, 36, '📖')
+            .setPosition(250, 590, 0);
+    }
+
+    private paintXp(): void {
+        if (!this.xpFill) return;
+        const g = this.xpFill.getComponent(Graphics) || this.xpFill;
+        const lvl = rpgLevelOf(this.rpgXp);
+        const lo = 40 * (lvl - 1) * (lvl - 1);
+        const hi = 40 * lvl * lvl;
+        const pct = Math.max(0, Math.min(1,
+            (this.rpgXp - lo) / Math.max(1, hi - lo)));
+        g.clear();
+        g.fillColor = C.gold;
+        g.roundRect(-45, -4.5, 90 * pct, 9, 4);
+        g.fill();
+        if (this.lvLab) this.lvLab.string = 'Lv.' + lvl;
+    }
+
+    private refreshQuest(): void {
+        if (!this.questLab) return;
+        const k = this.questStage();
+        if (k < 0) {
+            this.questLab.string = '七个机器人全部归队! 继续向东探索吧!';
+            return;
+        }
+        const ti = this.questTargetIdx(k);
+        const distWords = Math.max(0, ti - this.idxByX(this.px));
+        this.questLab.string = '任务 ' + (k + 1) + '/7 · 救回「'
+            + ROBOT_NAMES[k] + '」· 还差约 ' + distWords + ' 个词';
+    }
+
+    /** 开场剧情卡(首次进入) */
+    private showStory(): void {
+        if (this.battleOpen || this.dexOpen) return;
+        const card = panel(640, 520, C.card, 24, true);
+        card.setPosition(0, 20, 0);
+        this.page!.addChild(card);
+        const t = label('冒险的开始', 44, C.green, true);
+        t.setPosition(0, 208, 0);
+        card.addChild(t);
+        STORY_LINES.forEach((ln, i) => {
+            const en = label(ln[0], 28, C.ink, true);
+            en.setPosition(0, 140 - i * 84, 0);
+            (en.getComponent(Label)!).overflow = Label.Overflow.SHRINK;
+            en.getComponent(UITransform)!.setContentSize(560, 40);
+            card.addChild(en);
+            const cn = label(ln[1], 26, C.ink2, false);
+            cn.setPosition(0, 110 - i * 84, 0);
+            (cn.getComponent(Label)!).overflow = Label.Overflow.SHRINK;
+            cn.getComponent(UITransform)!.setContentSize(560, 34);
+            card.addChild(cn);
+        });
+        const go = button(card, 300, 88, '开始冒险!', C.green, C.card, () => {
+            sfx('click');
+            card.destroy();
+        }, 34);
+        go.setPosition(0, -206, 0);
+        popIn(card, 0.1, 0.3);
+    }
+
+    /** 图鉴面板(怪物收集+主角成长一览) */
+    private buildDex(): void {
+        if (this.dexOpen) return;
+        this.dexOpen = true;
+        const page = this.dexPanel = uiNode('dex');
+        page.addComponent(UITransform).setContentSize(maskW(), 1500);
+        page.addChild(fillRect(maskW(), 1500, new Color(30, 22, 16, 170)));
+        const card = panel(640, 900, C.card, 24, true);
+        card.setPosition(0, 20, 0);
+        page.addChild(card);
+        const cnt = Object.keys(this.rpgDex).length;
+        const t = label('怪物图鉴 ' + cnt + '/' + MONSTERS.length
+            + ' · Lv.' + rpgLevelOf(this.rpgXp)
+            + ' · 经验 ' + this.rpgXp, 32, C.ink, true);
+        t.setPosition(0, 408, 0);
+        card.addChild(t);
+        const sub = label('打败怪兽就能收进图鉴! 机器人编队 '
+            + this.rpgRobots.filter(x => x).length + '/7', 24, C.ink2, false);
+        sub.setPosition(0, 366, 0);
+        card.addChild(sub);
+        MONSTERS.forEach((wd, i) => {
+            const col = i % 2;
+            const row = Math.floor(i / 2);
+            const w = this.wordMap[wd];
+            const got = w && this.rpgDex[w.art] === 1;
+            const cell = uiNode('dexcell');
+            cell.addComponent(UITransform).setContentSize(280, 116);
+            cell.setPosition(col * 290 - 145, 296 - row * 122, 0);
+            card.addChild(cell);
+            const hold = uiNode('deximg');
+            hold.addComponent(UITransform).setContentSize(92, 92);
+            hold.setPosition(-84, 0, 0);
+            const sp = hold.addComponent(Sprite);
+            sp.sizeMode = Sprite.SizeMode.CUSTOM;
+            cell.addChild(hold);
+            if (w && w.art) {
+                rpgLoadArt(sp, hold, w.art, 90, 384, true);
+                if (!got) {
+                    const op = hold.addComponent(UIOpacity);
+                    op.opacity = 40;
+                }
+            }
+            const nm = label(got ? dispWord(w ? w.w : wd) : '???',
+                28, got ? C.ink : C.ink2, true);
+            nm.setPosition(40, 16, 0);
+            cell.addChild(nm);
+            const cn2 = label(got ? (w ? w.cn : '') : '还没打败过',
+                22, C.ink2, false);
+            cn2.setPosition(40, -20, 0);
+            (cn2.getComponent(Label)!).overflow = Label.Overflow.SHRINK;
+            cn2.getComponent(UITransform)!.setContentSize(170, 28);
+            cell.addChild(cn2);
+        });
+        const close = button(card, 260, 80, '关闭', C.btnSoft, C.ink, () => {
+            sfx('click');
+            this.dexOpen = false;
+            if (this.dexPanel && this.dexPanel.isValid) this.dexPanel.destroy();
+            this.dexPanel = null;
+        }, 30);
+        close.setPosition(0, -398, 0);
+        this.page!.addChild(page);
+        popIn(card, 0.05, 0.25);
+    }
+
     /* ---------- 世界生成 ---------- */
 
     private buildPath(): void {
-        // 单调东进蜿蜒: x 恒增(航向限幅 ±0.52rad<90°)永不自交, 全设备一致
         let x = 0, y = 0;
         for (let i = 0; i < this.words.length; i++) {
             this.pts.push(new Vec3(x, y, 0));
@@ -274,11 +539,9 @@ class InfiniteMap {
         const world = this.worldN = uiNode('world');
         world.addComponent(UITransform);
         page.addChild(world);
-        // 退出
         const exit = circleButton(page, 40, 'arrow-back-2', C.btnSoft, C.ink,
             () => { sfx('click'); this.finish(); }, 44, '◁');
         exit.setPosition(-240, 590, 0);
-        // 目标指引箭头
         const arrow = label('➤', 44, C.gold, true);
         arrow.active = false;
         page.addChild(arrow);
@@ -295,42 +558,123 @@ class InfiniteMap {
         const world = this.worldN!;
         const grp: Node[] = [];
         const key = this.chunkKey(cx, cy);
-        // 地形(色块大格 256px; v217 按镇区分段换草色板——世界随旅途换貌)
+        // 地形(v218 有机草地: 底色整片+大有机色斑+深色丛影+草叶+花点)
         const terr = uiNode('terr' + key);
         terr.addComponent(UITransform);
         terr.setPosition(cx * CHUNK + CHUNK / 2, cy * CHUNK + CHUNK / 2, 0);
         const tg = terr.addComponent(Graphics);
         const bandIdx = Math.floor(this.idxByX(cx * CHUNK + CHUNK / 2) / 200);
         const pal = PALETTES[bandIdx % PALETTES.length];
-        const palC: Color[] = pal.grass.map(
-            g2 => new Color(g2[0], g2[1], g2[2], 255));
-        for (let iy = 0; iy < 8; iy++) {
-            for (let ix = 0; ix < 8; ix++) {
-                const h = hsh(cx, cy, ix, iy);
-                tg.fillColor = palC[h % palC.length];
-                tg.rect(-CHUNK / 2 + ix * 256, -CHUNK / 2 + iy * 256, 256, 256);
+        const g0 = new Color(pal.grass[0][0], pal.grass[0][1], pal.grass[0][2], 255);
+        const g1 = new Color(pal.grass[1][0], pal.grass[1][1], pal.grass[1][2], 255);
+        const g2 = new Color(pal.grass[2][0], pal.grass[2][1], pal.grass[2][2], 255);
+        const gDark = new Color(
+            Math.round(pal.grass[2][0] * 0.82),
+            Math.round(pal.grass[2][1] * 0.82),
+            Math.round(pal.grass[2][2] * 0.82), 255);
+        tg.fillColor = g0;
+        tg.rect(-CHUNK / 2, -CHUNK / 2, CHUNK, CHUNK);
+        tg.fill();
+        // v218 像素草底: PixelLab tileset 草块 TILED 平铺(NEAREST),
+        // tile 加载失败时下层 g0 底色自然兜底
+        const grass = uiNode('grass' + key);
+        grass.addComponent(UITransform).setContentSize(CHUNK, CHUNK);
+        grass.setPosition(cx * CHUNK + CHUNK / 2, cy * CHUNK + CHUNK / 2, 0);
+        const gsp = grass.addComponent(Sprite);
+        gsp.sizeMode = Sprite.SizeMode.CUSTOM;
+        gsp.type = Sprite.Type.TILED;
+        world.addChild(grass);
+        grp.push(grass);
+        this.loadTileTo(gsp, 'grass');
+        // 大有机色斑: 4 团圆簇(半透明压在 tile 上保色调分区)
+        for (let b = 0; b < 4; b++) {
+            const hb = hsh(cx, cy, b * 31 + 7, 101);
+            const bx = -CHUNK / 2 + (hb >> 4) % CHUNK;
+            const by = -CHUNK / 2 + (hb >> 12) % CHUNK;
+            tg.fillColor = new Color(
+                b % 2 === 0 ? g1.r : g2.r,
+                b % 2 === 0 ? g1.g : g2.g,
+                b % 2 === 0 ? g1.b : g2.b, 110);
+            for (let c = 0; c < 5; c++) {
+                const hc = hsh(cx, cy, b * 17 + c, 211);
+                tg.circle(bx + ((hc >> 4) % 340) - 170,
+                    by + ((hc >> 12) % 340) - 170, 60 + (hc >> 20) % 110);
                 tg.fill();
-                if (h % 11 === 0) {
-                    tg.fillColor = palC[(h >> 3) % palC.length];
-                    tg.circle(-CHUNK / 2 + ix * 256 + (h >> 6) % 256,
-                        -CHUNK / 2 + iy * 256 + (h >> 9) % 256, 26);
-                    tg.fill();
-                }
-                // v216 花草点缀: 程序化小花点(白/金/粉/蓝), 零图片成本
-                if (h % 5 === 0) {
-                    for (let d = 0; d < 3; d++) {
-                        const dh = hsh(cx, cy, ix * 7 + d, iy * 13 + d);
-                        tg.fillColor = FLOWERS[dh % FLOWERS.length];
-                        tg.circle(-CHUNK / 2 + ix * 256 + dh % 256,
-                            -CHUNK / 2 + iy * 256 + (dh >> 8) % 256, 5);
-                        tg.fill();
-                    }
-                }
             }
+        }
+        // 深色丛影(灌木底): 3 小团深绿圆簇(半透明)
+        for (let b = 0; b < 3; b++) {
+            const hb = hsh(cx, cy, b * 53 + 3, 307);
+            const bx = -CHUNK / 2 + (hb >> 4) % CHUNK;
+            const by = -CHUNK / 2 + (hb >> 12) % CHUNK;
+            tg.fillColor = new Color(gDark.r, gDark.g, gDark.b, 120);
+            for (let c = 0; c < 3; c++) {
+                const hc = hsh(cx, cy, b * 19 + c, 401);
+                tg.circle(bx + ((hc >> 4) % 160) - 80,
+                    by + ((hc >> 12) % 160) - 80, 26 + (hc >> 20) % 34);
+                tg.fill();
+            }
+        }
+        // 草叶簇
+        tg.strokeColor = new Color(gDark.r, gDark.g, gDark.b, 150);
+        tg.lineWidth = 3;
+        tg.lineCap = Graphics.LineCap.ROUND;
+        for (let t = 0; t < 10; t++) {
+            const ht = hsh(cx, cy, t * 71 + 5, 503);
+            const tx2 = -CHUNK / 2 + (ht >> 4) % CHUNK;
+            const ty2 = -CHUNK / 2 + (ht >> 12) % CHUNK;
+            for (let b2 = -1; b2 <= 1; b2++) {
+                tg.moveTo(tx2 + b2 * 5, ty2);
+                tg.lineTo(tx2 + b2 * 9, ty2 + 12);
+            }
+            tg.stroke();
+        }
+        // 花点
+        for (let f = 0; f < 14; f++) {
+            const hf = hsh(cx, cy, f * 23 + 9, 601);
+            tg.fillColor = FLOWERS[hf % FLOWERS.length];
+            tg.circle(-CHUNK / 2 + (hf >> 4) % CHUNK,
+                -CHUNK / 2 + (hf >> 14) % CHUNK, 5 + (hf >> 22) % 3);
+            tg.fill();
         }
         world.addChild(terr);
         grp.push(terr);
-        // 语料库序大道(v218 平滑路: 圆头双描边替代方块路砖——深边+浅面)
+        // 池塘(蓝双色+浅边, 有鸭子词就落一只鸭)
+        const hp = hsh(cx, cy, 8, 701);
+        if (hp % 2 === 0) {
+            const px2 = cx * CHUNK + 260 + (hp >> 6) % (CHUNK - 620);
+            const py2 = cy * CHUNK + 260 + (hp >> 14) % (CHUNK - 620);
+            const nearRoad = Math.abs(this.pts[this.idxByX(px2)].y - py2) < 330;
+            if (!nearRoad) {
+                const pond = uiNode('pond' + key);
+                pond.addComponent(UITransform);
+                pond.setPosition(px2, py2, 0);
+                const pg = pond.addComponent(Graphics);
+                pg.fillColor = shade(new Color(110, 178, 216, 255), 0.8);
+                pg.ellipse(0, -8, 460, 300);
+                pg.fill();
+                pg.fillColor = new Color(126, 190, 226, 255);
+                pg.ellipse(0, 0, 430, 264);
+                pg.fill();
+                pg.fillColor = new Color(170, 214, 238, 255);
+                pg.ellipse(-60, 40, 210, 110);
+                pg.fill();
+                world.addChild(pond);
+                grp.push(pond);
+                const duckW = this.wordMap['duck'] || this.wordMap['fish'];
+                if (duckW && duckW.art) {
+                    const dk = uiNode('pondpet');
+                    dk.addComponent(UITransform).setContentSize(120, 120);
+                    dk.setPosition(px2 - 120, py2 + 60, 0);
+                    const dsp = dk.addComponent(Sprite);
+                    dsp.sizeMode = Sprite.SizeMode.CUSTOM;
+                    rpgLoadArt(dsp, dk, duckW.art, 118, 192, true);
+                    world.addChild(dk);
+                    grp.push(dk);
+                }
+            }
+        }
+        // 语料库序大道(圆头双描边+路面细节)
         const x0 = cx * CHUNK - STEP, x1 = (cx + 1) * CHUNK + STEP;
         const i0 = this.idxByX(x0), i1 = this.idxByX(x1);
         const road = uiNode('road' + key);
@@ -341,7 +685,7 @@ class InfiniteMap {
         rg.lineJoin = Graphics.LineJoin.ROUND;
         rg.strokeColor = shade(ROAD, 0.78);
         rg.lineWidth = 48;
-        let s0 = Math.max(0, i0 - 1);
+        const s0 = Math.max(0, i0 - 1);
         const s1 = Math.min(this.pts.length - 2, i1 + 1);
         rg.moveTo(this.pts[s0].x, this.pts[s0].y);
         for (let i = s0 + 1; i <= s1; i++) {
@@ -355,6 +699,28 @@ class InfiniteMap {
             rg.lineTo(this.pts[i].x, this.pts[i].y);
         }
         rg.stroke();
+        for (let i = s0; i <= s1; i++) {
+            const a = this.pts[i], b = this.pts[i + 1];
+            const dx2 = b.x - a.x, dy2 = b.y - a.y;
+            const len = Math.sqrt(dx2 * dx2 + dy2 * dy2) || 1;
+            const ux = dx2 / len, uy = dy2 / len;
+            const pxn = -uy, pyn = ux;
+            const n2 = Math.max(2, Math.round(len / 52));
+            for (let d = 1; d < n2; d++) {
+                const mx = a.x + dx2 * d / n2;
+                const my = a.y + dy2 * d / n2;
+                const hd = hsh(i, d, 3, 809);
+                rg.fillColor = shade(ROAD, 1.14);
+                rg.circle(mx + pxn * 2, my + pyn * 2, 4);
+                rg.fill();
+                if (hd % 3 === 0) {
+                    rg.fillColor = shade(ROAD, 0.68);
+                    const side = (hd >> 5) % 2 ? 1 : -1;
+                    rg.circle(mx + pxn * side * 24, my + pyn * side * 24, 5);
+                    rg.fill();
+                }
+            }
+        }
         world.addChild(road);
         grp.push(road);
         // 地标(语料库序落位, 围栏外锁定)
@@ -371,17 +737,27 @@ class InfiniteMap {
             grp.push(lm);
         }
         this.lmByChunk.set(key, bucket);
-        // 环境布置(按角色散布, 图片双角色之二)
         this.buildDecor(cx, cy, world, grp);
-        // v216 镇门: 每 200 词一座拱门(镇名+gate 词图), 旅程节奏感
         this.buildTownArch(cx, cy, world, grp);
         this.chunks.set(key, grp);
-        // 围栏栅门(位于首个未解锁词地标处, 随所在 chunk 懒建)
         this.maybeBuildFence(cx, cy, world, grp);
+        // v218 任务机器人(当前未救出的第一只, 随所在 chunk 懒建)
+        this.maybeBuildRobot(cx, cy, world, grp);
+    }
+
+    /** PixelLab 草 tile 装载到 TILED Sprite(tile_<名>.png) */
+    private loadTileTo(sp: Sprite, name: string): void {
+        rpgLoadPixel(pixelArtUrl('tile_' + name), (img) => {
+            if (!img || !sp.isValid) return;
+            const sf = pixFrame(img);
+            if (sf) {
+                sp.spriteFrame = sf;
+                sp.type = Sprite.Type.TILED;
+            }
+        });
     }
 
     private idxByX(x: number): number {
-        // pts.x 单调递增: 二分最近索引
         let lo = 0, hi = this.pts.length - 1;
         while (lo < hi) {
             const mid = (lo + hi) >> 1;
@@ -397,9 +773,9 @@ class InfiniteMap {
         n.addComponent(UITransform);
         n.setPosition(p.x, p.y, 0);
         const g = n.addComponent(Graphics);
-        // v218 场景圈: 展台脚下淡色草地椭圆+三粒花点(每地标一小景)
+        // 场景圈+花点
         g.fillColor = new Color(255, 255, 244, 42);
-        g.ellipse(0, -40, 256, 104);   // 签名=全宽全高
+        g.ellipse(0, -40, 256, 104);
         g.fill();
         for (let d = 0; d < 3; d++) {
             const dh = hsh(i, d * 7 + 3, 11, 29);
@@ -410,7 +786,7 @@ class InfiniteMap {
         g.fillColor = new Color(60, 40, 20, 50);
         g.circle(0, -54, 58);
         g.fill();
-        // v216 石基展台: 灰石托盘托词图(画面层次)
+        // 石基展台
         g.fillColor = new Color(120, 118, 112, 255);
         g.circle(0, -50, 52);
         g.fill();
@@ -427,7 +803,7 @@ class InfiniteMap {
         const sp = hold.addComponent(Sprite);
         sp.sizeMode = Sprite.SizeMode.CUSTOM;
         n.addChild(hold);
-        rpgLoadArt(sp, hold, w.art, 148);
+        rpgLoadArt(sp, hold, w.art, 148);   // v218 词地标走软图链(全像素只覆盖世界素材)
         const sign = panel(176, 50, new Color(228, 198, 146, 255), 10, true);
         sign.setPosition(0, -82, 0);
         n.addChild(sign);
@@ -446,12 +822,29 @@ class InfiniteMap {
             const op = hold.addComponent(UIOpacity);
             op.opacity = 205;
         }
-        // 挑战钮(走近才亮, ≥56px 触点)
         const btn = circleButton(n, 42, 'swords', C.green, C.card,
-            () => this.onChallenge(i), 46, '⚔');
+            () => this.onChallenge(i, -1), 46, '⚔');
         btn.setPosition(0, 140, 0);
         btn.active = false;
         this.challs.set(i, btn);
+        // 展台两侧伴植
+        const plants = this.decor.filter(d => d.role === 'plant');
+        if (plants.length) {
+            const pL = plants[hsh(i, 1, 5, 907) % plants.length];
+            const pR = plants[hsh(i, 2, 9, 911) % plants.length];
+            const mkSide = (dw: { w: FlipWord }, sx: number, sy: number,
+                            sz: number) => {
+                const pn = uiNode('venue');
+                pn.addComponent(UITransform).setContentSize(sz, sz);
+                pn.setPosition(sx, sy, 0);
+                const psp = pn.addComponent(Sprite);
+                psp.sizeMode = Sprite.SizeMode.CUSTOM;
+                rpgLoadArt(psp, pn, dw.w.art, sz - 4, 192, true);
+                n.addChild(pn);
+            };
+            mkSide(pL, -186, -4, 84);
+            mkSide(pR, 188, -16, 92);
+        }
         this.lmNodes.set(i, { n: n, hold: hold, badge: badge });
         return n;
     }
@@ -467,14 +860,12 @@ class InfiniteMap {
             if (!pool.length) continue;
             const h = hsh(cx, cy, 31, role.length * 977);
             const cnt = cfg.lo + (h % (cfg.hi - cfg.lo + 1));
-            for (let k = 0; k < cnt && placed < 8; k++) {
+            for (let k = 0; k < cnt && placed < 14; k++) {
                 const w = pool[hsh(cx, cy, k + 5, role.length) % pool.length];
                 const hx = hsh(cx, cy, k * 3 + 1, 17);
                 const hy = hsh(cx, cy, k * 3 + 2, 29);
                 let wx = cx * CHUNK + (hx % (CHUNK - 160)) + 80;
                 let wy = cy * CHUNK + (hy % (CHUNK - 160)) + 80;
-                // v218 按词特性定摆位: 建筑(260px)远路而立, 植物/动物/车辆/
-                // 物件沿路缘 110-280px 排布(树木夹道), 天象任意散点+漂移
                 const ni = Math.min(this.pts.length - 1, Math.max(0, this.idxByX(wx)));
                 if (role === 'building') {
                     const side = ((hx >> 4) % 2) ? 1 : -1;
@@ -487,7 +878,6 @@ class InfiniteMap {
                     wy = Math.max(cy * CHUNK + 80,
                         Math.min((cy + 1) * CHUNK - 80, wy));
                 }
-                // 避开地标展台(近路摆位可能撞上 ±1 邻点)
                 for (let d = -1; d <= 1; d++) {
                     const j = Math.min(this.pts.length - 1,
                         Math.max(0, ni + d));
@@ -501,7 +891,7 @@ class InfiniteMap {
                 n.setPosition(wx, wy, 0);
                 const sp = n.addComponent(Sprite);
                 sp.sizeMode = Sprite.SizeMode.CUSTOM;
-                rpgLoadArt(sp, n, w.w.art, cfg.sz, 192);   // v217 环境物小图省带宽
+                rpgLoadArt(sp, n, w.w.art, cfg.sz, 192, true);
                 n.on(Node.EventType.TOUCH_END, () => {
                     if (this.battleOpen) return;
                     loadAudio(audioUrl(w.w.au), (clip) => {
@@ -520,12 +910,10 @@ class InfiniteMap {
                     this.later(900, () => { if (t.isValid) t.destroy(); });
                 });
                 if (role === 'critter') {
-                    // 动物词特性: 原地轻跳
                     tween(n).to(0.55, { y: wy + 14 }, { easing: 'sineInOut' })
                         .to(0.55, { y: wy }, { easing: 'sineInOut' })
                         .union().repeatForever().start();
                 } else if (role === 'sky') {
-                    // 天象词特性: 云/日缓缓漂移(世界是活的)
                     const dir = ((hx >> 8) % 2) ? 1 : -1;
                     tween(n).to(7, { x: wx + dir * 56 }, { easing: 'sineInOut' })
                         .to(7, { x: wx }, { easing: 'sineInOut' })
@@ -538,8 +926,7 @@ class InfiniteMap {
         }
     }
 
-    /** v216 镇门: 每 200 词(一镇)边界立拱门——两柱+横梁+镇名牌+gate 词图,
-     *  确定性随所在 chunk 懒建(纯装饰, 可重复重建无状态) */
+    /** 镇门: 每 200 词一座拱门(镇名+gate 词图+门旁建筑) */
     private buildTownArch(cx: number, cy: number,
                           world: Node, grp: Node[]): void {
         const bands = Math.floor(this.pts.length / 200);
@@ -556,9 +943,9 @@ class InfiniteMap {
             n.setPosition(p.x, p.y, 0);
             const g = n.addComponent(Graphics);
             g.fillColor = new Color(150, 106, 66, 255);
-            g.rect(-140, -30, 22, 170);     // 左柱
-            g.rect(118, -30, 22, 170);      // 右柱
-            g.rect(-152, 118, 304, 24);     // 顶梁
+            g.rect(-140, -30, 22, 170);
+            g.rect(118, -30, 22, 170);
+            g.rect(-152, 118, 304, 24);
             g.fill();
             g.strokeColor = new Color(110, 76, 46, 255);
             g.lineWidth = 2;
@@ -578,15 +965,26 @@ class InfiniteMap {
                 const sp = hold.addComponent(Sprite);
                 sp.sizeMode = Sprite.SizeMode.CUSTOM;
                 n.addChild(hold);
-                rpgLoadArt(sp, hold, gateW.art, 82);
+                rpgLoadArt(sp, hold, gateW.art, 82, 384, true);
+            }
+            const builds = this.decor.filter(d => d.role === 'building');
+            if (builds.length) {
+                const bw = builds[hsh(b, 3, 13, 1013) % builds.length];
+                const bn = uiNode('townbld');
+                bn.addComponent(UITransform).setContentSize(250, 250);
+                bn.setPosition(-320, 40, 0);
+                const bsp = bn.addComponent(Sprite);
+                bsp.sizeMode = Sprite.SizeMode.CUSTOM;
+                rpgLoadArt(bsp, bn, bw.w.art, 246, 192, true);
+                world.addChild(bn);
+                grp.push(bn);
             }
             world.addChild(n);
             grp.push(n);
         }
     }
 
-    /** 围栏栅门: 立在首个未解锁词地标处(学过词全开放, 围栏外全是雾)。
-     *  随所在 chunk 懒建(玩家走到附近才出现), chunk 毁时复位待重建。 */
+    /** 围栏栅门(学过词全开放, 围栏外全是雾) */
     private maybeBuildFence(cx: number, cy: number,
                             world: Node, grp: Node[]): void {
         if (this.fenceN || this.frontier >= this.pts.length) return;
@@ -600,13 +998,12 @@ class InfiniteMap {
         n.setPosition(p.x, p.y, 0);
         const g = n.addComponent(Graphics);
         g.fillColor = new Color(150, 106, 66, 255);
-        g.rect(-96, -40, 18, 110);      // 左柱
-        g.rect(78, -40, 18, 110);       // 右柱
-        g.rect(-96, 40, 192, 14);       // 横板 x3
+        g.rect(-96, -40, 18, 110);
+        g.rect(78, -40, 18, 110);
+        g.rect(-96, 40, 192, 14);
         g.rect(-96, 8, 192, 14);
         g.rect(-96, -24, 192, 14);
         g.fill();
-        // 「fence/gate」词图特性: 有图就立在栅门上
         const gateW = this.wordMap['gate'] || this.wordMap['fence'];
         if (gateW && gateW.art) {
             const hold = uiNode('gateimg');
@@ -615,12 +1012,11 @@ class InfiniteMap {
             const sp = hold.addComponent(Sprite);
             sp.sizeMode = Sprite.SizeMode.CUSTOM;
             n.addChild(hold);
-            rpgLoadArt(sp, hold, gateW.art, 108);
+            rpgLoadArt(sp, hold, gateW.art, 108, 384, true);
         }
         const sign = panel(320, 62, C.card, 12, true);
         sign.setPosition(0, -100, 0);
         n.addChild(sign);
-        // v216 提示具体到词: 学会哪个词就能过来(围栏引导闭环)
         const fw = this.words[this.frontier];
         const st = label('围栏 · 学会「' + dispWord(fw.w) + ' ' + fw.cn
             + '」就能过来', 22, C.en, true);
@@ -632,7 +1028,57 @@ class InfiniteMap {
         this.fenceN = n;
     }
 
-    /* ---------- 玩家 ---------- */
+    /** v218 任务机器人: 当前未救出的第一只=像素机器人+守卫 Boss+挑战守卫钮 */
+    private maybeBuildRobot(cx: number, cy: number,
+                            world: Node, grp: Node[]): void {
+        if (this.robotN || this.robotStage >= 0) return;
+        const k = this.questStage();
+        if (k < 0) return;
+        const ti = this.questTargetIdx(k);
+        if (ti >= this.frontier) return;   // 围栏外(还没学到那里)不出现
+        const p = this.pts[ti];
+        if (p.x < cx * CHUNK - 200 || p.x > (cx + 1) * CHUNK + 200
+            || p.y < cy * CHUNK - 200 || p.y > (cy + 1) * CHUNK + 200) {
+            return;
+        }
+        this.robotStage = k;
+        const n = this.robotN = uiNode('robot' + k);
+        n.addComponent(UITransform);
+        n.setPosition(p.x + 120, p.y + 90, 0);
+        // 守卫 Boss(拦在机器人前)
+        const mon = uiNode('robotboss');
+        mon.addComponent(UITransform).setContentSize(160, 160);
+        mon.setPosition(-150, -30, 0);
+        const msp = mon.addComponent(Sprite);
+        msp.sizeMode = Sprite.SizeMode.CUSTOM;
+        n.addChild(mon);
+        const mw = this.monsterFor(ti);
+        rpgLoadArt(msp, mon, mw.art, 156, 384, true);
+        tween(mon).to(0.6, { y: -22 }, { easing: 'sineInOut' })
+            .to(0.6, { y: -38 }, { easing: 'sineInOut' })
+            .union().repeatForever().start();
+        // 机器人本体(像素立绘)
+        const rb = uiNode('robotimg');
+        rb.addComponent(UITransform).setContentSize(150, 150);
+        rb.setPosition(30, 20, 0);
+        const rsp = rb.addComponent(Sprite);
+        rsp.sizeMode = Sprite.SizeMode.CUSTOM;
+        n.addChild(rb);
+        rpgLoadArt(rsp, rb, 'robot_' + ROBOT_NAMES[k], 146, 384, true);
+        const name = label('「' + ROBOT_NAMES[k] + '」', 26, C.ink, true);
+        name.setPosition(0, -110, 0);
+        n.addChild(name);
+        // 挑战守卫钮(走近才亮)
+        const btn = circleButton(n, 44, 'swords', C.red, C.card,
+            () => this.onChallenge(ti, k), 46, '⚔');
+        btn.setPosition(0, 150, 0);
+        btn.active = false;
+        this.robotChall = btn;
+        world.addChild(n);
+        grp.push(n);
+    }
+
+    /* ---------- 玩家/主角动画 ---------- */
 
     private spawnPlayer(): void {
         const n = this.playerN = uiNode('player');
@@ -642,16 +1088,11 @@ class InfiniteMap {
         g.circle(0, -40, 40);
         g.fill();
         const hold = this.playerHold = uiNode('av');
-        hold.addComponent(UITransform).setContentSize(120, 120);
+        hold.addComponent(UITransform).setContentSize(110, 110);
         hold.setPosition(0, 10, 0);
         const sp = hold.addComponent(Sprite);
         sp.sizeMode = Sprite.SizeMode.CUSTOM;
         n.addChild(hold);
-        let av: FlipWord | null = null;
-        for (const a of AVATARS) {
-            if (this.wordMap[a] && this.wordMap[a].art) { av = this.wordMap[a]; break; }
-        }
-        if (av) rpgLoadArt(sp, hold, av.art, 118);
         this.worldN!.addChild(n);
         n.setPosition(this.px, this.py, 0);
         this.camX = -this.px;
@@ -659,7 +1100,57 @@ class InfiniteMap {
         this.worldN!.setPosition(this.camX, this.camY, 0);
     }
 
-    /** v216 走路尘土: 脚下小圆点淡出(世界层), 节流 0.18s */
+    /** v218 主角四向像素帧(PixelLab Pixel Explorer): 待机=方向立绘,
+     *  行走=4 帧循环; 文件 hero_<dir>.png + hero_<s|e|w|n>_<0..3>.png */
+    private loadHeroFrames(): void {
+        const dirs = ['south', 'east', 'north', 'west'];
+        const keys = ['s', 'e', 'n', 'w'];
+        dirs.forEach((d, di) => {
+            rpgLoadPixel(pixelArtUrl('hero_' + d), (img) => {
+                const sf = img ? pixFrame(img) : null;
+                if (sf && this.alive) this.heroIdle[di] = sf;
+            });
+            for (let f = 1; f <= 4; f++) {
+                rpgLoadPixel(pixelArtUrl('hero_' + keys[di] + '_' + f),
+                    (img) => {
+                        const sf = img ? pixFrame(img) : null;
+                        if (sf && this.alive) {
+                            this.heroWalk[di].push(sf);
+                        }
+                    });
+            }
+        });
+    }
+
+    /** 主角帧更新: 行走=方向帧循环 8fps, 静止=待机立绘 */
+    private heroAnim(dx: number, dy: number, dt: number): void {
+        if (!this.playerHold) return;
+        const sp = this.playerHold.getComponent(Sprite);
+        if (!sp) return;
+        let dir = this.heroDir;
+        if (dx || dy) {
+            if (Math.abs(dx) > Math.abs(dy)) dir = dx > 0 ? 1 : 3;
+            else dir = dy > 0 ? 2 : 0;
+            this.heroDir = dir;
+        }
+        this.moving = !!(dx || dy);
+        if (this.moving) {
+            this.heroFrameT += dt;
+            if (this.heroFrameT > 0.12) {
+                this.heroFrameT = 0;
+                this.heroFrameI = (this.heroFrameI + 1) % 4;
+            }
+            const frames = this.heroWalk[dir];
+            if (frames.length) {
+                sp.spriteFrame = frames[this.heroFrameI % frames.length];
+            }
+        } else if (this.heroIdle[dir]) {
+            sp.spriteFrame = this.heroIdle[dir];
+            this.heroFrameI = 0;
+        }
+    }
+
+    /** v216 走路尘土 */
     private spawnDust(): void {
         if (!this.worldN) return;
         const p = uiNode('dust');
@@ -679,6 +1170,26 @@ class InfiniteMap {
         ).call(() => { if (p.isValid) p.destroy(); }).start();
     }
 
+    /** v218 机器人编队跟随: 沿玩家轨迹排队 */
+    private spawnFollowers(): void {
+        for (let k = 0; k < 7; k++) {
+            if (!this.rpgRobots[k]) continue;
+            this.spawnFollower(k);
+        }
+    }
+
+    private spawnFollower(k: number): void {
+        if (!this.worldN) return;
+        const n = uiNode('fol' + k);
+        n.addComponent(UITransform).setContentSize(96, 96);
+        const sp = n.addComponent(Sprite);
+        sp.sizeMode = Sprite.SizeMode.CUSTOM;
+        rpgLoadArt(sp, n, 'robot_' + ROBOT_NAMES[k], 92, 384, true);
+        n.setPosition(this.px - 100 - k * 70, this.py, 0);
+        this.worldN.addChild(n);
+        this.followers[k] = n;
+    }
+
     private attachInput(): void {
         const wxx: any = (globalThis as any).wx;
         if (wxx && typeof wxx.onKeyDown === 'function') {
@@ -689,7 +1200,7 @@ class InfiniteMap {
         if (typeof window !== 'undefined') {
             this.kdDom = (e: any) => {
                 if (e.key === 'Escape') {
-                    if (!this.battleOpen) this.finish();   // 战斗页有自己的 ✕
+                    if (!this.battleOpen) this.finish();
                     return;
                 }
                 this.keys[e.key] = true;
@@ -701,16 +1212,15 @@ class InfiniteMap {
                 window.addEventListener('keyup', this.kuDom);
             } catch (e) { /* 忽略 */ }
         }
-        // 触屏摇杆: 任意处按下拖动=走(FruitSlice touchLocal 同款反演)
         const page = this.page!;
         page.on(Node.EventType.TOUCH_START, (e: any) => {
-            if (this.battleOpen) return;
+            if (this.battleOpen || this.dexOpen) return;
             this.joyBase = this.touchLocal(e);
             this.joyV = new Vec3(0, 0, 0);
             this.drawJoy();
         });
         page.on(Node.EventType.TOUCH_MOVE, (e: any) => {
-            if (this.battleOpen || !this.joyBase) return;
+            if (this.battleOpen || this.dexOpen || !this.joyBase) return;
             const p = this.touchLocal(e);
             const dx = p.x - this.joyBase.x, dy = p.y - this.joyBase.y;
             const len = Math.sqrt(dx * dx + dy * dy);
@@ -750,7 +1260,7 @@ class InfiniteMap {
         }
     }
 
-    /** 触点→根本地系坐标(FruitSlice 同款: getUILocation 平移+根角度反演) */
+    /** 触点→根本地系坐标(FruitSlice 同款反演) */
     private touchLocal(e: any): Vec3 {
         const ui = e.getUILocation();
         const vis = view.getVisibleSize();
@@ -776,8 +1286,7 @@ class InfiniteMap {
         const dt = Math.min(0.06, (now - this.lastT) / 1000);
         this.lastT = now;
         this.frame++;
-        if (this.battleOpen) return;
-        // 方向: 摇杆优先, 键盘次之
+        if (this.battleOpen || this.dexOpen) return;
         let dx = 0, dy = 0;
         if (this.joyV) { dx = this.joyV.x; dy = this.joyV.y; }
         if (!dx && !dy) {
@@ -791,17 +1300,13 @@ class InfiniteMap {
         if (dx || dy) {
             this.px += dx * SPEED * dt;
             this.py += dy * SPEED * dt;
-            // 朝向翻转(图随行走方向左/右)
             if (dx > 0.05) this.lastFace = 1;
             else if (dx < -0.05) this.lastFace = -1;
-            if (this.playerHold) this.playerHold.setScale(this.lastFace, 1, 1);
-            // 走路尘土节拍
             this.dustT += dt;
             if (this.dustT > 0.18) {
                 this.dustT = 0;
                 this.spawnDust();
             }
-            // 围栏软墙: 挡在栅栏前(语料库序=向东, 栅栏必在东侧)
             if (this.px > this.fenceX - FENCE_GAP) {
                 this.px = this.fenceX - FENCE_GAP;
                 if (now - this.lastBump > 4000) {
@@ -810,15 +1315,32 @@ class InfiniteMap {
                 }
             }
             this.playerN!.setPosition(this.px, this.py, 0);
+            // 轨迹(跟随队用)
+            this.trailT += dt;
+            if (this.trailT > 0.1) {
+                this.trailT = 0;
+                this.trail.push(new Vec3(this.px, this.py, 0));
+                if (this.trail.length > 80) this.trail.shift();
+            }
         }
-        // v216 镜头平滑: 世界容器位置向目标位指数趋近(移动/停止都柔顺)
+        this.heroAnim(dx, dy, dt);
+        // 跟随队落位
+        for (let k = 0; k < this.followers.length; k++) {
+            const f = this.followers[k];
+            if (!f || !f.isValid) continue;
+            const ti = this.trail.length - 1 - (k + 1) * 8;
+            const tp = ti >= 0 ? this.trail[ti] : null;
+            const fx = tp ? tp.x : this.px - 100 - k * 70;
+            const fy = tp ? tp.y : this.py;
+            f.setPosition(fx, fy - 10, 0);
+        }
+        // v216 镜头平滑
         {
             const k = Math.min(1, dt * 10);
             this.camX += (-this.px - this.camX) * k;
             this.camY += (-this.py - 40 - this.camY) * k;
             this.worldN.setPosition(this.camX, this.camY, 0);
         }
-        // v216 位置续玩: ~5s 存一次(退出时也存)
         if (this.frame % 150 === 0) {
             saveLocal(POS_KEY, { x: Math.round(this.px), y: Math.round(this.py) });
         }
@@ -826,6 +1348,8 @@ class InfiniteMap {
             this.manageChunks();
             this.updateChallenges();
             this.updateArrow();
+            this.updateRobotChallenge();
+            this.refreshQuest();
         }
     }
 
@@ -849,9 +1373,15 @@ class InfiniteMap {
                 const bucket = this.lmByChunk.get(k);
                 for (const n of this.chunks.get(k)!) {
                     if (n.isValid) n.destroy();
-                    if (n === this.fenceN) this.fenceN = null;   // 栅门随 chunk 重建
+                    if (n === this.fenceN) this.fenceN = null;
+                    if (n === this.robotN) {
+                        // 任务机器人随 chunk 重建(未救出才重建;
+                        // robotStage 一并复位, 否则懒建被永久卡死)
+                        this.robotN = null;
+                        this.robotChall = null;
+                        this.robotStage = -1;
+                    }
                 }
-                // v216 卫生: 随 chunk 清登记表(挑战钮呼吸 tween 一并停)
                 if (bucket) {
                     for (const i of bucket) {
                         const btn = this.challs.get(i);
@@ -868,7 +1398,6 @@ class InfiniteMap {
         }
     }
 
-    /** 挑战钮显隐(只扫玩家周边 chunk 的地标, 7614 全量不遍历) */
     private updateChallenges(): void {
         const pcx = Math.floor(this.px / CHUNK);
         const pcy = Math.floor(this.py / CHUNK);
@@ -884,7 +1413,7 @@ class InfiniteMap {
             if (btn.active !== want) {
                 btn.active = want;
                 if (want) {
-                    breathing(btn, 0.1, 0.07, 1.1);   // v216 循环吸引注意
+                    breathing(btn, 0.1, 0.07, 1.1);
                 } else {
                     Tween.stopAllByTarget(btn);
                     btn.setScale(1, 1, 1);
@@ -893,39 +1422,64 @@ class InfiniteMap {
         }
     }
 
-    /** 目标指引(v216 罗盘针): 首个未战胜的已解锁地标; 全清则指围栏。
-     *  进入挑战距离(钮已可见)才隐, 屏内目标针缩短不消失。 */
+    /** 任务守卫挑战钮显隐 */
+    private updateRobotChallenge(): void {
+        const btn = this.robotChall;
+        if (!btn || !btn.isValid || !this.robotN || !this.robotN.isValid) return;
+        const rp = this.robotN.position;
+        const wx = rp.x + this.worldN!.position.x;
+        const wy = rp.y + this.worldN!.position.y;
+        const d2 = (wx - 0) * (wx - 0) + (wy - (-60)) * (wy - (-60));
+        const want = d2 < (CHAL_DIST + 80) * (CHAL_DIST + 80);
+        if (btn.active !== want) {
+            btn.active = want;
+            if (want) breathing(btn, 0.1, 0.07, 1.1);
+            else { Tween.stopAllByTarget(btn); btn.setScale(1, 1, 1); }
+        }
+    }
+
+    /** 罗盘: 指向当前任务机器人(全救完=首个未清地标); 围栏外指围栏 */
     private updateArrow(): void {
         const arrow = this.arrowN!;
-        while (this.tIdx < this.frontier
-            && this.clearedMap[this.words[this.tIdx].w]) {
-            this.tIdx++;
-        }
-        const band = Math.floor(this.tIdx / 200);
-        if (band !== this.band) {
-            const first = this.band >= 0;
-            this.band = band;
-            if (first) sfx('clear');   // v217 入镇小号(音效庆祝)
-            Toast.show('到达「' + TOWNS[band % TOWNS.length] + '」', C.green);
-        }
-        let tx: number, ty: number;
-        if (this.tIdx >= this.frontier) {
-            if (this.frontier >= this.pts.length) { arrow.active = false; return; }
-            const fp = this.pts[this.frontier];
-            tx = fp.x; ty = fp.y;
+        let tx = 0, ty = 0;
+        let hideDist = CHAL_DIST + 80;
+        const k = this.questStage();
+        if (k >= 0 && this.questTargetIdx(k) < this.frontier) {
+            const rp = this.pts[this.questTargetIdx(k)];
+            tx = rp.x; ty = rp.y;
+            hideDist = CHAL_DIST + 220;   // 任务点: 走近些才隐(看到机器人)
         } else {
-            const tp = this.pts[this.tIdx];
-            tx = tp.x; ty = tp.y;
+            while (this.tIdx < this.frontier
+                && this.clearedMap[this.words[this.tIdx].w]) {
+                this.tIdx++;
+            }
+            const band = Math.floor(this.tIdx / 200);
+            if (band !== this.band) {
+                const first = this.band >= 0;
+                this.band = band;
+                if (first) sfx('clear');
+                Toast.show('到达「' + TOWNS[band % TOWNS.length] + '」', C.green);
+            }
+            if (this.tIdx >= this.frontier) {
+                if (this.frontier >= this.pts.length) {
+                    arrow.active = false;
+                    return;
+                }
+                const fp = this.pts[this.frontier];
+                tx = fp.x; ty = fp.y;
+            } else {
+                const tp = this.pts[this.tIdx];
+                tx = tp.x; ty = tp.y;
+            }
         }
         const ddx = tx - this.px, ddy = ty - this.py;
-        const dist = Math.sqrt(ddx * ddx + ddy * ddy);
-        if (dist < CHAL_DIST + 80) {
-            arrow.active = false;   // 挑战钮已可见, 指引退场
+        const dist = Math.sqrt(ddx * ddx + ddy * ddy) || 1;
+        if (dist < hideDist) {
+            arrow.active = false;
             return;
         }
         arrow.active = true;
         const ux = ddx / dist, uy = ddy / dist;
-        // 针长随距离缩短(近了针变短), 钳屏内
         const r = Math.min(dist * 0.45, maskW() / 2 - 90, 300);
         arrow.setPosition(ux * r, -60 + uy * r * 0.8, 0);
         arrow.angle = Math.atan2(uy, ux) * 180 / Math.PI;
@@ -933,7 +1487,7 @@ class InfiniteMap {
 
     /* ---------- 战斗 ---------- */
 
-    private onChallenge(i: number): void {
+    private onChallenge(i: number, stage: number): void {
         if (this.battleOpen) return;
         const w = this.words[i];
         if (i >= this.frontier) {
@@ -944,26 +1498,98 @@ class InfiniteMap {
         this.battleOpen = true;
         const monster = this.monsterFor(i);
         const ds = this.pickDistractors(i);
-        // v216 迷你 Boss: 每 25 个地标一只(体型 1.35x/5 星/逼近更快)
-        const boss = i > 0 && (i % 25) === 24;
-        // v217 战斗页底色随镇区色板(世界/战斗同一片大地)
+        const isQuest = stage >= 0;
+        const boss = isQuest || (i > 0 && (i % 25) === 24);
         const bandIdx = Math.floor(i / 200);
         const pb = PALETTES[bandIdx % PALETTES.length].bg;
         const bgTint = new Color(pb[0], pb[1], pb[2], 255);
-        const b = new RpgBattle(this.root, w, monster, ds, boss, bgTint, {
-            win: (ww: string) => {
-                this.clearedMap[ww] = 1;
-                saveLocal(LAND_KEY, this.clearedMap);
-                this.host.rpgWin([ww]);
-                mgReport('rpgmap', { phase: 'win', i: i, w: ww });
-                this.refreshLandmark(i);
-            },
-            close: () => {
-                this.battleOpen = false;
-                this.lastT = Date.now();
-            },
-        });
+        const replay = !!this.clearedMap[w.w];
+        const hero = this.heroStats();
+        const b = new RpgBattle(this.root, w, monster, ds, boss, bgTint,
+            i + 1, hero, replay, {
+                win: (ww: string, xpGain: number, newLevel: number,
+                      monsterArt: string) => {
+                    this.clearedMap[ww] = 1;
+                    saveLocal(LAND_KEY, this.clearedMap);
+                    this.host.rpgWin([ww]);
+                    // v218 RPG 记账: 经验/图鉴/机器人救援
+                    this.rpgXp += xpGain;
+                    if (monsterArt) this.rpgDex[monsterArt] = 1;
+                    this.saveRpg();
+                    this.paintXp();
+                    if (newLevel > hero.level) {
+                        Toast.show('升级! Lv.' + newLevel
+                            + ' · 攻击+2 · 血量上限+4', C.green);
+                        if (this.lvLab) pulse(this.lvLab.node);
+                        sfx('coin');
+                    }
+                    mgReport('rpgmap', { phase: 'win', i: i, w: ww,
+                        xp: this.rpgXp, quest: isQuest ? stage : -1 });
+                    this.refreshLandmark(i);
+                    if (isQuest) {
+                        this.robotPendingRescue = stage;
+                    }
+                },
+                close: () => {
+                    this.battleOpen = false;
+                    this.lastT = Date.now();
+                    if (this.robotPendingRescue >= 0) {
+                        const st = this.robotPendingRescue;
+                        this.robotPendingRescue = -1;
+                        this.later(200, () => this.showRescue(st));
+                    }
+                },
+            });
         try { b.start(); } catch (e) { b.showErr(e); }
+    }
+
+    /** 救出机器人: 剧情对话卡→编队 */
+    private showRescue(stage: number): void {
+        if (stage < 0 || stage >= 7 || this.rpgRobots[stage]) return;
+        this.rpgRobots[stage] = true;
+        this.saveRpg();
+        // 守卫节点退场
+        if (this.robotN && this.robotN.isValid) this.robotN.destroy();
+        this.robotN = null;
+        this.robotChall = null;
+        this.robotStage = -1;
+        const card = panel(640, 560, C.card, 24, true);
+        card.setPosition(0, 20, 0);
+        this.page!.addChild(card);
+        const t = label('救出了「' + ROBOT_NAMES[stage] + '」!', 40, C.green, true);
+        t.setPosition(0, 228, 0);
+        card.addChild(t);
+        const hold = uiNode('rimg');
+        hold.addComponent(UITransform).setContentSize(190, 190);
+        hold.setPosition(0, 118, 0);
+        const sp = hold.addComponent(Sprite);
+        sp.sizeMode = Sprite.SizeMode.CUSTOM;
+        card.addChild(hold);
+        rpgLoadArt(sp, hold, 'robot_' + ROBOT_NAMES[stage], 186, 384, true);
+        const en = label(ROBOT_LINES[stage][0], 26, C.ink, true);
+        en.setPosition(0, -30, 0);
+        (en.getComponent(Label)!).overflow = Label.Overflow.SHRINK;
+        en.getComponent(UITransform)!.setContentSize(560, 64);
+        card.addChild(en);
+        const cn = label(ROBOT_LINES[stage][1], 26, C.ink2, false);
+        cn.setPosition(0, -110, 0);
+        (cn.getComponent(Label)!).overflow = Label.Overflow.SHRINK;
+        cn.getComponent(UITransform)!.setContentSize(560, 64);
+        card.addChild(cn);
+        const last = this.questStage() < 0;
+        const bt = last ? '全员归队! 出发!' : '加入编队! 出发!';
+        const go = button(card, 320, 88, bt, C.green, C.card, () => {
+            sfx('click');
+            card.destroy();
+            this.spawnFollower(stage);
+            sfx('coin');
+            this.refreshQuest();
+            if (last) Toast.show('七个机器人修好了飞船——继续向东探索!', C.green);
+        }, 32);
+        go.setPosition(0, -196, 0);
+        popIn(card, 0.1, 0.3);
+        sfx('clear');
+        this.later(400, () => sfx('coin'));
     }
 
     private monsterFor(i: number): FlipWord {
@@ -1037,7 +1663,8 @@ class InfiniteMap {
                 window.removeEventListener('keyup', this.kuDom);
             } catch (e) { /* 忽略 */ }
         }
-        mgReport('rpgmap', { phase: 'close', px: Math.round(this.px) });
+        mgReport('rpgmap', { phase: 'close', px: Math.round(this.px),
+            xp: this.rpgXp });
         saveLocal(POS_KEY, { x: Math.round(this.px), y: Math.round(this.py) });
         if (this.page && this.page.isValid) this.page.destroy();
         this.page = null;

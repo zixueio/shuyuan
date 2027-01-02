@@ -1,18 +1,18 @@
 /**
- * v215 无限大陆 — 地标守卫战(怪物逼近制答题战斗, rpg_study/14 设计定稿)
+ * v215→v218 无限大陆 — 地标守卫战(RPG 化: 双方血条+伤害数字+连击+经验升级)
  *
- * 玩法(回应三版被否教训: 答题不是页面本体, 是「武器」):
- *   怪物(动物词图)随时间向主角逼近(紧张源, 无可见倒计时——红线「无倒计时逼迫」
- *   用逼近距离当压力, 数字钟永不上屏); 答对=施法弹道命中+击退+星+1;
- *   答错/被追上=怪物扑击+红心-1(共 3); 3 星全对=战胜(词积分+1 接现役链);
- *   红心扣光=被击退(信息+重试: 结算卡带词卡复习, 首题=错词听音题, 无惩罚螺旋)。
+ * 玩法(回应三版被否教训+「缺乏 RPG 基本元素」):
+ *   答题=出招: 答对→施法弹道命中, 伤害=主角攻击力(连击 ×3 起翻倍), 怪物血条
+ *   掉血(伤害数字上浮); 血条打空=战胜(经验+图鉴+词积分)。答错/被追上→怪物
+ *   扑击, 主角掉血(伤害数字红色)。主角血条打空=被击退(信息+重试, 无惩罚螺旋;
+ *   血量≤30% 时怪物伤害减半=怜悯)。逼近制保留当压力, 可见倒计时永不上屏。
  *
- * 围栏原理(ruci corpus_build fence 下沉): 题目选项的全部词只准来自已学词表
- *   (InfiniteMap 按主线进度 prog 截取), 超纲词一个不出现。
+ * RPG 数值: 主角 攻击=6+2×等级 / 血上限=20+4×等级(等级=floor(sqrt(xp/40))+1);
+ *   怪物 血=16+词级/40×8(Boss+24) 攻=3+词级/60(Boss+2); 经验: 首胜+10 复习+3
+ *   Boss+15——成长闭环: 打怪→升级→打更强的怪。
  *
- * 复用链: 配图=Battle.loadBattleArt 同款三级链(rpgLoadArt 导出共用);
- *   判定=phase/locked 三态+paintBtn 亮答案; 音频=audioUrl 真人 uk+audioUrlZh;
- *   音效=Theme.sfx 三层链; 选项=Battle.renderOptions 同款上图下中文卡。
+ * 围栏原理(ruci corpus_build fence 下沉): 选项词只准来自已学词表(InfiniteMap
+ *   按主线进度 prog 截取), 超纲词零出现。
  */
 import {
     Node, Label, Graphics, Color, UITransform, Vec3, UIOpacity, tween,
@@ -23,15 +23,17 @@ import {
     popIn, burst, pulse, sfx, loadAudio, shade, cardsNow, floatUp,
 } from './Theme';
 import { FlipWord, dispWord } from './FlipCard';
-import { audioUrl, audioUrlZh, encUrl, encZhUrl, sightImgUrl } from '../api/mgapi';
+import { audioUrl, audioUrlZh, encUrl, encZhUrl, sightImgUrl,
+         pixelArtUrl } from '../api/mgapi';
 import { cachedImageSrc, nativeImageLoad } from './Cache';
 
-const MG_VER_RPG = 217;   // 无限大陆侧埋点版本(随主线 bump 保角标可观察)
+const MG_VER_RPG = 218;   // 无限大陆侧埋点版本(随主线 bump 保角标可观察)
 
 const APPROACH_SEC = 11;      // 怪物每题逼近全程秒数(答对即重置)
-const APPROACH_SEC_BOSS = 9;  // v216 迷你 Boss 逼近更快
-const APPROACH_SEC_MERCY = 16;   // v216 怜悯减速: 剩最后一颗红心放慢(红线「无惩罚螺旋」)
-const OPT_BOX = 150;       // 选项图盒边长
+const APPROACH_SEC_BOSS = 9;  // Boss 逼近更快
+const OPT_BOX = 150;          // 选项图盒边长
+
+export interface RpgHero { xp: number; level: number; attack: number; maxHp: number; }
 
 function shuffle<T>(a: T[]): T[] {
     for (let i = a.length - 1; i > 0; i--) {
@@ -41,14 +43,43 @@ function shuffle<T>(a: T[]): T[] {
     return a;
 }
 
-/** 词图三级加载链(Battle.loadBattleArt 同款, 导出供 InfiniteMap 共用):
- *  cards 分包 flipart 立即上屏(离线零等待)→wx.createImage+磁盘缓存(w 变体
- *  与主线同键)→浏览器/WKWebView 原生 Image 直载→占位圈。
- *  warmW(v217): 下行缩图变体宽——地标 384(与主线同键), 环境物 192(省带宽)。 */
+/** 主角成长公式(与 InfiniteMap 共用): 等级=floor(sqrt(xp/40))+1 */
+export function rpgLevelOf(xp: number): number {
+    return Math.floor(Math.sqrt(Math.max(0, xp) / 40)) + 1;
+}
+
+/** 词图加载链(导出供 InfiniteMap 共用)。
+ *  pixel=true(v218 像素世界): 直连 /sight/pixelfile/<art>.png 64px 像素版
+ *  +NEAREST 过滤保留硬边(不经 cards/mgcache, 浏览器缓存即可); 图缺回落
+ *  占位圈。
+ *  pixel=false(软图三级链, Battle.loadBattleArt 同款): cards 分包 flipart
+ *  立即上屏→wx.createImage+磁盘缓存→浏览器原生 Image→占位圈。
+ *  warmW: 下行缩图变体宽(软图链用)。 */
 export function rpgLoadArt(sp: Sprite, imgN: Node, art: string, box: number,
-                           warmW = 384): void {
+                           warmW = 384, pixel = false): void {
     (imgN as any).__w = art;
     if (!art) { drawArtPlaceholder(imgN); return; }
+    if (pixel) {
+        nativeImageLoad(pixelArtUrl(art), (img: any) => {
+            if (!imgN.isValid) return;
+            if (!img || !img.width || !img.height) {
+                drawArtPlaceholder(imgN);
+                return;
+            }
+            try {
+                const tex = new Texture2D();
+                tex.image = new ImageAsset(img);
+                tex.setFilters(9728 as any, 9728 as any);   // NEAREST(声明文件未导出枚举)
+                const sf = new SpriteFrame();
+                sf.texture = tex;
+                sp.spriteFrame = sf;
+                const s = Math.min(box / img.width, box / img.height);
+                imgN.getComponent(UITransform)!.setContentSize(
+                    Math.round(img.width * s), Math.round(img.height * s));
+            } catch (e) { drawArtPlaceholder(imgN); }
+        });
+        return;
+    }
     let settled = false;
     const lb = cardsNow();
     if (lb) {
@@ -120,6 +151,11 @@ export function drawArtPlaceholder(imgN: Node): void {
     g.stroke();
 }
 
+/** 像素图直载(Map/战斗共用): NEAREST 硬边, 失败回落 cb(null) */
+export function rpgLoadPixel(url: string, cb: (img: any) => void): void {
+    nativeImageLoad(url, (img: any) => cb(img && img.width ? img : null));
+}
+
 type QType = 'audio' | 'img' | 'word';
 
 interface OptNode { node: Node; w: FlipWord; isImg: boolean; }
@@ -129,21 +165,23 @@ export class RpgBattle {
     private readonly word: FlipWord;
     private readonly monsterW: FlipWord;
     private readonly distractors: FlipWord[];
-    private readonly boss: boolean;   // v216 迷你 Boss(体型 1.35x/5 星/9s 逼近)
-    private readonly bgTint: Color | null;   // v217 分区底色(随镇色板)
-    private readonly cb: { win: (w: string) => void; close: () => void };
+    private readonly boss: boolean;         // Boss(迷你 Boss/机器人守卫)
+    private readonly bgTint: Color | null;
+    private readonly lvl: number;           // 词级(1 起)=难度基准
+    private readonly hero: RpgHero;
+    private readonly replay: boolean;       // 已战胜地标重打(经验减半)
+    private readonly cb: {
+        win: (w: string, xpGain: number, newLevel: number,
+              monsterArt: string) => void;
+        close: () => void;
+    };
     private page: Node | null = null;
     private monsterN: Node | null = null;
     private playerN: Node | null = null;
     private qPanel: Node | null = null;
     private optRow: Node | null = null;
-    private heartLabs: Label[] = [];
-    private starLab: Label | null = null;
     private tipLab: Label | null = null;
     private phase: 'play' | 'reveal' | 'end' = 'play';
-    private hearts = 3;
-    private stars = 0;
-    private needStars = 3;   // v216 Boss 关 5 星
     private qType: QType = 'audio';
     private opts: OptNode[] = [];
     private approachT = 0;
@@ -151,18 +189,45 @@ export class RpgBattle {
     private timers: any[] = [];
     private lastT = 0;
     private alive = false;
+    // v218 RPG 数值
+    private hp = 24;            // 主角当前血
+    private streak = 0;         // 连击数
+    private mHp = 16;           // 怪物当前血
+    private mHpMax = 16;
+    private mHpFill: Graphics | null = null;
+    private mHpLab: Label | null = null;
+    private pHpFill: Graphics | null = null;
+    private pHpLab: Label | null = null;
+    private streakLab: Label | null = null;
 
     constructor(root: Node, word: FlipWord, monsterW: FlipWord,
                 distractors: FlipWord[], boss: boolean, bgTint: Color | null,
-                cb: { win: (w: string) => void; close: () => void }) {
+                lvl: number, hero: RpgHero, replay: boolean,
+                cb: {
+                    win: (w: string, xpGain: number, newLevel: number,
+                          monsterArt: string) => void;
+                    close: () => void;
+                }) {
         this.root = root;
         this.word = word;
         this.monsterW = monsterW;
         this.distractors = distractors;
         this.boss = !!boss;
         this.bgTint = bgTint || null;
-        this.needStars = this.boss ? 5 : 3;
+        this.lvl = Math.max(1, lvl);
+        this.hero = hero;
+        this.replay = !!replay;
         this.cb = cb;
+        this.hp = hero.maxHp;
+        this.mHpMax = 16 + Math.floor(this.lvl / 40) * 8 + (this.boss ? 24 : 0);
+        this.mHp = this.mHpMax;
+    }
+
+    /** 怪物攻击力 */
+    private get mAtk(): number {
+        const base = 3 + Math.floor(this.lvl / 60) + (this.boss ? 2 : 0);
+        // v218 怜悯: 主角血≤30% 伤害减半(红线「无死亡惩罚螺旋」)
+        return this.hp <= this.hero.maxHp * 0.3 ? Math.max(1, Math.ceil(base / 2)) : base;
     }
 
     start(): void {
@@ -194,24 +259,16 @@ export class RpgBattle {
             this.teardown();
             this.cb.close();
         });
-        // 红心(左→右) 与 星(中)
-        for (let i = 0; i < 3; i++) {
-            const h = label('♥', 46, C.red, true);
-            h.setPosition(150 + i * 46, 590, 0);
-            page.addChild(h);
-            this.heartLabs.push(h.getComponent(Label)!);
-        }
-        const star = label('☆'.repeat(this.needStars), 40, C.gold, true);
-        star.setPosition(0, 590, 0);
-        page.addChild(star);
-        this.starLab = star.getComponent(Label)!;
+        // v218 怪物血条(顶部) + 主角血条(底部)
+        this.mHpFill = this.makeHpBar(0, 415, 340, 'm');
+        this.pHpFill = this.makeHpBar(0, -372, 260, 'p');
         const tip = label('', 26, C.ink2, false);
-        tip.setPosition(0, 535, 0);
+        tip.setPosition(0, 500, 0);
         (tip.getComponent(Label)!).overflow = Label.Overflow.SHRINK;
         tip.getComponent(UITransform)!.setContentSize(620, 36);
         page.addChild(tip);
         this.tipLab = tip.getComponent(Label)!;
-        // v218 竞技圈: 怪物/主角脚下草地椭圆(战斗场景感)
+        // 竞技圈
         const arena = uiNode('arena');
         arena.addComponent(UITransform);
         const ag = arena.addComponent(Graphics);
@@ -225,6 +282,37 @@ export class RpgBattle {
         this.root.addChild(page);
     }
 
+    /** 血条: 底板+填充(Graphics 名 barFill)+文字, 返回填充 Graphics */
+    private makeHpBar(x: number, y: number, w: number,
+                      who: 'm' | 'p'): Graphics | null {
+        const page = this.page!;
+        const bg = panel(w, 30, new Color(60, 48, 40, 235), 10, false);
+        bg.setPosition(x, y, 0);
+        page.addChild(bg);
+        const fg = uiNode('barFill');
+        fg.addComponent(UITransform).setContentSize(w - 8, 20);
+        fg.setPosition(-2, 0, 0);
+        const g = fg.addComponent(Graphics);
+        bg.addChild(fg);
+        const lab = label('', 20, C.card, true);
+        lab.setPosition(0, 0, 0);
+        bg.addChild(lab);
+        if (who === 'm') this.mHpLab = lab.getComponent(Label)!;
+        else this.pHpLab = lab.getComponent(Label)!;
+        return g;
+    }
+
+    private paintHp(g: Graphics | null, w: number, cur: number, max: number,
+                    lab: Label | null): void {
+        if (!g) return;
+        g.clear();
+        const pct = Math.max(0, Math.min(1, cur / Math.max(1, max)));
+        g.fillColor = pct > 0.5 ? C.green : (pct > 0.25 ? C.gold : C.red);
+        g.roundRect(-(w - 8) / 2, -10, (w - 8) * pct, 20, 8);
+        g.fill();
+        if (lab) lab.string = ' ' + Math.max(0, cur) + ' / ' + max;
+    }
+
     private buildActors(): void {
         this.ensurePlayer();
         this.ensureMonster();
@@ -232,19 +320,33 @@ export class RpgBattle {
 
     private ensurePlayer(): void {
         if (this.playerN && this.playerN.isValid) return;
-        // 主角: 程序画小勇士(词图复用, 后续豆包四向主角替换 M2)
+        // v218 主角立绘(PixelLab Pixel Explorer 正面, 像素世界统一)
         const pl = uiNode('rpgplayer');
         pl.addComponent(UITransform);
-        const pg = pl.addComponent(Graphics);
-        pg.fillColor = shade(C.gold, 0.35);
-        pg.circle(0, -34, 34);          // 影
-        pg.fill();
-        pg.fillColor = C.math;
-        pg.roundRect(-26, -30, 52, 64, 14);   // 身
-        pg.fill();
-        pg.fillColor = new Color(255, 224, 196, 255);
-        pg.circle(0, 44, 24);           // 头
-        pg.fill();
+        const g = pl.addComponent(Graphics);
+        g.fillColor = new Color(60, 40, 20, 60);
+        g.circle(0, -40, 30);
+        g.fill();
+        const hold = uiNode('ph');
+        hold.addComponent(UITransform).setContentSize(110, 110);
+        hold.setPosition(0, 6, 0);
+        const sp = hold.addComponent(Sprite);
+        sp.sizeMode = Sprite.SizeMode.CUSTOM;
+        pl.addChild(hold);
+        rpgLoadPixel(pixelArtUrl('hero_south'), (img) => {
+            if (!pl.isValid || !img) return;
+            try {
+                const tex = new Texture2D();
+                tex.image = new ImageAsset(img);
+                tex.setFilters(9728 as any, 9728 as any);   // NEAREST
+                const sf = new SpriteFrame();
+                sf.texture = tex;
+                sp.spriteFrame = sf;
+                const s = Math.min(110 / img.width, 110 / img.height);
+                hold.getComponent(UITransform)!.setContentSize(
+                    Math.round(img.width * s), Math.round(img.height * s));
+            } catch (e) { /* 占位 */ }
+        });
         pl.setPosition(0, -300, 0);
         this.page!.addChild(pl);
         this.playerN = pl;
@@ -264,15 +366,15 @@ export class RpgBattle {
         msp.sizeMode = Sprite.SizeMode.CUSTOM;
         mimg.setPosition(0, 10, 0);
         mn.addChild(mimg);
-        rpgLoadArt(msp, mimg, this.monsterW.art, 190);
-        if (this.boss) mn.setScale(1.35, 1.35, 1);   // v216 Boss 体型
+        rpgLoadArt(msp, mimg, this.monsterW.art, 190, 384, true);
+        if (this.boss) mn.setScale(1.35, 1.35, 1);
         mn.setPosition(0, 250, 0);
         this.page!.addChild(mn);
         this.monsterN = mn;
-        // 待机呼吸
         tween(mimg).to(0.7, { y: 18 }, { easing: 'sineInOut' })
             .to(0.7, { y: 2 }, { easing: 'sineInOut' })
             .union().repeatForever().start();
+        this.paintHp(this.mHpFill, 340, this.mHp, this.mHpMax, this.mHpLab);
     }
 
     /* ---------- 出题 ---------- */
@@ -282,7 +384,6 @@ export class RpgBattle {
         this.phase = 'play';
         this.approachT = 0;
         if (first) {
-            // 首题=听音选词(围栏复习入口: 先听见再认)
             this.qType = 'audio';
         } else {
             const order: QType[] = shuffle(['audio', 'img', 'word'] as QType[]);
@@ -309,17 +410,16 @@ export class RpgBattle {
         const page = this.page!;
         const q = uiNode('rq');
         q.addComponent(UITransform);
-        q.setPosition(0, -30, 0);
+        q.setPosition(0, -60, 0);
         page.addChild(q);
         this.qPanel = q;
         const row = uiNode('ropt');
         row.addComponent(UITransform);
-        row.setPosition(0, -430, 0);
+        row.setPosition(0, -460, 0);
         page.addChild(row);
         this.optRow = row;
         const list = this.options();
         if (this.qType === 'word') {
-            // 看词选图: 题面=单词+中文+🔊, 选项=纯图卡
             const card = panel(420, 190, C.card, 20, true);
             q.addChild(card);
             const wt = label(dispWord(this.word.w), 54, C.ink, true);
@@ -336,16 +436,14 @@ export class RpgBattle {
             snd.on(Node.EventType.TOUCH_END, () => this.say());
             list.forEach((w, i) => this.addImgOpt(row, w, i));
         } else if (this.qType === 'img') {
-            // 看图选词: 题面=目标词图(无声), 选项=词胶囊
             const holder = uiNode('qh');
             holder.addComponent(UITransform).setContentSize(250, 250);
             const sp = holder.addComponent(Sprite);
             sp.sizeMode = Sprite.SizeMode.CUSTOM;
             q.addChild(holder);
-            rpgLoadArt(sp, holder, this.word.art, 240);
+            rpgLoadArt(sp, holder, this.word.art, 240);   // 词条内容走软图链
             list.forEach((w, i) => this.addWordOpt(row, w, i));
         } else {
-            // 听音选词: 题面=大🔊(自动播), 选项=词胶囊
             const snd = circleButton(q, 62, 'media-output', C.math, C.card,
                 () => this.say(), 56, '🔊');
             snd.setPosition(0, 20, 0);
@@ -404,20 +502,18 @@ export class RpgBattle {
         const sp = holder.addComponent(Sprite);
         sp.sizeMode = Sprite.SizeMode.CUSTOM;
         n.addChild(holder);
-        rpgLoadArt(sp, holder, w.art, 140);
+        rpgLoadArt(sp, holder, w.art, 140);   // 词条内容走软图链
         n.setPosition(-258 + i * 172, 0, 0);
         n.on(Node.EventType.TOUCH_END, () => this.onTap(n, w, true));
         row.addChild(n);
         this.opts.push({ node: n, w: w, isImg: true });
     }
 
-    /** 选项底重绘(选对绿/选错红/亮答案绿, Battle.paintBtn 同款) */
     private paintOpt(o: OptNode, bg: Color): void {
         const g = o.node.getComponent(Graphics);
         const ut = o.node.getComponent(UITransform);
         if (!g || !ut) return;
-        if (o.isImg) this.paintCapsule(g, ut.width, ut.height, bg, C.card);
-        else this.paintCapsule(g, ut.width, ut.height, bg, C.card);
+        this.paintCapsule(g, ut.width, ut.height, bg, C.card);
         for (const ch of o.node.children) {
             const lb2 = ch.getComponent(Label);
             if (lb2) lb2.color = bg === C.card ? C.ink : C.card;
@@ -439,7 +535,7 @@ export class RpgBattle {
         g.stroke();
     }
 
-    /* ---------- 判定 ---------- */
+    /* ---------- 判定(RPG 战斗: 答对=出招, 答错=挨打) ---------- */
 
     private onTap(btn: Node, w: FlipWord, isImg: boolean): void {
         if (!this.alive || this.phase !== 'play') return;
@@ -449,73 +545,106 @@ export class RpgBattle {
             this.phase = 'reveal';
             this.paintOpt(o, C.green);
             sfx('right');
-            this.stars += 1;
-            if (this.starLab) {
-                this.starLab.string =
-                    '★'.repeat(this.stars) + '☆'.repeat(this.needStars - this.stars);
-            }
+            this.streak += 1;
+            this.showStreak();
             this.spell();
+            // v218 伤害=主角攻击(连击 ≥3 翻倍), 伤害数字上浮
+            const dmg = this.hero.attack * (this.streak >= 3 ? 2 : 1);
+            this.later(320, () => this.hitMonster(dmg));
             this.later(1000, () => {
                 if (!this.alive) return;
-                if (this.stars >= this.needStars) this.showWin();
+                if (this.mHp <= 0) this.showWin();
                 else this.nextQuestion(false);
             });
         } else {
             this.phase = 'reveal';
             this.paintOpt(o, C.red);
             sfx('wrong');
-            this.later(500, () => this.lunge());
+            this.streak = 0;
+            this.showStreak();
+            this.later(500, () => this.monsterStrike());
             this.later(700, () => this.revealCorrect());
-            // v217 答错后自动朗读正确词(听觉强化, 信息+重试)
             this.later(900, () => this.say());
             this.later(1800, () => {
                 if (!this.alive) return;
-                if (this.hearts <= 0) this.showLose();
+                if (this.hp <= 0) this.showLose();
                 else this.reQuestion();
             });
+        }
+    }
+
+    /** v218 连击提示(≥2 显示, ≥3 预告伤害翻倍) */
+    private showStreak(): void {
+        if (!this.page) return;
+        if (this.streakLab && this.streakLab.node.isValid) {
+            this.streakLab.node.destroy();
+        }
+        this.streakLab = null;
+        if (this.streak < 2) return;
+        const f = label(this.streak >= 3
+            ? '连击 ×' + this.streak + '! 伤害翻倍' : '连击 ×' + this.streak,
+            30, C.goldDark, true);
+        f.setPosition(0, 330, 0);
+        this.page.addChild(f);
+        this.streakLab = f.getComponent(Label)!;
+        floatUp(f, 0, 14);
+        this.later(900, () => {
+            if (f.isValid) f.destroy();
+        });
+    }
+
+    /** 主角出招命中: 怪物掉血+伤害数字+血条刷新+受击红闪 */
+    private hitMonster(dmg: number): void {
+        if (!this.alive) return;
+        this.mHp = Math.max(0, this.mHp - dmg);
+        this.paintHp(this.mHpFill, 340, this.mHp, this.mHpMax, this.mHpLab);
+        if (this.monsterN && this.monsterN.isValid) {
+            burst(this.page!, this.monsterN.position, [C.gold, C.green, C.math], 14);
+            const my = this.monsterN.position.y;
+            tween(this.monsterN).to(0.12, { y: my + 24 })
+                .to(0.18, { y: 250 }, { easing: 'backOut' }).start();
+            const mimg = this.monsterN.getChildByName('mimg');
+            if (mimg && mimg.isValid) {
+                const op = mimg.getComponent(UIOpacity)
+                    || mimg.addComponent(UIOpacity);
+                tween(op).to(0.08, { opacity: 90 }).to(0.08, { opacity: 255 })
+                    .union().repeat(2).start();
+            }
+            const d = label('-' + dmg + (this.streak >= 3 ? ' 连击!' : ''),
+                44, C.goldDark, true);
+            d.setPosition(this.monsterN.position.x, my - 90, 0);
+            this.page!.addChild(d);
+            floatUp(d, 0, 30);
+            this.later(800, () => { if (d.isValid) d.destroy(); });
+        }
+    }
+
+    /** 怪物扑击: 主角掉血+红色伤害数字+震屏 */
+    private monsterStrike(): void {
+        if (!this.alive) return;
+        const atk = this.mAtk;
+        this.hp = Math.max(0, this.hp - atk);
+        this.paintHp(this.pHpFill, 260, this.hp, this.hero.maxHp, this.pHpLab);
+        this.shake();
+        if (this.playerN && this.playerN.isValid) {
+            const d = label('-' + atk, 40, C.red, true);
+            d.setPosition(this.playerN.position.x, this.playerN.position.y - 60, 0);
+            this.page!.addChild(d);
+            floatUp(d, 0, 26);
+            this.later(700, () => { if (d.isValid) d.destroy(); });
         }
     }
 
     private spell(): void {
         if (!this.playerN || !this.monsterN || !this.page) return;
         const b = label('✦', 52, C.gold, true);
-        b.setPosition(0, -280, 0);
+        b.setPosition(0, -260, 0);
         this.page.addChild(b);
         const my = this.monsterN.position.y;
         tween(b).to(0.3, { position: new Vec3(0, my, 0) }, { easing: 'sineIn' })
             .call(() => {
-                if (this.monsterN && this.monsterN.isValid) {
-                    burst(this.page!, this.monsterN.position,
-                        [C.gold, C.green, C.math], 14);
-                    const m = this.monsterN;
-                    tween(m).to(0.12, { y: my + 24 })
-                        .to(0.18, { y: 250 }, { easing: 'backOut' }).start();
-                }
                 if (b.isValid) b.destroy();
             }).start();
-    }
-
-    private lunge(): void {
-        if (!this.monsterN || !this.monsterN.isValid) return;
-        this.hearts -= 1;
-        const lost = 3 - this.hearts;
-        if (this.heartLabs[lost - 1]) {
-            this.heartLabs[lost - 1].color = new Color(150, 140, 130, 255);
-            if (this.heartLabs[lost - 1].node.isValid) {
-                pulse(this.heartLabs[lost - 1].node);
-            }
-        }
-        this.shake();
-        // v216 怪物受击红闪(UIOpacity 闪两下)
-        const mimg = this.monsterN.getChildByName('mimg');
-        if (mimg && mimg.isValid) {
-            const op = mimg.getComponent(UIOpacity) || mimg.addComponent(UIOpacity);
-            tween(op).to(0.08, { opacity: 90 }).to(0.08, { opacity: 255 })
-                .union().repeat(2).start();
-        }
-        const m = this.monsterN;
-        tween(m).to(0.14, { y: -170 })
-            .to(0.2, { y: 250 }, { easing: 'backOut' }).start();
     }
 
     /** v216 扑击震屏: 页面短抖四下(无位移残留) */
@@ -547,11 +676,16 @@ export class RpgBattle {
 
     /* ---------- 结算 ---------- */
 
+    /** 经验: 首胜 10 / 复习 3 / Boss +15; 升级在胜利卡展示 */
+    private xpGain(): number {
+        return (this.replay ? 3 : 10) + (this.boss ? 15 : 0);
+    }
+
     private showWin(): void {
         this.phase = 'end';
         sfx('clear');
         this.later(380, () => sfx('coin'));
-        if (this.boss) this.later(900, () => sfx('coin'));   // v216 Boss 双铜钱
+        if (this.boss) this.later(900, () => sfx('coin'));
         if (this.monsterN && this.monsterN.isValid) {
             burst(this.page!, this.monsterN.position, [C.gold, C.green], 20);
             if (this.boss) {
@@ -566,52 +700,63 @@ export class RpgBattle {
             this.monsterN = null;
         }
         this.clearQ();
-        const card = panel(560, 500, C.card, 24, true);
+        const gain = this.xpGain();
+        const newLevel = rpgLevelOf(this.hero.xp + gain);
+        const card = panel(560, 540, C.card, 24, true);
         card.setPosition(0, 20, 0);
         this.page!.addChild(card);
         const t = label(this.boss ? 'Boss 战胜了!' : '战胜了!', 44, C.green, true);
-        t.setPosition(0, 202, 0);
+        t.setPosition(0, 222, 0);
         card.addChild(t);
+        // v218 经验/升级行(RPG 成长反馈)
+        const xr = label('经验 +' + gain, 30, C.math, true);
+        xr.setPosition(0, 176, 0);
+        card.addChild(xr);
+        if (newLevel > this.hero.level) {
+            const lv = label('升级! Lv.' + newLevel
+                + ' · 攻击+2 · 血量上限+4', 32, C.green, true);
+            lv.setPosition(0, 140, 0);
+            card.addChild(lv);
+            pulse(lv);
+        }
         const holder = uiNode('wimg');
         holder.addComponent(UITransform).setContentSize(200, 200);
-        holder.setPosition(0, 74, 0);
+        holder.setPosition(0, 20, 0);
         const sp = holder.addComponent(Sprite);
         sp.sizeMode = Sprite.SizeMode.CUSTOM;
         card.addChild(holder);
-        rpgLoadArt(sp, holder, this.word.art, 190);
+        rpgLoadArt(sp, holder, this.word.art, 190);   // 词条内容走软图链
         const wt = label(dispWord(this.word.w), 46, C.ink, true);
-        wt.setPosition(0, -50, 0);
+        wt.setPosition(0, -102, 0);
         card.addChild(wt);
         const ct = label(this.word.cn, 28, C.ink2, false);
-        ct.setPosition(0, -100, 0);
+        ct.setPosition(0, -148, 0);
         (ct.getComponent(Label)!).overflow = Label.Overflow.SHRINK;
         ct.getComponent(UITransform)!.setContentSize(500, 36);
         card.addChild(ct);
-        // v216 胜利卡带鼓励句(v65 enc 词库句, 学以致用反馈)
         if (this.word.enc) {
             const encT = label(this.word.enc, 22, C.math, false);
-            encT.setPosition(0, -148, 0);
+            encT.setPosition(0, -192, 0);
             const el = encT.getComponent(Label)!;
             el.overflow = Label.Overflow.SHRINK;
             el.lineHeight = 30;
-            encT.getComponent(UITransform)!.setContentSize(500, 60);
+            encT.getComponent(UITransform)!.setContentSize(500, 56);
             card.addChild(encT);
         }
-        // v217 有鼓励句的词走「组句领奖」(组句=锻造台支柱, 零新数据);
-        // 无 enc 词(极少数)直接 继续探索
         const go = button(card, 300, 88,
             this.word.enc ? '组句领奖' : '继续探索', C.green, C.card,
             () => {
                 if (this.word.enc) {
                     card.destroy();
-                    this.showForge();
+                    this.showForge(gain, newLevel);
                 } else {
                     this.teardown();
-                    this.cb.win(this.word.w);
-                    this.cb.close();   // 胜/败/✕ 三条路都要复位宿主门控
+                    this.cb.win(this.word.w, gain, newLevel,
+                        this.monsterW.art);
+                    this.cb.close();
                 }
             }, 34);
-        go.setPosition(0, -216, 0);
+        go.setPosition(0, -236, 0);
         popIn(card, 0.1, 0.3);
         this.later(600, () => this.say());
         this.later(1500, () => {
@@ -626,17 +771,21 @@ export class RpgBattle {
     /* ---------- v217 组句领奖(锻造台: enc 鼓励句打碎重拼) ---------- */
 
     private forgeTokens: string[] = [];
-    private forgePos = 0;             // 下一个该拼的词序号
+    private forgePos = 0;
     private forgeCard: Node | null = null;
     private forgeLab: Label | null = null;
     private forgeSkip: Node | null = null;
     private forgeDone = false;
+    private forgeXp = 0;
+    private forgeLv = 1;
 
-    private showForge(): void {
+    private showForge(gain: number, newLevel: number): void {
+        this.forgeXp = gain;
+        this.forgeLv = newLevel;
         this.forgeTokens = (this.word.enc || '').trim().split(/\s+/)
             .filter(t => t.length > 0);
         if (this.forgeTokens.length < 2) {
-            this.forgeTokens = [];   // 异常短句退化为直接领奖
+            this.forgeTokens = [];
         }
         const card = this.forgeCard = panel(660, 560, C.card, 24, true);
         card.setPosition(0, 10, 0);
@@ -644,7 +793,6 @@ export class RpgBattle {
         const t = label('把句子拼出来!', 40, C.green, true);
         t.setPosition(0, 232, 0);
         card.addChild(t);
-        // 中文提示(拼什么意思的句子)
         const cn = label(this.word.enc_cn || '', 26, C.ink2, false);
         cn.setPosition(0, 180, 0);
         const cnl = cn.getComponent(Label)!;
@@ -652,7 +800,6 @@ export class RpgBattle {
         cnl.lineHeight = 34;
         cn.getComponent(UITransform)!.setContentSize(580, 44);
         card.addChild(cn);
-        // 已拼出的句子(随点词块增长)
         const st = label('', 32, C.ink, true);
         st.setPosition(0, 128, 0);
         const stl = st.getComponent(Label)!;
@@ -661,11 +808,10 @@ export class RpgBattle {
         st.getComponent(UITransform)!.setContentSize(600, 52);
         card.addChild(st);
         this.forgeLab = stl;
-        // 词块(乱序, 行 5 个)
         const order = this.forgeTokens.slice();
         shuffle(order);
         if (order.length > 1 && order.join(' ') === this.forgeTokens.join(' ')) {
-            order.push(order.shift()!);   // 恰好原序时轮转一位
+            order.push(order.shift()!);
         }
         order.forEach((tok, i) => {
             const row = Math.floor(i / 5);
@@ -681,7 +827,6 @@ export class RpgBattle {
             chip.on(Node.EventType.TOUCH_END, () => this.onChip(chip, tok));
             card.addChild(chip);
         });
-        // 跳过(不强制, 完成后换 继续探索)
         const skip = this.forgeSkip = button(card, 220, 72, '跳过组句',
             C.btnSoft, C.ink2, () => this.finishForge(), 26);
         skip.setPosition(-110, -226, 0);
@@ -700,7 +845,6 @@ export class RpgBattle {
             if (chip.isValid) chip.destroy();
             if (this.forgePos >= this.forgeTokens.length) this.forgeComplete();
         } else {
-            // 答错: 块抖一下+正确块脉冲提示(信息+重试, 无惩罚)
             sfx('wrong');
             if (chip.isValid) {
                 tween(chip).to(0.05, { x: chip.position.x - 8 })
@@ -722,7 +866,6 @@ export class RpgBattle {
         this.later(300, () => sfx('coin'));
         if (this.forgeCard && this.forgeCard.isValid) {
             burst(this.page!, new Vec3(0, 40, 0), [C.gold, C.green, C.math], 16);
-            // 英文句子朗读→中文翻译朗读
             this.later(500, () => {
                 loadAudio(encUrl(this.word.art), (clip) => {
                     if (!this.alive || !clip) return;
@@ -755,7 +898,8 @@ export class RpgBattle {
         if (this.forgeCard && this.forgeCard.isValid) this.forgeCard.destroy();
         this.forgeCard = null;
         this.teardown();
-        this.cb.win(this.word.w);
+        this.cb.win(this.word.w, this.forgeXp, this.forgeLv,
+            this.monsterW.art);
         this.cb.close();
     }
 
@@ -774,7 +918,7 @@ export class RpgBattle {
         const sp = holder.addComponent(Sprite);
         sp.sizeMode = Sprite.SizeMode.CUSTOM;
         card.addChild(holder);
-        rpgLoadArt(sp, holder, this.word.art, 190);
+        rpgLoadArt(sp, holder, this.word.art, 190);   // 词条内容走软图链
         const wt = label(dispWord(this.word.w), 44, C.ink, true);
         wt.setPosition(0, -76, 0);
         card.addChild(wt);
@@ -786,11 +930,13 @@ export class RpgBattle {
         const retry = button(card, 250, 84, '再试一次', C.green, C.card, () => {
             sfx('click');
             card.destroy();
-            this.hearts = 3;
-            for (const h of this.heartLabs) h.color = C.red;
-            this.stars = 0;
-            if (this.starLab) this.starLab.string = '☆'.repeat(this.needStars);
-            this.ensureMonster();   // v218 拆分 ensure: 不再重复建主角
+            this.hp = this.hero.maxHp;
+            this.streak = 0;
+            this.mHp = this.mHpMax;
+            this.paintHp(this.pHpFill, 260, this.hp, this.hero.maxHp,
+                this.pHpLab);
+            this.paintHp(this.mHpFill, 340, this.mHp, this.mHpMax, this.mHpLab);
+            this.ensureMonster();
             this.nextQuestion(true);   // 首题=错词听音题(信息+重试)
         }, 30);
         retry.setPosition(-140, -178, 0);
@@ -811,24 +957,23 @@ export class RpgBattle {
         const dt = Math.min(0.06, (now - this.lastT) / 1000);
         this.lastT = now;
         this.approachT += dt;
-        // v216 逼近速度分档: Boss 更快 / 剩最后一颗红心怜悯减速
-        const sec = this.boss ? APPROACH_SEC_BOSS
-            : (this.hearts <= 1 ? APPROACH_SEC_MERCY : APPROACH_SEC);
+        const sec = this.boss ? APPROACH_SEC_BOSS : APPROACH_SEC;
         const k = Math.min(1, this.approachT / sec);
         if (this.monsterN && this.monsterN.isValid) {
-            const base = 250 - k * 400;   // 250 → -150(题面上方停, 不压选项)
-            // y 由逼近控制, 呼吸动画挂在子节点 mimg 上不冲突
+            const base = 250 - k * 400;
             const p = this.monsterN.position;
             this.monsterN.setPosition(p.x, base, 0);
             if (k >= 1) {
-                // 被追上=等同答错(怪物扑击)
+                // 被追上=怪物扑击(不消耗回合, 重置逼近)
                 this.phase = 'reveal';
                 sfx('wrong');
-                this.later(300, () => this.lunge());
+                this.streak = 0;
+                this.showStreak();
+                this.later(300, () => this.monsterStrike());
                 this.later(600, () => this.revealCorrect());
                 this.later(1400, () => {
                     if (!this.alive) return;
-                    if (this.hearts <= 0) this.showLose();
+                    if (this.hp <= 0) this.showLose();
                     else this.reQuestion();
                 });
             }

@@ -355,6 +355,19 @@ export function sightImgUrl(art: string, w?: number): string {
         + (w ? ('?w=' + Math.max(64, Math.min(768, Math.floor(w)))) : '');
 }
 
+/** v218 无限大陆像素词图直链: /sight/pixelfile/<art>.png——64px 像素版
+ *  透明底(本地 PIL 批量转换, 与 32px word_pixels 同管线 CONTENT_PX=64
+ *  重产), 地图世界专用(主线卡面不动)。走 /sight 前缀=iOS 壳反代白名单内。 */
+export function pixelArtUrl(art: string): string {
+    return BASE_URL + '/sight/pixelfile/' + art.toLowerCase() + '.png';
+}
+
+/** v218 像素地形 tile 块直链: /sight/pixelfile/tile_<名>.png(PixelLab
+ *  topdown tileset 逐块裁出, NEAREST 平铺)。 */
+export function pixelTileUrl(name: string): string {
+    return BASE_URL + '/sight/pixelfile/tile_' + name + '.png';
+}
+
 /** v209 UI 图标直链: /sight/icons/<名>.png——material-symbols-light 白色
  *  透明底 PNG(deploy/gen_game_icons.py 服务器预生成, 用户指定 iconify
  *  清单), Theme.iconSprite 按 tint 染色。?v=N 换图标时 bump 穿透缓存。
