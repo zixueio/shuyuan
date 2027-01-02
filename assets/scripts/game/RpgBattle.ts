@@ -27,7 +27,7 @@ import { audioUrl, audioUrlZh, encUrl, encZhUrl, sightImgUrl,
          pixelArtUrl } from '../api/mgapi';
 import { cachedImageSrc, nativeImageLoad } from './Cache';
 
-const MG_VER_RPG = 218;   // 无限大陆侧埋点版本(随主线 bump 保角标可观察)
+const MG_VER_RPG = 219;   // 无限大陆侧埋点版本(随主线 bump 保角标可观察)
 
 const APPROACH_SEC = 11;      // 怪物每题逼近全程秒数(答对即重置)
 const APPROACH_SEC_BOSS = 9;  // Boss 逼近更快
@@ -235,6 +235,7 @@ export class RpgBattle {
         this.buildShell();
         this.buildActors();
         this.nextQuestion(true);
+        sfx('rpg_growl.wav');   // v218b 开战怪兽低吼(PixelLab 音效)
         this.lastT = Date.now();
         this.tick = setInterval(() => this.onTick(), 33);
     }
@@ -368,9 +369,10 @@ export class RpgBattle {
         mn.addChild(mimg);
         rpgLoadArt(msp, mimg, this.monsterW.art, 190, 384, true);
         if (this.boss) mn.setScale(1.35, 1.35, 1);
-        mn.setPosition(0, 250, 0);
+        mn.setPosition(0, 640, 0);
         this.page!.addChild(mn);
         this.monsterN = mn;
+        tween(mn).to(0.4, { y: 250 }, { easing: 'backOut' }).start();   // v219 入场滑入
         tween(mimg).to(0.7, { y: 18 }, { easing: 'sineInOut' })
             .to(0.7, { y: 2 }, { easing: 'sineInOut' })
             .union().repeatForever().start();
@@ -450,9 +452,10 @@ export class RpgBattle {
             this.later(250, () => this.say());
             list.forEach((w, i) => this.addWordOpt(row, w, i));
         }
-        this.setTip(this.qType === 'audio' ? '听一听, 点出你听到的单词'
-            : this.qType === 'img' ? '看图片, 点出它的单词'
-            : '点出这张图片');
+        // v218b 文案去学习味: 答题=放魔法咒语(主线是玩, 玩中学)
+        this.setTip(this.qType === 'audio' ? '听! 点出你听到的咒语词!'
+            : this.qType === 'img' ? '瞄准! 点出这幅画的名字!'
+            : '念咒! 点出对应的图画!');
         popIn(q, 0, 0.25);
         popIn(row, 0.06, 0.25);
     }
@@ -547,6 +550,7 @@ export class RpgBattle {
             sfx('right');
             this.streak += 1;
             this.showStreak();
+            this.later(150, () => this.say());   // v219 答对念词(音形绑定)
             this.spell();
             // v218 伤害=主角攻击(连击 ≥3 翻倍), 伤害数字上浮
             const dmg = this.hero.attack * (this.streak >= 3 ? 2 : 1);
@@ -562,8 +566,9 @@ export class RpgBattle {
             sfx('wrong');
             this.streak = 0;
             this.showStreak();
-            this.later(500, () => this.monsterStrike());
-            this.later(700, () => this.revealCorrect());
+            this.later(300, () => this.telegraph());
+            this.later(800, () => this.monsterStrike());
+            this.later(900, () => this.revealCorrect());
             this.later(900, () => this.say());
             this.later(1800, () => {
                 if (!this.alive) return;
@@ -593,7 +598,23 @@ export class RpgBattle {
         });
     }
 
-    /** 主角出招命中: 怪物掉血+伤害数字+血条刷新+受击红闪 */
+    /** v219 怪物出手预警: 蓄力放大+红色感叹(玩家自责原则: 失败前必有预警) */
+    private telegraph(): void {
+        if (!this.monsterN || !this.monsterN.isValid || !this.page) return;
+        const m = this.monsterN;
+        tween(m).to(0.14, { scale: this.boss ? new Vec3(1.48, 1.48, 1)
+            : new Vec3(1.12, 1.12, 1) }).start();
+        const ex = label('!', 52, C.red, true);
+        ex.setPosition(m.position.x, m.position.y + 130, 0);
+        this.page.addChild(ex);
+        pulse(ex);
+        this.later(600, () => { if (ex.isValid) ex.destroy(); });
+        this.later(650, () => {
+            if (m.isValid) m.setScale(this.boss ? 1.35 : 1, this.boss ? 1.35 : 1, 1);
+        });
+    }
+
+    /** 主角出招命中: 怪物掉血+hit-stop 蓄力挤压+伤害数字+血条刷新+受击红闪 */
     private hitMonster(dmg: number): void {
         if (!this.alive) return;
         this.mHp = Math.max(0, this.mHp - dmg);
@@ -601,6 +622,11 @@ export class RpgBattle {
         if (this.monsterN && this.monsterN.isValid) {
             burst(this.page!, this.monsterN.position, [C.gold, C.green, C.math], 14);
             const my = this.monsterN.position.y;
+            // v219 hit-stop: 命中瞬间 squash-stretch(60ms 冻结感)
+            const bs = this.boss ? 1.35 : 1;
+            this.monsterN.setScale(bs * 1.18, bs * 0.82, 1);
+            tween(this.monsterN).to(0.16, { scale: new Vec3(bs, bs, 1) },
+                { easing: 'backOut' }).start();
             tween(this.monsterN).to(0.12, { y: my + 24 })
                 .to(0.18, { y: 250 }, { easing: 'backOut' }).start();
             const mimg = this.monsterN.getChildByName('mimg');
@@ -969,9 +995,10 @@ export class RpgBattle {
                 sfx('wrong');
                 this.streak = 0;
                 this.showStreak();
-                this.later(300, () => this.monsterStrike());
-                this.later(600, () => this.revealCorrect());
-                this.later(1400, () => {
+                this.later(200, () => this.telegraph());
+                this.later(700, () => this.monsterStrike());
+                this.later(800, () => this.revealCorrect());
+                this.later(1500, () => {
                     if (!this.alive) return;
                     if (this.hp <= 0) this.showLose();
                     else this.reQuestion();

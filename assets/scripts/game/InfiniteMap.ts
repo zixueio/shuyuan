@@ -28,7 +28,8 @@ import {
 } from 'cc';
 import {
     C, uiNode, label, panel, button, circleButton, fillRect, maskW,
-    popIn, burst, sfx, loadAudio, shade, breathing, pulse,
+    popIn, burst, sfx, loadAudio, shade, breathing, pulse, drawCoinShape,
+    soundOn, setSoundOn, iconSprite,
 } from './Theme';
 import { Toast } from './Toast';
 import { FlipWord, dispWord } from './FlipCard';
@@ -105,7 +106,7 @@ const DECOR_TBL: Array<[string, string]> = [
     ['bench', 'object'], ['umbrella', 'object'], ['box', 'object'],
 ];
 const ROLE_CFG: { [r: string]: { sz: number; lo: number; hi: number } } = {
-    plant: { sz: 84, lo: 4, hi: 7 },
+    plant: { sz: 84, lo: 5, hi: 8 },
     sky: { sz: 92, lo: 0, hi: 2 },
     critter: { sz: 104, lo: 1, hi: 3 },
     building: { sz: 260, lo: 0, hi: 2 },
@@ -148,6 +149,10 @@ function hsh(a: number, b: number, c: number, d: number): number {
     let x = (a * 374761393 + b * 668265263 + c * 2246822519 + d * 3266489917) | 0;
     x = ((x ^ (x >>> 13)) * 1274126177) | 0;
     return (x ^ (x >>> 16)) >>> 0;
+}
+
+function key2(cx: number, cy: number, k: number): string {
+    return cx + '_' + cy + '_' + k;
 }
 
 function shuffle<T>(a: T[]): T[] {
@@ -221,6 +226,7 @@ class InfiniteMap {
     private camX = 0;
     private camY = 0;
     private dustT = 0;
+    private stepT = 0;                     // v218b 脚步声节拍
     private lastFace = 1;
     private alive = false;
     // ---- v218 RPG 层 ----
@@ -247,6 +253,17 @@ class InfiniteMap {
     private heroFrameT = 0;
     private heroFrameI = 0;
     private moving = false;
+    private autoWalk = false;               // v218 截图调试: 自动向东走
+    private topLayer: Node | null = null;   // v218b 玩家/跟随/浮词顶层容器
+    // ---- v219 行业标准判定清单 P0 落地 ----
+    private gold = 0;                       // 金币(拾取经济伏笔)
+    private goldLab: Label | null = null;   // HUD 金币计数
+    private slots: Node[] = [];             // 七机器人收集槽位(常驻 HUD)
+    private hintN: Node | null = null;      // 摇杆引导提示
+    private movedOnce = false;
+    private autoWalkT = 0;                  // 开场自动寻路秒数
+    private coins = new Map<string, Array<{ n: Node; x: number; y: number }>>();
+    private wanderers = new Map<string, { n: Node; btn: Node; wi: number; x: number; y: number }>();
 
     constructor(root: Node, host: RpgBridge, onExit: () => void) {
         this.root = root;
@@ -282,10 +299,31 @@ class InfiniteMap {
             this.px = posSaved.x;
             this.py = posSaved.y;
         }
+        this.tIdx = this.idxByX(Math.max(0, this.px));
+        // v218 截图调试参数(H5): &pos=x,y 起始位置 / &walk=1 自动向东走 /
+        // &battle=1 进图 1.5s 自动挑战首个地标(无头浏览器自审画面闭环)
+        try {
+            if (typeof location !== 'undefined' && location.search) {
+                const mp = /pos=(-?\d+),(-?\d+)/.exec(location.search);
+                if (mp) {
+                    this.px = Math.max(0, Number(mp[1]));
+                    this.py = Number(mp[2]);
+                    this.tIdx = this.idxByX(this.px);
+                }
+                this.autoWalk = /walk=1/.test(location.search);
+                if (/nofence=1/.test(location.search)) this.fenceX = Infinity;
+                if (/battle=1/.test(location.search)) {
+                    this.later(1500, () => {
+                        if (!this.battleOpen && this.tIdx < this.frontier) {
+                            this.onChallenge(this.tIdx, -1);
+                        }
+                    });
+                }
+            }
+        } catch (e) { /* 非浏览器环境静默 */ }
         if (this.px > this.fenceX - FENCE_GAP) {
             this.px = Math.max(0, this.fenceX - FENCE_GAP);
         }
-        this.tIdx = this.idxByX(Math.max(0, this.px));
         this.pickDecor();
         this.buildShell();
         this.buildHudExtras();
@@ -313,10 +351,14 @@ class InfiniteMap {
 
     private loadRpgSave(): void {
         const sv = loadLocal(RPG_KEY) as
-            { xp?: number; dex?: { [a: string]: number }; robots?: boolean[] }
+            { xp?: number; dex?: { [a: string]: number }; robots?: boolean[];
+              gold?: number }
             | null;
         if (sv) {
             if (typeof sv.xp === 'number' && sv.xp > 0) this.rpgXp = Math.floor(sv.xp);
+            if (typeof sv.gold === 'number' && sv.gold > 0) {
+                this.gold = Math.floor(sv.gold);
+            }
             if (sv.dex) {
                 for (const k of Object.keys(sv.dex)) {
                     if (sv.dex[k] === 1) this.rpgDex[k] = 1;
@@ -332,7 +374,7 @@ class InfiniteMap {
 
     private saveRpg(): void {
         saveLocal(RPG_KEY, { xp: this.rpgXp, dex: this.rpgDex,
-            robots: this.rpgRobots });
+            robots: this.rpgRobots, gold: this.gold });
     }
 
     private heroStats(): RpgHero {
@@ -355,10 +397,10 @@ class InfiniteMap {
     private buildHudExtras(): void {
         const page = this.page!;
         // 任务横幅(顶部中央)
-        const q = label('', 26, C.ink, true);
-        q.setPosition(0, 640, 0);
+        const q = label('', 22, C.ink, true);
+        q.setPosition(0, 618, 0);   // v219b 顶行移出按钮区(原 596 与 Lv.1 重叠)
         (q.getComponent(Label)!).overflow = Label.Overflow.SHRINK;
-        q.getComponent(UITransform)!.setContentSize(560, 36);
+        q.getComponent(UITransform)!.setContentSize(440, 34);
         page.addChild(q);
         this.questLab = q.getComponent(Label)!;
         this.refreshQuest();
@@ -379,7 +421,81 @@ class InfiniteMap {
         // 图鉴按钮(右上)
         circleButton(page, 34, 'menu', C.btnSoft, C.ink,
             () => { sfx('click'); this.buildDex(); }, 36, '📖')
-            .setPosition(250, 590, 0);
+            .setPosition(270, 590, 0);
+        // v219 静音钮(家长侧安全垫: 脚步声可关, mg_sound_v1 全局闸)
+        const mute = circleButton(page, 30, 'notifications', C.btnSoft, C.ink,
+            () => {
+                const on = soundOn();
+                setSoundOn(!on);
+                Toast.show(!on ? '音效已开' : '音效已关', C.green);
+                this.refreshMuteIcon(mute, !on);
+                if (!on) sfx('click');
+            }, 30, '🔔');
+        mute.setPosition(210, 590, 0);
+        this.refreshMuteIcon(mute, soundOn());
+        // v219 金币计数器(拾取经济, bounce 反馈)
+        const gc = uiNode('goldchip');
+        gc.addComponent(UITransform).setContentSize(110, 44);
+        const gcg = gc.addComponent(Graphics);
+        drawCoinShape(gcg, 30);
+        const gl = label(String(this.gold), 26, C.goldDark, true);
+        gl.setPosition(26, 0, 0);
+        gc.addChild(gl);
+        this.goldLab = gl.getComponent(Label)!;
+        gc.setPosition(270, 540, 0);
+        page.addChild(gc);
+        // v219 七机器人编队槽位(收集主线常驻可见)
+        for (let k = 0; k < 7; k++) {
+            const slot = uiNode('slot' + k);
+            slot.addComponent(UITransform).setContentSize(32, 32);
+            slot.setPosition(-246 + k * 36, 528, 0);
+            page.addChild(slot);
+            this.slots[k] = slot;
+            this.paintSlot(k);
+        }
+        // v219 摇杆引导(首次移动前常显)
+        const hint = label('☝ 按住屏幕拖动就能走', 22, C.card, true);
+        hint.setPosition(0, -560, 0);
+        page.addChild(hint);
+        this.hintN = hint;
+    }
+
+    /** v219 编队槽位: 已救出=像素机器人, 未救出=灰圈问号 */
+    private paintSlot(k: number): void {
+        const slot = this.slots[k];
+        if (!slot || !slot.isValid) return;
+        slot.destroyAllChildren();
+        if (this.rpgRobots[k]) {
+            const hold = uiNode('slotimg');
+            hold.addComponent(UITransform).setContentSize(30, 30);
+            const sp = hold.addComponent(Sprite);
+            sp.sizeMode = Sprite.SizeMode.CUSTOM;
+            slot.addChild(hold);
+            rpgLoadArt(sp, hold, 'robot_' + ROBOT_NAMES[k], 30, 384, true);
+        } else {
+            const g = slot.addComponent(Graphics);
+            g.fillColor = new Color(120, 112, 104, 200);
+            g.circle(0, 0, 14);
+            g.fill();
+            const q = label('?', 22, C.card, true);
+            slot.addChild(q);
+        }
+    }
+
+    /** v219 静音钮图标换装 */
+    private refreshMuteIcon(btn: Node, on: boolean): void {
+        const ic = btn.getChildByName('ic');
+        if (ic && ic.isValid) ic.destroy();
+        iconSprite(btn, 'notifications', 30, on ? C.ink : C.ink2,
+            on ? '🔔' : '🔕');
+    }
+
+    /** v219 金币计数 bounce */
+    private paintGold(): void {
+        if (this.goldLab) {
+            this.goldLab.string = String(this.gold);
+            if (this.goldLab.node.isValid) pulse(this.goldLab.node);
+        }
     }
 
     private paintXp(): void {
@@ -407,7 +523,7 @@ class InfiniteMap {
         const ti = this.questTargetIdx(k);
         const distWords = Math.max(0, ti - this.idxByX(this.px));
         this.questLab.string = '任务 ' + (k + 1) + '/7 · 救回「'
-            + ROBOT_NAMES[k] + '」· 还差约 ' + distWords + ' 个词';
+            + ROBOT_NAMES[k] + '」· 向东 ' + distWords + ' 词';
     }
 
     /** 开场剧情卡(首次进入) */
@@ -432,8 +548,15 @@ class InfiniteMap {
             card.addChild(cn);
         });
         const go = button(card, 300, 88, '开始冒险!', C.green, C.card, () => {
-            sfx('click');
+            sfx('rpg_quest.wav');
             card.destroy();
+            // v219 治「像在学习」: 10 秒内玩家已在走——自动向东 4 秒,
+            // 剧情以 Toast 滴漏, 不再是读字墙
+            this.autoWalkT = 4;
+            this.later(1000, () => Toast.show(
+                'Kai: 先沿大路向东, 救回第一个机器人!', C.ink));
+            this.later(4200, () => Toast.show(
+                '看到词牌就点 ⚔ 打怪赢经验!', C.green));
         }, 34);
         go.setPosition(0, -206, 0);
         popIn(card, 0.1, 0.3);
@@ -539,6 +662,11 @@ class InfiniteMap {
         const world = this.worldN = uiNode('world');
         world.addComponent(UITransform);
         page.addChild(world);
+        // v218b 玩家/跟随队/尘土顶层容器: chunk 节点后建恒在玩家之上,
+        // 玩家层每次建块后抬到最高——「走路看不到主角」的真因就是层序
+        const top = this.topLayer = uiNode('toplayer');
+        top.addComponent(UITransform);
+        world.addChild(top);
         const exit = circleButton(page, 40, 'arrow-back-2', C.btnSoft, C.ink,
             () => { sfx('click'); this.finish(); }, 44, '◁');
         exit.setPosition(-240, 590, 0);
@@ -572,20 +700,26 @@ class InfiniteMap {
             Math.round(pal.grass[2][0] * 0.82),
             Math.round(pal.grass[2][1] * 0.82),
             Math.round(pal.grass[2][2] * 0.82), 255);
-        tg.fillColor = g0;
-        tg.rect(-CHUNK / 2, -CHUNK / 2, CHUNK, CHUNK);
-        tg.fill();
-        // v218 像素草底: PixelLab tileset 草块 TILED 平铺(NEAREST),
-        // tile 加载失败时下层 g0 底色自然兜底
+        // v218b 分层: 底色兜底层(最下)→预平铺草纹理→半透明细节层——
+        // 此前不透明底色画在 tile 上层把它整个盖住(截图实证)
+        const tb = uiNode('terrbase' + key);
+        tb.addComponent(UITransform);
+        tb.setPosition(cx * CHUNK + CHUNK / 2, cy * CHUNK + CHUNK / 2, 0);
+        const tbg = tb.addComponent(Graphics);
+        tbg.fillColor = g0;
+        tbg.rect(-CHUNK / 2, -CHUNK / 2, CHUNK, CHUNK);
+        tbg.fill();
+        world.addChild(tb);
+        grp.push(tb);
+        // 像素草底(预平铺 1024 纹理, tile 加载失败时底层 g0 兜底)
         const grass = uiNode('grass' + key);
         grass.addComponent(UITransform).setContentSize(CHUNK, CHUNK);
         grass.setPosition(cx * CHUNK + CHUNK / 2, cy * CHUNK + CHUNK / 2, 0);
         const gsp = grass.addComponent(Sprite);
         gsp.sizeMode = Sprite.SizeMode.CUSTOM;
-        gsp.type = Sprite.Type.TILED;
         world.addChild(grass);
         grp.push(grass);
-        this.loadTileTo(gsp, 'grass');
+        this.loadTileTo(gsp, 'grass1024');   // v218b 预平铺纹理(TILED 不渲染)
         // 大有机色斑: 4 团圆簇(半透明压在 tile 上保色调分区)
         for (let b = 0; b < 4; b++) {
             const hb = hsh(cx, cy, b * 31 + 7, 101);
@@ -619,7 +753,7 @@ class InfiniteMap {
         tg.strokeColor = new Color(gDark.r, gDark.g, gDark.b, 150);
         tg.lineWidth = 3;
         tg.lineCap = Graphics.LineCap.ROUND;
-        for (let t = 0; t < 10; t++) {
+        for (let t = 0; t < 16; t++) {
             const ht = hsh(cx, cy, t * 71 + 5, 503);
             const tx2 = -CHUNK / 2 + (ht >> 4) % CHUNK;
             const ty2 = -CHUNK / 2 + (ht >> 12) % CHUNK;
@@ -630,7 +764,7 @@ class InfiniteMap {
             tg.stroke();
         }
         // 花点
-        for (let f = 0; f < 14; f++) {
+        for (let f = 0; f < 22; f++) {
             const hf = hsh(cx, cy, f * 23 + 9, 601);
             tg.fillColor = FLOWERS[hf % FLOWERS.length];
             tg.circle(-CHUNK / 2 + (hf >> 4) % CHUNK,
@@ -684,7 +818,7 @@ class InfiniteMap {
         rg.lineCap = Graphics.LineCap.ROUND;
         rg.lineJoin = Graphics.LineJoin.ROUND;
         rg.strokeColor = shade(ROAD, 0.78);
-        rg.lineWidth = 48;
+        rg.lineWidth = 60;
         const s0 = Math.max(0, i0 - 1);
         const s1 = Math.min(this.pts.length - 2, i1 + 1);
         rg.moveTo(this.pts[s0].x, this.pts[s0].y);
@@ -693,7 +827,7 @@ class InfiniteMap {
         }
         rg.stroke();
         rg.strokeColor = ROAD;
-        rg.lineWidth = 38;
+        rg.lineWidth = 48;
         rg.moveTo(this.pts[s0].x, this.pts[s0].y);
         for (let i = s0 + 1; i <= s1; i++) {
             rg.lineTo(this.pts[i].x, this.pts[i].y);
@@ -743,6 +877,76 @@ class InfiniteMap {
         this.maybeBuildFence(cx, cy, world, grp);
         // v218 任务机器人(当前未救出的第一只, 随所在 chunk 懒建)
         this.maybeBuildRobot(cx, cy, world, grp);
+        // v219 金币拾取(治瞎跑: 行走即刻有奖励; 路缘 60px 内 3-5 枚)
+        this.spawnCoins(cx, cy, world, grp);
+        // v219 游荡旧词怪(复习长在玩法里: 已清地标词 10% 概率刷一只)
+        this.spawnWanderer(cx, cy, world, grp);
+    }
+
+    /** v219 金币: 程序画铜钱(Theme.drawCoinShape), 路缘散布, 走近自动收 */
+    private spawnCoins(cx: number, cy: number, world: Node, grp: Node[]): void {
+        const hc = hsh(cx, cy, 91, 1103);
+        const cnt = 3 + hc % 3;
+        const list: Array<{ n: Node; x: number; y: number }> = [];
+        const x0 = cx * CHUNK, x1 = (cx + 1) * CHUNK;
+        const i0 = this.idxByX(x0), i1 = this.idxByX(x1);
+        for (let k = 0; k < cnt; k++) {
+            const hk = hsh(cx, cy, k * 13 + 3, 1201);
+            const wx = x0 + (hk >> 4) % CHUNK;
+            const ni = Math.min(this.pts.length - 1, Math.max(0, this.idxByX(wx)));
+            const side = ((hk >> 8) % 2) ? 1 : -1;
+            const wy = this.pts[ni].y + side * (40 + (hk >> 12) % 60);
+            if (Math.abs(wy) > 1e7) continue;
+            const n = uiNode('coin' + key2(cx, cy, k));
+            n.addComponent(UITransform);
+            const g = n.addComponent(Graphics);
+            drawCoinShape(g, 34);
+            n.setPosition(wx, wy, 0);
+            tween(n).to(0.5, { y: wy + 8 }, { easing: 'sineInOut' })
+                .to(0.5, { y: wy }, { easing: 'sineInOut' })
+                .union().repeatForever().start();
+            world.addChild(n);
+            grp.push(n);
+            list.push({ n: n, x: wx, y: wy });
+        }
+        this.coins.set(this.chunkKey(cx, cy), list);
+    }
+
+    /** v219 游荡旧词怪: 已清地标的词+怪组合路边游荡, 走近可挑战(复习) */
+    private spawnWanderer(cx: number, cy: number,
+                          world: Node, grp: Node[]): void {
+        const clearedIdx: number[] = [];
+        for (let i = 0; i < Math.min(this.frontier, this.words.length); i++) {
+            if (this.clearedMap[this.words[i].w]) clearedIdx.push(i);
+        }
+        if (clearedIdx.length < 3) return;
+        const hw = hsh(cx, cy, 77, 1301);
+        if (hw % 10 !== 0) return;   // 10% 每块
+        const wi = clearedIdx[hw % clearedIdx.length];
+        const wx = cx * CHUNK + (hw >> 6) % CHUNK;
+        const ni = Math.min(this.pts.length - 1, Math.max(0, this.idxByX(wx)));
+        const side = ((hw >> 10) % 2) ? 1 : -1;
+        const wy = this.pts[ni].y + side * (150 + (hw >> 14) % 130);
+        const n = uiNode('wand' + key2(cx, cy, wi));
+        n.addComponent(UITransform);
+        const mon = uiNode('wandm');
+        mon.addComponent(UITransform).setContentSize(120, 120);
+        const msp = mon.addComponent(Sprite);
+        msp.sizeMode = Sprite.SizeMode.CUSTOM;
+        n.addChild(mon);
+        const mw = this.monsterFor(wi);
+        rpgLoadArt(msp, mon, mw.art, 116, 192, true);
+        tween(n).to(0.6, { y: wy + 10 }, { easing: 'sineInOut' })
+            .to(0.6, { y: wy - 10 }, { easing: 'sineInOut' })
+            .union().repeatForever().start();
+        const btn = circleButton(n, 38, 'swords', C.gold, C.card,
+            () => this.onChallenge(wi, -1), 42, '⚔');
+        btn.setPosition(0, 96, 0);
+        btn.active = false;
+        world.addChild(n);
+        grp.push(n);
+        this.wanderers.set(this.chunkKey(cx, cy),
+            { n: n, btn: btn, wi: wi, x: wx, y: wy });
     }
 
     /** PixelLab 草 tile 装载到 TILED Sprite(tile_<名>.png) */
@@ -750,10 +954,7 @@ class InfiniteMap {
         rpgLoadPixel(pixelArtUrl('tile_' + name), (img) => {
             if (!img || !sp.isValid) return;
             const sf = pixFrame(img);
-            if (sf) {
-                sp.spriteFrame = sf;
-                sp.type = Sprite.Type.TILED;
-            }
+            if (sf) sp.spriteFrame = sf;
         });
     }
 
@@ -860,7 +1061,7 @@ class InfiniteMap {
             if (!pool.length) continue;
             const h = hsh(cx, cy, 31, role.length * 977);
             const cnt = cfg.lo + (h % (cfg.hi - cfg.lo + 1));
-            for (let k = 0; k < cnt && placed < 14; k++) {
+            for (let k = 0; k < cnt && placed < 20; k++) {
                 const w = pool[hsh(cx, cy, k + 5, role.length) % pool.length];
                 const hx = hsh(cx, cy, k * 3 + 1, 17);
                 const hy = hsh(cx, cy, k * 3 + 2, 29);
@@ -905,7 +1106,7 @@ class InfiniteMap {
                         [C.gold, C.green], 6);
                     const t = label(dispWord(w.w.w), 30, C.ink, true);
                     t.setPosition(wx, wy + cfg.sz / 2 + 24, 0);
-                    this.worldN!.addChild(t);
+                    this.topLayer!.addChild(t);
                     tween(t).by(0.9, { y: 60 }).start();
                     this.later(900, () => { if (t.isValid) t.destroy(); });
                 });
@@ -1018,8 +1219,8 @@ class InfiniteMap {
         sign.setPosition(0, -100, 0);
         n.addChild(sign);
         const fw = this.words[this.frontier];
-        const st = label('围栏 · 学会「' + dispWord(fw.w) + ' ' + fw.cn
-            + '」就能过来', 22, C.en, true);
+        const st = label('大门锁住了! 去主线闯关学会「' + dispWord(fw.w)
+            + ' ' + fw.cn + '」就能打开', 20, C.en, true);
         (st.getComponent(Label)!).overflow = Label.Overflow.SHRINK;
         st.getComponent(UITransform)!.setContentSize(300, 50);
         sign.addChild(st);
@@ -1093,7 +1294,7 @@ class InfiniteMap {
         const sp = hold.addComponent(Sprite);
         sp.sizeMode = Sprite.SizeMode.CUSTOM;
         n.addChild(hold);
-        this.worldN!.addChild(n);
+        this.topLayer!.addChild(n);
         n.setPosition(this.px, this.py, 0);
         this.camX = -this.px;
         this.camY = -this.py - 40;
@@ -1163,7 +1364,7 @@ class InfiniteMap {
             this.py - 36 + (Math.random() - 0.5) * 10, 0);
         const op = p.addComponent(UIOpacity);
         op.opacity = 160;
-        this.worldN.addChild(p);
+        this.topLayer!.addChild(p);
         tween(p).parallel(
             tween(p).by(0.42, { y: -10 }),
             tween(op).to(0.42, { opacity: 0 }),
@@ -1186,7 +1387,7 @@ class InfiniteMap {
         sp.sizeMode = Sprite.SizeMode.CUSTOM;
         rpgLoadArt(sp, n, 'robot_' + ROBOT_NAMES[k], 92, 384, true);
         n.setPosition(this.px - 100 - k * 70, this.py, 0);
-        this.worldN.addChild(n);
+        this.topLayer!.addChild(n);
         this.followers[k] = n;
     }
 
@@ -1297,21 +1498,37 @@ class InfiniteMap {
             const l = Math.sqrt(dx * dx + dy * dy);
             if (l > 1) { dx /= l; dy /= l; }
         }
+        if (this.autoWalk) { dx = 1; dy = 0; }   // 截图调试: 一直向东
+        // v219 开场自动寻路(剧情卡点开始冒险后向东走 4s, 玩家 10 秒内在玩)
+        if (this.autoWalkT > 0) {
+            this.autoWalkT -= dt;
+            dx = 1; dy = 0;
+        }
         if (dx || dy) {
             this.px += dx * SPEED * dt;
             this.py += dy * SPEED * dt;
             if (dx > 0.05) this.lastFace = 1;
             else if (dx < -0.05) this.lastFace = -1;
+            if (!this.movedOnce) {
+                this.movedOnce = true;
+                if (this.hintN && this.hintN.isValid) this.hintN.active = false;
+            }
             this.dustT += dt;
             if (this.dustT > 0.18) {
                 this.dustT = 0;
                 this.spawnDust();
             }
+            // v218b 脚步声节拍(PixelLab rpg_step)
+            this.stepT += dt;
+            if (this.stepT > 0.4) {
+                this.stepT = 0;
+                sfx('rpg_step.wav');
+            }
             if (this.px > this.fenceX - FENCE_GAP) {
                 this.px = this.fenceX - FENCE_GAP;
                 if (now - this.lastBump > 4000) {
                     this.lastBump = now;
-                    Toast.show('围栏挡住了去路——先去主线学会新单词, 它才会打开!', C.en);
+                    Toast.show('大门锁住了——去主线闯关赢新单词能量!', C.en);
                 }
             }
             this.playerN!.setPosition(this.px, this.py, 0);
@@ -1343,6 +1560,38 @@ class InfiniteMap {
         }
         if (this.frame % 150 === 0) {
             saveLocal(POS_KEY, { x: Math.round(this.px), y: Math.round(this.py) });
+        }
+        // v219 金币拾取(走近 90px 自动收, coin sfx+计数 bounce)
+        if (this.frame % 4 === 0) {
+            for (const list of this.coins.values()) {
+                for (const c of list) {
+                    if (!c.n || !c.n.isValid) continue;
+                    const d2 = (c.x - this.px) * (c.x - this.px)
+                        + (c.y - this.py) * (c.y - this.py);
+                    if (d2 < 8100) {
+                        burst(this.page!, new Vec3(
+                            c.x + this.worldN!.position.x,
+                            c.y + this.worldN!.position.y, 0),
+                            [C.gold, C.goldDark], 8);
+                        sfx('coin');
+                        this.gold += 1;
+                        this.saveRpg();
+                        this.paintGold();
+                        c.n.destroy();
+                        c.n = null as any;
+                    }
+                }
+            }
+            // v219 游荡怪挑战钮近距显隐
+            const wl = Math.max(this.frontier, 1);
+            for (const w of this.wanderers.values()) {
+                if (!w.btn || !w.btn.isValid) continue;
+                const d2 = (w.x - this.px) * (w.x - this.px)
+                    + (w.y - this.py) * (w.y - this.py);
+                const want = d2 < (CHAL_DIST - 40) * (CHAL_DIST - 40)
+                    && w.wi < wl;
+                if (w.btn.active !== want) w.btn.active = want;
+            }
         }
         if (this.frame % 8 === 0) {
             this.manageChunks();
@@ -1394,7 +1643,13 @@ class InfiniteMap {
                 }
                 this.chunks.delete(k);
                 this.lmByChunk.delete(k);
+                this.coins.delete(k);
+                this.wanderers.delete(k);
             }
+        }
+        // v218b 玩家层恒在最高(新增 chunk 都在其上渲染会盖住主角)
+        if (this.topLayer) {
+            this.topLayer.setSiblingIndex(this.worldN!.children.length - 1);
         }
     }
 
@@ -1548,6 +1803,7 @@ class InfiniteMap {
         if (stage < 0 || stage >= 7 || this.rpgRobots[stage]) return;
         this.rpgRobots[stage] = true;
         this.saveRpg();
+        this.paintSlot(stage);
         // 守卫节点退场
         if (this.robotN && this.robotN.isValid) this.robotN.destroy();
         this.robotN = null;
@@ -1588,8 +1844,10 @@ class InfiniteMap {
         }, 32);
         go.setPosition(0, -196, 0);
         popIn(card, 0.1, 0.3);
-        sfx('clear');
-        this.later(400, () => sfx('coin'));
+        sfx('rpg_robot.wav');   // v218b 机器人问候(PixelLab)
+        this.later(500, () => sfx('rpg_quest.wav'));   // 任务号角
+        this.later(1800, () => sfx('praise_en.mp3'));
+        this.later(2600, () => sfx('coin'));
     }
 
     private monsterFor(i: number): FlipWord {
@@ -1600,10 +1858,13 @@ class InfiniteMap {
         return this.words[i % this.words.length];
     }
 
-    /** 干扰项(围栏内抽词): 优先目标词前 60 词窗口, 不足回退全已学 */
+    /** 干扰项(围栏内抽词): 优先目标词前 60 词窗口; v218b 不足时允许目标词
+     *  后 12 词(同级邻近词——四选一必须有 4 个选项, 出生点已学词只有 1 个,
+     *  同级词不是「超纲」而是「正在学的同级内容」) */
     private pickDistractors(i: number): FlipWord[] {
         const lo = Math.max(0, i - 60);
-        const hi = Math.min(this.frontier, this.words.length);
+        const hi = Math.min(Math.max(this.frontier, i + 12),
+            this.words.length);
         let pool: FlipWord[] = [];
         for (let k = lo; k < hi; k++) {
             const w = this.words[k];

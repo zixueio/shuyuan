@@ -84,7 +84,11 @@ ok('export function pixelTileUrl(name: string): string {' in mg, 'mgapi 像素 t
 ok('function pixFrame(img: any): SpriteFrame | null {' in im, '像素帧工厂(NEAREST)')
 ok('tex.setFilters(9728 as any, 9728 as any);   // NEAREST' in im
    and rb.count('9728 as any') >= 2, 'NEAREST 过滤(声明文件未导出枚举用数值)')
-ok('gsp.type = Sprite.Type.TILED;' in im, '草地 tile TILED 平铺')
+ok("this.loadTileTo(gsp, 'grass1024')" in im,
+   '草地预平铺纹理(TILED 不渲染, 1024 普通 Sprite)')
+ok('topLayer.setSiblingIndex(this.worldN!.children.length - 1);' in im,
+   '玩家层恒在最高(修走路消失)')
+ok('Math.max(this.frontier, i + 12)' in im, '干扰项同级邻近词窗口')
 ok("'tile_' + name" in im, 'tile 装载')
 ok('rpgLoadPixel' in im and 'export function rpgLoadPixel' in rb, '像素直载共用')
 ok('rpgLoadArt(sp, hold, w.art, 148);   // v218 词地标走软图链' in im,
