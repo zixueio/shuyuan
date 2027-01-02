@@ -232,6 +232,27 @@ export function gameCfg(): Promise<any> {
     return req('GET', '/mgapi/gamecfg', undefined);
 }
 
+// ---- v212 词文本手工覆盖(游戏配置室 ruci /gamecfg 修订下发): 开屏拉取,
+// 对内联词表原地补丁, 改词免发版全端生效(新词卡/鼓励卡/词图书共用)。
+
+/** 词文本覆盖(匿名下发): {ok, words={词: {cn, enc, enc_cn, av}}}。
+ *  av=该词音频版本号(配置室重生成即+1), 未覆盖词不在表里走包内 baked。 */
+export function wordText(): Promise<any> {
+    return req('GET', '/mgapi/wordtext', undefined);
+}
+
+/** 词音频版本号表(art→av, WordData.applyWordText 落表): 音频 URL 构造时
+ *  覆盖词用 av 破 Cocos loadRemote 本机缓存(同 ?v=76/77/78 历史坑),
+ *  其余词走包内 baked 默认。 */
+const ART_AV: {[art: string]: number} = {};
+export function setArtAv(m: {[art: string]: number}): void {
+    for (const k in m) ART_AV[k] = m[k];
+}
+function avQ(art: string, dflt: number): string {
+    const v = ART_AV[(art || '').toLowerCase()];
+    return '?v=' + (v || dflt);
+}
+
 /** 读关卡进度: {max_cleared 已通关最大关号(0=未通关)}, 续玩起始=max_cleared+1 */
 export function getProgress(): Promise<any> {
     return authReq('GET', '/mgapi/progress', undefined);
@@ -344,9 +365,11 @@ export function iconUrl(name: string): string {
 
 /** 中文含义朗读直链: /atlas/audio/zh/cn-<art>.mp3(v33 关前新词卡, 服务器
  *  edge-tts 预生成, 与 uk 真人发音同一条 atlas 白名单链)。art 与词库一致
- *  但服务端文件名强制小写(_ATLAS_NAME_RE 只收 [a-z0-9-]), I→cn-i.mp3。 */
+ *  但服务端文件名强制小写(_ATLAS_NAME_RE 只收 [a-z0-9-]), I→cn-i.mp3。
+ *  v212: 覆盖词用配置室下发的 av 破缓存, 其余词 baked 78。 */
 export function audioUrlZh(art: string): string {
-    return BASE_URL + '/atlas/audio/zh/cn-' + art.toLowerCase() + '.mp3?v=78';
+    return BASE_URL + '/atlas/audio/zh/cn-' + art.toLowerCase() + '.mp3'
+        + avQ(art, 78);
 }
 
 /** atlas zh 目录音频文件直链(预生成引导音等, 名含扩展名) */
@@ -358,14 +381,17 @@ export function audioZhFile(name: string): string {
  *  服务器 edge-tts 预生成, atlas_audio variant 白名单放行 "enc")。
  *  v77: 句子重造后音频文件换内容不换名, ?v=76 突破 Cocos loadRemote
  *  本机缓存(旧包期间下载的旧句 mp3 同 URL 命中旧缓存=新文字旧语音)。
- *  v158: A2 段 472 句二次重造, 同坑 ?v=77 再突破一次。 */
+ *  v158: A2 段 472 句二次重造, 同坑 ?v=77 再突破一次。
+ *  v212: 覆盖词用配置室下发的 av 破缓存, 其余词 baked 78。 */
 export function encUrl(art: string): string {
-    return BASE_URL + '/atlas/audio/enc/enc-' + art.toLowerCase() + '.mp3?v=78';
+    return BASE_URL + '/atlas/audio/enc/enc-' + art.toLowerCase() + '.mp3'
+        + avQ(art, 78);
 }
 
 /** v65 鼓励句中文翻译朗读直链: /atlas/audio/enc/enczh-<art>.mp3。 */
 export function encZhUrl(art: string): string {
-    return BASE_URL + '/atlas/audio/enc/enczh-' + art.toLowerCase() + '.mp3?v=78';
+    return BASE_URL + '/atlas/audio/enc/enczh-' + art.toLowerCase() + '.mp3'
+        + avQ(art, 78);
 }
 
 /** v198 词图书英文释义朗读直链: /atlas/audio/def/def-<art>.mp3(语料库

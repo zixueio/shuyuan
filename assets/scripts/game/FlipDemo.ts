@@ -727,8 +727,10 @@ import { Battle } from './Battle';
 import { FruitSlice } from './FruitSlice';
 import { cachedImageSrc, warmImage, cacheStats, setImgEpoch, nativeImageLoad } from './Cache';
 import { SIGHT_WORDS } from './WordData';
-import { saveLocal, loadLocal, mgReport, gameCfg, getProgress, saveProgress,
+import { applyWordText } from './WordText';
+import { saveLocal, loadLocal, mgReport, gameCfg, wordText, getProgress, saveProgress,
          audioUrl, audioUrlZh, audioZhFile, sightImgUrl, encUrl, encZhUrl, flipScore, getFlipScore, myInvite,
+         setArtAv,
          afterLogin, friendsAdd, friendsLeaderboard, saveProfile,
          reviewPlan, reviewDone, levelStats, syncCode, syncRedeem,
          qrStart, qrPoll, qrConfirm, authReq } from '../api/mgapi';
@@ -744,7 +746,8 @@ const CFG_KEY = 'flip_cfg_v1';     // 服务器配置本地缓存键: {wc 每关
 
 const SCORE_KEY = 'flip_score_v1'; // v38 单词积分存档键: {词: 配对成功次数(1..100)}; v182 起兼作选关红钮「没玩过」真源(零遍数=红)
 const SCORE_CAP = 100;             // v38 每词积分上限, 满 100 = 收集到该词的单词卡
-const MG_VER = 211;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v211=听书入口仅 iOS 壳开放(微信/H5 全隐)+壳 v3.6 例句没读完就翻页根治+词图书文字再放大(详见 WordBook.ts 头注)
+const OT_KEY = 'mg_wordtext_v1';   // v212 词文本覆盖本地缓存键: /mgapi/wordtext 的 words map(离线/慢网也用上次修订)
+const MG_VER = 212;                 // v57 构建版本号(mglog start 埋点识别真机跑的哪版; 123~125 已被对战侧占用跳过); v212=游戏配置室改版配套: 开屏拉 /mgapi/wordtext 对内联词表原地补丁+覆盖词音频 per-word av 破缓存(改词免发版, 详见 WordText.ts 头注)
 
 /** 每档布局(卡本体 300x400, zoom=卡区容器缩放, 槽位=容器内局部坐标):
  *  kind=word 单词卡 / pic 图片卡, idx=窗口内词序号(0 起)。 */
@@ -1576,18 +1579,38 @@ export class FlipDemo {
         // 更新字段下一关生效。离线/慢网都不卡启动
         // v56: go 改为双门(配置+分包), 见 tryStart
         let cfgOk = false;
+        let otOk = false;
         let bundleOk = false;
         let timedOut = false;
         let started = false;
         const tryStart = () => {
             if (started) return;
-            if (!cfgOk) { this.loadingProg(0.2); return; }
+            if (!cfgOk || !otOk) { this.loadingProg(0.2); return; }
             if (!bundleOk && !timedOut) { this.loadingProg(0.4); return; }
             started = true;
             this.hideLoading();
             this.startLevel();
         };
         const go = () => { cfgOk = true; tryStart(); };
+        // v212 配置室词文本覆盖: 缓存先行(离线/慢网也用上次修订文本),
+        // 服务器 /mgapi/wordtext 1.5s 内回来即补丁+刷新缓存(先到先开不重入,
+        // 晚到只影响下一关发卡; 对象原地补丁, 已建卡不动)。音频 av 随补丁
+        // 落 setArtAv, 覆盖词音频 URL 破本机缓存。
+        const cachedOt = loadLocal(OT_KEY);
+        if (cachedOt && typeof cachedOt === 'object') {
+            applyWordText(cachedOt);
+        }
+        const otGo = () => { otOk = true; tryStart(); };
+        wordText().then((r: any) => {
+            if (r && r.words && typeof r.words === 'object') {
+                if (Object.keys(r.words).length > 0) {
+                    applyWordText(r.words);
+                }
+                saveLocal(OT_KEY, r.words);   // 空覆盖也存: 服务端全回基线后本地缓存同步清
+            }
+            otGo();
+        }).catch(() => otGo());
+        setTimeout(otGo, 1500);
         gameCfg().then((c: any) => {
             if (c && typeof c.word_count === 'number') {
                 this.cfgWin = Math.min(3, Math.max(1, Math.floor(c.word_count)));
